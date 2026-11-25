@@ -28,11 +28,13 @@ use crate::vfs::android_ios_storage::{
     HybridStorageVfs, MAX_HYBRID_PATH_LEN, StorageAccessError, StorageCaller,
 };
 use n7_abi::{
-    N7DisplayTopology, N7LiveActivityPayload, N7NpuInfo, N7SpotlightItem, N7Syscall,
-    NPermissionKind, NPowerStatus, NStorageStats, N7_AEAD_TAG_BYTES, N7_ERR_AUTH_FAILED,
-    N7_ERR_CROSS_APP, N7_ERR_DENIED, N7_ERR_FULL, N7_ERR_INVALID, N7_ERR_NOT_FOUND, N7_ERR_NO_MEM,
-    N7_ERR_PROMPT_REQUIRED, N7_ERR_SEALED_SYSTEM, N7_ERR_TAMPERED, N7_ERR_WOULD_BLOCK,
-    N7_IPC_MAX_MSG_BYTES, N7_KIT_ABI_VERSION, N7_STATUS_OK,
+    AuraSurfaceDesc, N7DisplayTopology, N7GameProfile, N7GpsFix, N7GpsPrecision,
+    N7LiveActivityActionEvent, N7LiveActivityPayload, N7NpuInfo, N7QrRouteKind, N7SpotlightItem,
+    N7Syscall, N7ThermalBudget, N7WifiSecurity, N7WifiStatus, NPermissionKind, NPowerStatus,
+    NStorageStats, N7_AEAD_TAG_BYTES, N7_ERR_AUTH_FAILED, N7_ERR_CROSS_APP, N7_ERR_DENIED,
+    N7_ERR_FULL, N7_ERR_INVALID, N7_ERR_NOT_FOUND, N7_ERR_NO_MEM, N7_ERR_PROMPT_REQUIRED,
+    N7_ERR_SEALED_SYSTEM, N7_ERR_TAMPERED, N7_ERR_WOULD_BLOCK, N7_IPC_MAX_MSG_BYTES,
+    N7_KIT_ABI_VERSION, N7_STATUS_OK,
 };
 
 pub const MAX_OPEN_FDS: usize = 16;
@@ -611,7 +613,189 @@ impl N7KernelRuntime {
         let _ = crate::ui::live_activity::LIVE_ACTIVITIES.lock().purge_pid(pid);
         let _ = crate::ui::desktop_mode::DESKTOP_MODE.lock().purge_pid(pid);
         let _ = crate::vfs::spotlight::SPOTLIGHT_INDEXER.lock().purge_pid(pid);
+        let _ = crate::hal::game_mode::GAME_MODE_GOV.lock().purge_pid(pid);
+        let _ = crate::ui::surface_pool::AURA_SURFACES.lock().purge_pid(pid);
+        crate::drivers::gps::GPS_SERVICE.lock().purge_pid(pid);
+        let _ = crate::hal::gfx_api::OPEN_GFX_MGR.lock().purge_pid(pid);
+        let _ = crate::ui::wsi_bridge::WSI_BRIDGE.lock().purge_pid(pid);
+        let _ = crate::security::gfx_cert::GFX_CERT_AUTHORITY.lock().purge_pid(pid);
         (closed_fds, freed_regions, closed_ports)
+    }
+
+    // === Stage-71: Open, Engine-Agnostic Graphics & Compute API (Vulkan 1.2 / GLES 3.2 / DirectSurface) ===
+
+    pub fn gfx_query_caps(&mut self) -> n7_abi::N7GfxCaps {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::hal::gfx_api::OPEN_GFX_MGR.lock().caps()
+    }
+
+    pub fn gfx_create_context(
+        &mut self,
+        pid: ProcessId,
+        backend: n7_abi::N7GfxBackend,
+        vram_budget_mib: u16,
+    ) -> Result<u32, i64> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::hal::gfx_api::OPEN_GFX_MGR
+            .lock()
+            .create_context(pid, backend, vram_budget_mib)
+            .map_err(|e| match e {
+                crate::hal::gfx_api::GfxError::InvalidBackend => N7_ERR_INVALID,
+                crate::hal::gfx_api::GfxError::ContextTableFull
+                | crate::hal::gfx_api::GfxError::VramQuotaExceeded => N7_ERR_FULL,
+                _ => N7_ERR_DENIED,
+            })
+    }
+
+    pub fn gfx_submit_command(
+        &mut self,
+        pid: ProcessId,
+        pkt: &n7_abi::N7GfxCommandPacket,
+    ) -> Result<u32, i64> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::hal::gfx_api::OPEN_GFX_MGR
+            .lock()
+            .submit_command(pid, pkt)
+            .map_err(|e| match e {
+                crate::hal::gfx_api::GfxError::InvalidBackend => N7_ERR_INVALID,
+                crate::hal::gfx_api::GfxError::NotFound => N7_ERR_NOT_FOUND,
+                crate::hal::gfx_api::GfxError::VramQuotaExceeded => N7_ERR_FULL,
+                _ => N7_ERR_DENIED,
+            })
+    }
+
+    pub fn gfx_wait_fence(&mut self, pid: ProcessId, fence_id: u32) -> Result<bool, i64> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::hal::gfx_api::OPEN_GFX_MGR
+            .lock()
+            .poll_fence(pid, fence_id)
+            .map_err(|e| match e {
+                crate::hal::gfx_api::GfxError::NotFound => N7_ERR_NOT_FOUND,
+                _ => N7_ERR_DENIED,
+            })
+    }
+
+    // === Stage-69: Kernel Hardware & Connectivity SDK (GPS, Wi-Fi AEAD, ISO-18004 QR) ===
+
+    pub fn gps_set_precision(&mut self, pid: ProcessId, precision: N7GpsPrecision) -> i64 {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        match crate::drivers::gps::GPS_SERVICE
+            .lock()
+            .set_pid_precision(pid, precision)
+        {
+            Ok(()) => N7_STATUS_OK,
+            Err(_) => N7_ERR_DENIED,
+        }
+    }
+
+    pub fn gps_get_fix(&mut self, pid: ProcessId) -> Result<N7GpsFix, i64> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::drivers::gps::GPS_SERVICE
+            .lock()
+            .query_fix_for_pid(pid)
+            .map_err(|_| N7_ERR_DENIED)
+    }
+
+    pub fn wifi_scan(&mut self, pid: ProcessId) -> Result<usize, i64> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::net::wifi::WIFI_MANAGER
+            .lock()
+            .scan(pid)
+            .map_err(|_| N7_ERR_DENIED)
+    }
+
+    pub fn wifi_connect(
+        &mut self,
+        pid: ProcessId,
+        ssid: &str,
+        passphrase: &str,
+        security: N7WifiSecurity,
+    ) -> Result<N7WifiStatus, i64> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::net::wifi::WIFI_MANAGER
+            .lock()
+            .connect(pid, ssid, passphrase, security)
+            .map_err(|e| match e {
+                crate::net::wifi::WifiError::InvalidSsid
+                | crate::net::wifi::WifiError::PassphraseTooShort => N7_ERR_INVALID,
+                crate::net::wifi::WifiError::VaultFull => N7_ERR_FULL,
+                _ => N7_ERR_DENIED,
+            })
+    }
+
+    pub fn wifi_status(&mut self) -> N7WifiStatus {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::net::wifi::WIFI_MANAGER.lock().status()
+    }
+
+    pub fn qr_encode(&mut self, payload: &[u8]) -> Result<crate::vision::qr::QrCodeMatrix, i64> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::vision::qr::QrCodeMatrix::encode(payload).map_err(|_| N7_ERR_INVALID)
+    }
+
+    pub fn qr_route_payload(&mut self, payload: &str) -> N7QrRouteKind {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        let mut fw = crate::net::firewall::NetworkFirewall::new();
+        crate::vision::qr::route_qr_payload(payload, &mut fw).kind()
+    }
+
+    // === Stage-68: Game Mode SDK, Zero-Copy AuraSurface, & Live Activity Action Callbacks ===
+
+    pub fn request_game_mode(
+        &mut self,
+        pid: ProcessId,
+        profile: N7GameProfile,
+        frozen_bg: u16,
+        zram_saved_kib: u16,
+    ) -> Result<crate::hal::game_mode::GameModeSession, i64> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::hal::game_mode::GAME_MODE_GOV
+            .lock()
+            .request_profile(pid, profile, frozen_bg, zram_saved_kib)
+            .map_err(|e| match e {
+                crate::hal::game_mode::GameModeError::InvalidProfile => N7_ERR_INVALID,
+                _ => N7_ERR_DENIED,
+            })
+    }
+
+    pub fn query_thermal_budget(&mut self) -> N7ThermalBudget {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::hal::game_mode::GAME_MODE_GOV.lock().thermal_budget()
+    }
+
+    pub fn surface_acquire(
+        &mut self,
+        pid: ProcessId,
+        width: u16,
+        height: u16,
+    ) -> Result<AuraSurfaceDesc, i64> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::ui::surface_pool::AURA_SURFACES
+            .lock()
+            .acquire(pid, width, height)
+            .map_err(|e| match e {
+                crate::ui::surface_pool::SurfaceError::PoolFull => N7_ERR_FULL,
+                crate::ui::surface_pool::SurfaceError::InvalidDimensions => N7_ERR_INVALID,
+                _ => N7_ERR_DENIED,
+            })
+    }
+
+    pub fn surface_present(&mut self, pid: ProcessId, surface_id: u32) -> Result<u64, i64> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::ui::surface_pool::AURA_SURFACES
+            .lock()
+            .present(pid, surface_id)
+            .map_err(|e| match e {
+                crate::ui::surface_pool::SurfaceError::NotFound => N7_ERR_NOT_FOUND,
+                _ => N7_ERR_DENIED,
+            })
+    }
+
+    pub fn poll_live_activity_action(&mut self, pid: ProcessId) -> Option<N7LiveActivityActionEvent> {
+        self.total_syscalls = self.total_syscalls.saturating_add(1);
+        crate::ui::live_activity::LIVE_ACTIVITIES
+            .lock()
+            .poll_action_for_pid(pid)
     }
 
     // === Stage-65: Flagship N7 Kit Intelligence Pack EL1 Syscall Handlers ===
@@ -747,13 +931,116 @@ impl N7KernelRuntime {
                 N7_STATUS_OK
             }
             N7Syscall::LiveActivityEnd => self.end_live_activity(pid, a0 as u32),
+            N7Syscall::LiveActivityActionPoll => match self.poll_live_activity_action(pid) {
+                Some(ev) => ((ev.activity_id as i64) << 8) | i64::from(ev.action_id),
+                None => N7_ERR_WOULD_BLOCK,
+            },
             N7Syscall::DisplayModeQuery => {
                 self.total_syscalls = self.total_syscalls.saturating_add(1);
                 i64::from(crate::ui::desktop_mode::DESKTOP_MODE.lock().is_desktop_active())
             }
+            N7Syscall::SurfaceAcquire => match self.surface_acquire(pid, a0 as u16, a1 as u16) {
+                Ok(desc) => i64::from(desc.surface_id),
+                Err(e) => e,
+            },
+            N7Syscall::SurfacePresent => match self.surface_present(pid, a0 as u32) {
+                Ok(seq) => seq as i64,
+                Err(e) => e,
+            },
+            N7Syscall::GameModeRequest => match N7GameProfile::from_raw(a0 as u8) {
+                Some(p) => match self.request_game_mode(pid, p, 0, 0) {
+                    Ok(s) => i64::from(s.target_fps),
+                    Err(e) => e,
+                },
+                None => N7_ERR_INVALID,
+            },
+            N7Syscall::ThermalBudgetQuery => {
+                let b = self.query_thermal_budget();
+                (i64::from(b.state) << 16)
+                    | (i64::from(b.recommended_fps & 0xFF) << 8)
+                    | i64::from(b.temp_celsius)
+            }
             N7Syscall::AiNpuInfo => {
                 let info = self.ai_npu_info();
                 (i64::from(info.core_count) << 16) | i64::from(info.peak_tops_x10)
+            }
+            N7Syscall::GpsGetFix => match self.gps_get_fix(pid) {
+                Ok(fix) => i64::from(fix.satellites),
+                Err(e) => e,
+            },
+            N7Syscall::GpsSetPrecision => {
+                let prec = if a0 != 0 {
+                    N7GpsPrecision::Precise
+                } else {
+                    N7GpsPrecision::CoarseApprox
+                };
+                self.gps_set_precision(pid, prec)
+            }
+            N7Syscall::WifiScan => match self.wifi_scan(pid) {
+                Ok(cnt) => cnt as i64,
+                Err(e) => e,
+            },
+            N7Syscall::WifiStatus => {
+                let st = self.wifi_status();
+                (i64::from(st.state) << 8) | i64::from(st.band_ghz)
+            }
+            N7Syscall::GfxQueryCaps => i64::from(self.gfx_query_caps().supported_mask),
+            N7Syscall::GfxCreateContext => {
+                match n7_abi::N7GfxBackend::from_raw(a0 as u8) {
+                    Some(b) => match self.gfx_create_context(pid, b, a1 as u16) {
+                        Ok(id) => i64::from(id),
+                        Err(e) => e,
+                    },
+                    None => N7_ERR_INVALID,
+                }
+            }
+            N7Syscall::GfxSubmitCmd => {
+                let ctx_id = _a2 as u32;
+                let draws = _a3 as u32;
+                let pkt = n7_abi::N7GfxCommandPacket::new(ctx_id, n7_abi::N7GfxBackend::Vulkan12, 1, draws);
+                match self.gfx_submit_command(pid, &pkt) {
+                    Ok(fence) => i64::from(fence),
+                    Err(e) => e,
+                }
+            }
+            N7Syscall::GfxWaitFence => match self.gfx_wait_fence(pid, a0 as u32) {
+                Ok(done) => i64::from(u8::from(done)),
+                Err(e) => e,
+            },
+            N7Syscall::GfxCertEnroll => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let mut contract = n7_abi::N7GfxContract::safe_default(a0 as u32);
+                contract.max_vram_mib = (a1 as u16).max(8);
+                let user_consented = _a3 != 0;
+                let mut auth = crate::security::gfx_cert::GFX_CERT_AUTHORITY.lock();
+                match auth.issue_local_contract(pid, "el0.local.app", u64::from(pid.0) ^ 0xA55A_7301, contract, user_consented) {
+                    Ok(cert) => i64::from(cert.cert_id),
+                    Err(crate::security::gfx_cert::GfxCertError::UserConsentRequired) => N7_ERR_PROMPT_REQUIRED,
+                    Err(_) => N7_ERR_DENIED,
+                }
+            }
+            N7Syscall::GfxCertVerify => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let mut auth = crate::security::gfx_cert::GFX_CERT_AUTHORITY.lock();
+                let hash = if a0 == 0 { u64::from(pid.0) ^ 0xA55A_7301 } else { a0 };
+                match auth.verify_entry(pid, hash, n7_abi::N7GfxBackend::Vulkan12, 32) {
+                    Ok(cert) => i64::from(cert.cert_id),
+                    Err(_) => N7_ERR_DENIED,
+                }
+            }
+            N7Syscall::GfxCertStatus => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let auth = crate::security::gfx_cert::GFX_CERT_AUTHORITY.lock();
+                match auth.status_for_pid(pid) {
+                    Some(st) => {
+                        i64::from(st.valid)
+                            | (i64::from(st.issuer) << 1)
+                            | (i64::from(st.revoked) << 3)
+                            | (i64::from(st.strike_count & 0xF) << 4)
+                            | (i64::from(st.cert_id) << 8)
+                    }
+                    None => 0,
+                }
             }
             N7Syscall::FsClose => self.close_fd(pid, a0 as i32),
             N7Syscall::IoRingSubmit => {

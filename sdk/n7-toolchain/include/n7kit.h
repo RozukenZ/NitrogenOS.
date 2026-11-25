@@ -51,6 +51,9 @@ enum N7Syscall {
     N7_SYS_LIVE_ACTIVITY_UPDATE  = 0x0115,
     N7_SYS_LIVE_ACTIVITY_END     = 0x0116,
     N7_SYS_DISPLAY_MODE_QUERY    = 0x0117,
+    N7_SYS_SURFACE_ACQUIRE       = 0x0118,
+    N7_SYS_SURFACE_PRESENT       = 0x0119,
+    N7_SYS_LIVE_ACT_ACTION_POLL  = 0x011A,
 
     /* N-Core File System & Storage */
     N7_SYS_FS_OPEN               = 0x0120,
@@ -95,6 +98,8 @@ enum N7Syscall {
     N7_SYS_CRYPTO_RANDOM         = 0x0154,
     N7_SYS_DEBUG_SNAPSHOT        = 0x0155,
     N7_SYS_DIRECT_HW_CONFIG      = 0x0156,
+    N7_SYS_GAME_MODE_REQUEST     = 0x0157,
+    N7_SYS_THERMAL_BUDGET_QUERY  = 0x0158,
 
     /* N-Core Intelligence (On-Device RKNN NPU + Global Spotlight / Deep Links) */
     N7_SYS_AI_INFER_THREAT       = 0x0160,
@@ -102,7 +107,38 @@ enum N7Syscall {
     N7_SYS_AI_NPU_INFO           = 0x0162,
     N7_SYS_SPOTLIGHT_INDEX       = 0x0163,
     N7_SYS_SPOTLIGHT_SEARCH      = 0x0164,
-    N7_SYS_DEEP_LINK_RESOLVE     = 0x0165
+    N7_SYS_DEEP_LINK_RESOLVE     = 0x0165,
+    /* N-Core Hardware & Connectivity (GPS, Wi-Fi, ISO-18004 QR) */
+    N7_SYS_GPS_GET_FIX           = 0x0166,
+    N7_SYS_GPS_SET_PRECISION     = 0x0167,
+    N7_SYS_WIFI_SCAN             = 0x0168,
+    N7_SYS_WIFI_CONNECT          = 0x0169,
+    N7_SYS_WIFI_STATUS           = 0x016A,
+    N7_SYS_QR_ENCODE             = 0x016B,
+    N7_SYS_QR_ROUTE_PAYLOAD      = 0x016C,
+    /* Open Engine-Agnostic Graphics & Compute (Vulkan 1.2 / OpenGL ES 3.2 / DirectSurface) */
+    N7_SYS_GFX_QUERY_CAPS        = 0x016D,
+    N7_SYS_GFX_CREATE_CONTEXT    = 0x016E,
+    N7_SYS_GFX_SUBMIT_CMD        = 0x016F,
+    N7_SYS_GFX_WAIT_FENCE        = 0x0170,
+    /* Open Graphics Security Contracts & Certificates (Stage-73) */
+    N7_SYS_GFX_CERT_ENROLL       = 0x0171,
+    N7_SYS_GFX_CERT_VERIFY       = 0x0172,
+    N7_SYS_GFX_CERT_STATUS       = 0x0173
+};
+
+#define N7_GFX_CAP_AURA_2D         (1u << 0)
+#define N7_GFX_CAP_VULKAN_1_2      (1u << 1)
+#define N7_GFX_CAP_GLES_3_2        (1u << 2)
+#define N7_GFX_CAP_DIRECT_SURFACE  (1u << 3)
+#define N7_GFX_CAP_COMPUTE_NPU     (1u << 4)
+
+enum N7GfxBackend {
+    N7_GFX_AURA_2D          = 0,
+    N7_GFX_VULKAN_1_2       = 1,
+    N7_GFX_OPENGLES_3_2     = 2,
+    N7_GFX_DIRECT_SURFACE   = 3,
+    N7_GFX_CUSTOM_COMPUTE   = 4
 };
 
 typedef struct AuraColor {
@@ -188,6 +224,17 @@ int64_t  n7_ipc_create(void);
 uint64_t n7_crypto_random_u64(void);
 uint8_t  n7_display_is_desktop(void);
 int64_t  n7_live_activity_end(uint32_t activity_id);
+int64_t  n7_game_mode_enter(uint8_t profile);
+int64_t  n7_game_mode_exit(void);
+uint8_t  n7_thermal_temp_c(void);
+int64_t  n7_surface_acquire(uint16_t width, uint16_t height);
+int64_t  n7_surface_present(uint32_t surface_id);
+int64_t  n7_wifi_scan(void);
+uint8_t  n7_gps_satellites(void);
+uint32_t n7_gfx_supported_mask(void);
+int64_t  n7_gfx_create_context(uint8_t backend, uint16_t vram_budget_mib);
+int64_t  n7_gfx_wait_fence(uint32_t fence_id);
+int64_t  n7_gfx_cert_status(void);
 
 #ifdef __cplusplus
 }

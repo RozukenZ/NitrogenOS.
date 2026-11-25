@@ -1902,9 +1902,313 @@ pub fn dispatch_command(cmd: &str, boot_info: &BootInfo, boot_counter: u64) -> S
                 .current_island_winner()
                 .map(|s| (s.payload.progress_pct, s.payload.activity_id));
             kprintln!(
-                "[live-act] Stage-65 AuraLiveActivity Dynamic Island LIVE! seq={} | active={:?} ('Gojek Express' 78%)",
+                "[live-act] Stage-65/68 AuraLiveActivity Dynamic Island LIVE! seq={} | active={:?} ('Gojek Express' 78%)",
                 seq,
                 winner
+            );
+            if ramfb::active_app().is_none() {
+                ramfb::render_smartphone_home(85, security::is_active());
+            }
+            ShellAction::Continue
+        }
+        "game-mode" => {
+            use crate::security::policy::ProcessId;
+            let mut rt = crate::syscall::n7_dispatch::N7_RUNTIME.lock();
+            let enter = rt.request_game_mode(ProcessId(680), n7_abi::N7GameProfile::MaxFps120, 4, 1480);
+            let budget_nom = rt.query_thermal_budget();
+            let budget_warm = crate::hal::game_mode::GAME_MODE_GOV.lock().update_silicon_temp(88);
+            let _ = crate::hal::game_mode::GAME_MODE_GOV.lock().update_silicon_temp(36);
+            let _ = rt.request_game_mode(ProcessId(680), n7_abi::N7GameProfile::Normal, 0, 0);
+            kprintln!(
+                "[game-mode] Stage-68 NGameMode LIVE! enter={:?} | nominal={}fps/{}MHz | @88C={}fps/{}MHz | zRAM={}KiB",
+                enter.map(|s| s.game_core_mask),
+                budget_nom.recommended_fps,
+                budget_nom.big_core_mhz,
+                budget_warm.recommended_fps,
+                budget_warm.big_core_mhz,
+                budget_nom.zram_saved_kib
+            );
+            ShellAction::Continue
+        }
+        "surface-demo" => {
+            use crate::security::policy::ProcessId;
+            let mut rt = crate::syscall::n7_dispatch::N7_RUNTIME.lock();
+            let desc = rt.surface_acquire(ProcessId(681), 96, 96);
+            let seq = desc.and_then(|d| rt.surface_present(ProcessId(681), d.surface_id));
+            let _ = rt.purge_pid(ProcessId(681));
+            kprintln!(
+                "[surface] Stage-68 Zero-Copy Double-Buffered AuraSurface LIVE! desc={:?} | flip_seq={:?}",
+                desc.map(|d| (d.surface_id, d.width, d.height)),
+                seq
+            );
+            ShellAction::Continue
+        }
+        "gps-demo" => {
+            use crate::security::policy::ProcessId;
+            let mut gps = crate::drivers::gps::GPS_SERVICE.lock();
+            let sentence = "$GPGGA,092725.00,0610.5235,S,10649.6292,E,1,11,0.9,12.5,M,0.0,M,,*5B";
+            let parsed = gps.ingest_nmea(sentence);
+            let _ = gps.set_pid_precision(ProcessId(690), n7_abi::N7GpsPrecision::CoarseApprox);
+            let coarse = gps.query_fix_for_pid(ProcessId(690));
+            let _ = gps.set_pid_precision(ProcessId(690), n7_abi::N7GpsPrecision::Precise);
+            let precise = gps.query_fix_for_pid(ProcessId(690));
+            gps.purge_pid(ProcessId(690));
+            kprintln!(
+                "[gps] Stage-69 NMEA-0183 GNSS LIVE! parsed={:?} | coarse={:?} | precise={:?}",
+                parsed.map(|f| (f.satellites, f.accuracy_m)),
+                coarse.map(|f| (f.lat_e7, f.lon_e7, f.accuracy_m)),
+                precise.map(|f| (f.lat_e7, f.lon_e7, f.accuracy_m))
+            );
+            ShellAction::Continue
+        }
+        "wifi-scan" => {
+            use crate::security::policy::ProcessId;
+            let mut wm = crate::net::wifi::WIFI_MANAGER.lock();
+            let cnt = wm.scan(ProcessId(691));
+            let st = wm.connect(ProcessId(691), "Nitrogen-5G", "nitro2026", n7_abi::N7WifiSecurity::Wpa3Sae);
+            kprintln!(
+                "[wifi] Stage-69 Kernel Wi-Fi AEAD Vault LIVE! visible={:?} | status={:?}",
+                cnt,
+                st.map(|s| (s.rssi_dbm, s.band_ghz, s.saved_count))
+            );
+            ShellAction::Continue
+        }
+        "qr-demo" => {
+            let mut qbuf = [0u8; 80];
+            let qr_len = crate::net::wifi::WIFI_MANAGER.lock().format_share_qr(&mut qbuf).len();
+            let qr_str = core::str::from_utf8(&qbuf[..qr_len]).unwrap_or("WIFI:T:WPA;S:Nitrogen-5G;P:2026;;");
+            let mat = crate::vision::qr::QrCodeMatrix::encode(&qr_str.as_bytes()[..qr_str.len().min(78)]);
+            let mut fw = crate::net::firewall::NetworkFirewall::new();
+            let route = crate::vision::qr::route_qr_payload(qr_str, &mut fw).kind();
+            kprintln!(
+                "[qr] Stage-69 ISO/IEC 18004 Real QR Engine LIVE! payload='{}' | matrix={:?} | route={:?}",
+                qr_str,
+                mat.map(|m| (m.version, m.size)),
+                route
+            );
+            ShellAction::Continue
+        }
+        cmd if cmd.starts_with("home-search") => {
+            let query = cmd.strip_prefix("home-search").unwrap_or("").trim();
+            let (apps_st, ncnt, cnt) = {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.home_apps.page = HOME_PAGE_TAB2;
+                mgr.home_apps.clear_search();
+                for &b in query.as_bytes() {
+                    mgr.home_apps.push_search_char(b);
+                }
+                mgr.home_apps.search_focused = true;
+                let (_, cnt) = mgr.home_apps.search_results();
+                (mgr.home_apps, mgr.snap.notif_count, cnt)
+            };
+            ramfb::set_home_apps_state(apps_st, ncnt);
+            ramfb::render_smartphone_home(85, security::is_active());
+            kprintln!(
+                "[aura2] App Library Crystal Search '{}' -> {} aplikasi cocok!",
+                query,
+                cnt
+            );
+            ShellAction::Continue
+        }
+        cmd if cmd.starts_with("group-app ") => {
+            let mut parts = cmd.split_whitespace();
+            let _ = parts.next();
+            let app_1 = parts.next().and_then(|s| s.parse::<usize>().ok()).unwrap_or(0);
+            let grp_1 = parts.next().and_then(|s| s.parse::<u8>().ok()).unwrap_or(0);
+            if (1..=8).contains(&app_1) && (1..=4).contains(&grp_1) {
+                let app_idx = app_1 - 1;
+                let grp_idx = grp_1 - 1;
+                let (ok, apps_st, ncnt) = {
+                    let mut mgr = LIVE_APP_MGR.lock();
+                    let ok = mgr.home_apps.add_app_to_group(app_idx, grp_idx);
+                    mgr.home_apps.page = HOME_PAGE_TAB2;
+                    (ok, mgr.home_apps, mgr.snap.notif_count)
+                };
+                ramfb::set_home_apps_state(apps_st, ncnt);
+                ramfb::render_smartphone_home(85, security::is_active());
+                kprintln!(
+                    "[aura2] Drag-to-Group '{}' -> Panel '{}' (ok={})!",
+                    HOME_APPS_META[app_idx].name,
+                    apps_st.groups[usize::from(grp_idx)].as_str(),
+                    ok
+                );
+            } else {
+                kprintln!("[aura2] Format: group-app <app 1..8> <group 1..4>");
+            }
+            ShellAction::Continue
+        }
+        "gfx-caps" => {
+            let caps = crate::hal::gfx_api::OPEN_GFX_MGR.lock().caps();
+            kprintln!(
+                "[gfx] Stage-71 Open Graphics ABI LIVE! mask=0x{:02X} (Aura2D|Vulkan {}.{}|GLES {}.{}|DirectSurface|Compute) | GPU Cores={} | Max={}Hz | VRAM={}MiB",
+                caps.supported_mask,
+                caps.vk_api_major,
+                caps.vk_api_minor,
+                caps.gles_major,
+                caps.gles_minor,
+                caps.gpu_cores,
+                caps.max_refresh_hz,
+                caps.vram_quota_mib
+            );
+            ShellAction::Continue
+        }
+        "napp2-demo" => {
+            use crate::pkg::app_bundle::{build_demo_app_bundle, build_napp_v2_bundle, AppBundleV2, NappAssetKind};
+            use crate::pkg::CAP_DEFAULT_APP;
+            let mut v1 = [0u8; 512];
+            let v1_len = build_demo_app_bundle("Seed.app", "org.nitro.seed", CAP_DEFAULT_APP, &mut v1);
+            let elf_slice = AppBundleV2::parse_and_verify(&v1[..v1_len])
+                .map(|b| b.elf_bytes)
+                .unwrap_or(&[]);
+            let mut v2 = [0u8; 1024];
+            let res = build_napp_v2_bundle(
+                "VulkanLab.app",
+                "org.open.vklab",
+                CAP_DEFAULT_APP,
+                n7_abi::N7_GFX_CAP_VULKAN_1_2 | n7_abi::N7_GFX_CAP_GLES_3_2,
+                elf_slice,
+                &[
+                    ("tri.spv", NappAssetKind::VulkanSpirV, b"\x03\x02\x23\x07SPIRV"),
+                    ("frag.glsl", NappAssetKind::OpenGlesShader, b"#version 320 es"),
+                ],
+                &mut v2,
+            );
+            let parsed = res.and_then(|n| AppBundleV2::parse_and_verify(&v2[..n]));
+            kprintln!(
+                "[napp2] Stage-71 NAPP v2 Multi-Asset Bundle LIVE! ok={} | assets={} | gfx_mask=0x{:X}",
+                parsed.is_ok(),
+                parsed.as_ref().map(|b| b.asset_count).unwrap_or(0),
+                parsed.as_ref().map(|b| b.gfx_caps_mask).unwrap_or(0)
+            );
+            ShellAction::Continue
+        }
+        "nfs3-demo" => {
+            use crate::vfs::nitrogenfs_v3::{NitrogenFsV3, NFS3_BLOCK_SIZE, NFS3_EXTENT_PAYLOAD};
+            let fs = NitrogenFsV3::new(4096);
+            let st = fs.stats();
+            kprintln!(
+                "[nfs3] Stage-71 NitrogenFS v3 Multi-MB Extent Engine LIVE! block={}B | payload={}B/ext | capacity={} MiB | free_blocks={}",
+                NFS3_BLOCK_SIZE,
+                NFS3_EXTENT_PAYLOAD,
+                (st.free_blocks as u64 * NFS3_BLOCK_SIZE as u64) / (1024 * 1024),
+                st.free_blocks
+            );
+            ShellAction::Continue
+        }
+        "el0-host-demo" => {
+            use crate::loader::el0_host::El0AppHost;
+            use crate::pkg::app_bundle::{build_demo_app_bundle, build_napp_v2_bundle, AppBundleV2, NappAssetKind};
+            use crate::pkg::CAP_DEFAULT_APP;
+            use crate::security::policy::BinaryOrigin;
+            let mut host = El0AppHost::new(false);
+            let mut v1 = [0u8; 512];
+            let v1_len = build_demo_app_bundle("Seed.app", "org.nitro.seed", CAP_DEFAULT_APP, &mut v1);
+            let elf = AppBundleV2::parse_and_verify(&v1[..v1_len]).map(|b| b.elf_bytes).unwrap_or(&[]);
+            let mut v2 = [0u8; 1024];
+            let res = build_napp_v2_bundle(
+                "OpenHost.app",
+                "org.open.host",
+                CAP_DEFAULT_APP,
+                n7_abi::N7_GFX_CAP_VULKAN_1_2 | n7_abi::N7_GFX_CAP_GLES_3_2,
+                elf,
+                &[("main.spv", NappAssetKind::VulkanSpirV, b"\x03\x02\x23\x07SPV")],
+                &mut v2,
+            )
+            .ok()
+            .and_then(|n| host.launch_bundle(&v2[..n], BinaryOrigin::Sideloaded, 32, true).ok());
+            if let Some(inst) = res {
+                let pkt = n7_abi::N7GfxCommandPacket::new(
+                    inst.swapchain.map(|s| s.gfx_ctx_id).unwrap_or(1),
+                    inst.primary_backend,
+                    1,
+                    64,
+                );
+                let presented = host.present_gfx_frame(inst.pid, &pkt);
+                let _ = host.terminate_and_reclaim(inst.pid);
+                kprintln!(
+                    "[el0-host] Stage-72 Live EL0 .app Host LIVE! app='{}' | pid={} | backend={:?} | present={:?} | active_after_reclaim={}",
+                    inst.app_name(),
+                    inst.pid.0,
+                    inst.primary_backend,
+                    presented,
+                    host.active_instance_count()
+                );
+            }
+            ShellAction::Continue
+        }
+        "wsi-demo" => {
+            use crate::security::policy::ProcessId;
+            let pid = ProcessId(720);
+            let mut gfx = crate::hal::gfx_api::OPEN_GFX_MGR.lock();
+            let mut surf = crate::ui::surface_pool::AURA_SURFACES.lock();
+            let mut wsi = crate::ui::wsi_bridge::WSI_BRIDGE.lock();
+            let created = wsi.create_swapchain(&mut gfx, &mut surf, pid, n7_abi::N7GfxBackend::OpenGles32, 96, 96, 32, true);
+            let presented = created.ok().and_then(|sw| {
+                let pkt = n7_abi::N7GfxCommandPacket::new(sw.gfx_ctx_id, sw.backend, 1, 128);
+                wsi.submit_and_present(&mut gfx, &mut surf, pid, sw.window_id, &pkt).ok()
+            });
+            let _ = wsi.purge_pid(pid);
+            let _ = gfx.purge_pid(pid);
+            let _ = surf.purge_pid(pid);
+            kprintln!(
+                "[wsi] Stage-72 Open WSI Swapchain Bridge LIVE! presented={:?} | total_presents={}",
+                presented,
+                wsi.total_presents()
+            );
+            ShellAction::Continue
+        }
+        "gfx-cert-demo" => {
+            use crate::security::gfx_cert::{sign_gfx_certificate_mac, GFX_CERT_AUTHORITY};
+            use crate::security::policy::ProcessId;
+            let mut auth = GFX_CERT_AUTHORITY.lock();
+            let p_store = ProcessId(731);
+            let p_side = ProcessId(732);
+            let c_store = n7_abi::N7GfxContract::safe_default(
+                n7_abi::N7_GFX_CAP_VULKAN_1_2 | n7_abi::N7_GFX_CAP_GLES_3_2,
+            );
+            let mac = sign_gfx_certificate_mac(
+                n7_abi::N7GfxCertIssuer::NitrogenStoreVerified,
+                "com.nitro.storegame",
+                0xCAFE_BABE_0073,
+                &c_store,
+            );
+            let s_ok = auth
+                .enroll_store_certificate(p_store, "com.nitro.storegame", 0xCAFE_BABE_0073, c_store, mac)
+                .is_ok();
+            let l_ok = auth
+                .issue_local_contract(p_side, "org.indie.renderer", 0xBEEF_0073, c_store, false)
+                .is_ok();
+            let v_ok = auth
+                .verify_entry(p_store, 0xCAFE_BABE_0073, n7_abi::N7GfxBackend::Vulkan12, 64)
+                .is_ok();
+            let _ = auth.purge_pid(p_store);
+            let _ = auth.purge_pid(p_side);
+            kprintln!(
+                "[gfx-cert] Stage-73 Open Graphics Security Certs LIVE! store_enroll={} | local_sideload_enroll={} | entry_verify={} | total_verifies={}",
+                s_ok,
+                l_ok,
+                v_ok,
+                auth.total_verifications()
+            );
+            ShellAction::Continue
+        }
+        "gfx-cert-revoke" => {
+            use crate::security::gfx_cert::GFX_CERT_AUTHORITY;
+            use crate::security::policy::ProcessId;
+            let mut auth = GFX_CERT_AUTHORITY.lock();
+            let p_evil = ProcessId(739);
+            let c = n7_abi::N7GfxContract::safe_default(n7_abi::N7_GFX_CAP_GLES_3_2);
+            let _ = auth.issue_local_contract(p_evil, "org.evil.exploit", 0xDEAD_7300, c, false);
+            let revoked = auth.revoke_pid(p_evil);
+            let reentry_blocked = auth
+                .verify_entry(p_evil, 0xDEAD_7300, n7_abi::N7GfxBackend::OpenGles32, 32)
+                .is_err();
+            let _ = auth.purge_pid(p_evil);
+            kprintln!(
+                "[gfx-cert] Stage-73 Certificate Revocation LIVE! revoked={} | reentry_blocked={} | revoked_hashes={}",
+                revoked,
+                reentry_blocked,
+                auth.revoked_hash_count()
             );
             ShellAction::Continue
         }
@@ -2289,9 +2593,26 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                 virtio_snd::pump_pcm_if_ready(cur_idx, &cur_track, is_playing)
             };
             if is_playing {
+                /*
+                 KODE LAMA STAGE-38..66 (DYNAMIC ISLAND BEKU SAAT SENTUH/GESER + HANYA 4 FPS — DIKOMEN BUAT BELAJAR!):
+                 // if dt_ms >= 240 && !gesture.is_pressed() {
+                 //     ...
+                 //     if let Some(bars) = real_spectrum { mgr.snap.music.spectrum_bars = bars; }
+                 // }
+                 //
+                 // KENAPA DIGANTI DI STAGE-67:
+                 // 1. `!gesture.is_pressed()` menghentikan animasi Dynamic Island total saat jari menyentuh/menggeser!
+                 // 2. Interval `240 ms` (~4 FPS) membuat animasi bar kecil patah-patah! Kini memakai `33 ms` (~30 FPS)
+                 //    untuk Dynamic Island kecil + smooth `blend_real_spectrum()`, sementara layar penuh Music cukup `120 ms`!
+                 */
+                let on_home = ramfb::active_app().is_none()
+                    && !ramfb::is_modal_open()
+                    && ramfb::active_permission_prompt().is_none();
+                let target_tick_ms = if on_home { 33 } else { 120 };
                 let dt_ms = hardware_uptime_ms(last_music_tick_counter);
-                if dt_ms >= 240 && !gesture.is_pressed() {
+                if dt_ms >= target_tick_ms {
                     last_music_tick_counter = read_hardware_counter();
+                    LAST_LIVE_MUSIC_CTR.store(last_music_tick_counter, core::sync::atomic::Ordering::Relaxed);
                     let snap = {
                         let mut mgr = LIVE_APP_MGR.lock();
                         let prev_idx = mgr.snap.music.current_track;
@@ -2300,7 +2621,7 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                             virtio_snd::reset_track_decoder(mgr.snap.music.current_track, 0);
                         }
                         if let Some(bars) = real_spectrum {
-                            mgr.snap.music.spectrum_bars = bars;
+                            mgr.snap.music.blend_real_spectrum(bars);
                         }
                         mgr.sync_status_snapshot()
                     };
@@ -2311,27 +2632,17 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                             security::is_active(),
                             snap,
                         );
-                    } else if ramfb::active_app().is_none()
-                        && !ramfb::is_modal_open()
-                        && ramfb::active_permission_prompt().is_none()
-                    {
-                        /*
-                         KODE LAMA STAGE-38 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
-                         // ramfb::render_smartphone_home(snap.quick.battery_pct, security::is_active());
-                         // KENAPA DIGANTI DI STAGE-40 (DIRTY-RECT 15x LEBIH RINGAN!):
-                         // Sebelumnya setiap 240 ms musik menggambar ulang SELURUH 2,07 juta piksel
-                         // Home Screen hanya untuk menggerakkan 5 bar Dynamic Island! Sekarang hanya
-                         // strip atas `0..44 dp` (6,8% layar!) yang di-update lewat Dirty-Rect partial blit!
-                         */
+                    } else if on_home && last_drag_x_rendered == 0 && shade_pull_target.is_none() {
                         ramfb::render_home_dynamic_island_dirty(snap.quick.battery_pct, security::is_active());
                     }
                 }
             } else {
                 last_music_tick_counter = read_hardware_counter();
+                LAST_LIVE_MUSIC_CTR.store(last_music_tick_counter, core::sync::atomic::Ordering::Relaxed);
             }
         }
 
-        // Stage-48/49: Live iOS Video Player & Background Dynamic Island Video PiP frame ticker (100 ms = 10 FPS)!
+        // Stage-48/49/67: Live iOS Video Player & Background Dynamic Island Video PiP frame ticker (80 ms = 12.5 FPS, NEVER freezes on gesture!)
         {
             let (vid_playing, in_vid_view) = {
                 let mgr = LIVE_APP_MGR.lock();
@@ -2342,8 +2653,9 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
             };
             if vid_playing {
                 let dt_ms = hardware_uptime_ms(last_video_tick_counter);
-                if dt_ms >= 100 && !gesture.is_pressed() {
+                if dt_ms >= 80 {
                     last_video_tick_counter = read_hardware_counter();
+                    LAST_LIVE_VIDEO_CTR.store(last_video_tick_counter, core::sync::atomic::Ordering::Relaxed);
                     let (wrapped, snap) = {
                         let mut mgr = LIVE_APP_MGR.lock();
                         let prev_ms = mgr.snap.photos.video.elapsed_ms;
@@ -2364,12 +2676,15 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                     } else if ramfb::active_app().is_none()
                         && !ramfb::is_modal_open()
                         && ramfb::active_permission_prompt().is_none()
+                        && last_drag_x_rendered == 0
+                        && shade_pull_target.is_none()
                     {
                         ramfb::render_home_video_island_dirty(snap.quick.battery_pct, security::is_active());
                     }
                 }
             } else {
                 last_video_tick_counter = read_hardware_counter();
+                LAST_LIVE_VIDEO_CTR.store(last_video_tick_counter, core::sync::atomic::Ordering::Relaxed);
             }
         }
 
@@ -2716,7 +3031,36 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                                         && (crate::ui::video::ISLAND_CARD_Y..=crate::ui::video::ISLAND_CARD_Y + crate::ui::video::ISLAND_CARD_H)
                                             .contains(&usize::from(sy))
                                 };
-                                if (44..544).contains(&usize::from(sy)) && !expanded_island_hit {
+                                // Stage-70: Interactive Drag-to-Group on App Library (Tab 2)!
+                                // Dragging any app icon on Tab 2 downward onto the 4 Large Crystal Glass Group Panels
+                                // highlights the hovered panel in luminous cyan and drops the icon into that group!
+                                let drag_to_group_active = if long_press_candidate.is_some() {
+                                    let on_tab2 = LIVE_APP_MGR.lock().home_apps.page == HOME_PAGE_TAB2;
+                                    on_tab2 && (y >= 260 || LIVE_APP_MGR.lock().home_apps.dragging_app.is_some())
+                                } else {
+                                    false
+                                };
+                                if drag_to_group_active {
+                                    if let Some(cand_idx) = long_press_candidate {
+                                        let (apps_st, ncnt) = {
+                                            let mut mgr = LIVE_APP_MGR.lock();
+                                            mgr.home_apps.dragging_app = Some(cand_idx);
+                                            mgr.home_apps.drag_x = x;
+                                            mgr.home_apps.drag_y = y;
+                                            mgr.home_apps.drag_hover_group =
+                                                crate::ui::HomeAppsState::hit_test_group_panel(x, y);
+                                            (mgr.home_apps, mgr.snap.notif_count)
+                                        };
+                                        ramfb::set_home_apps_state(apps_st, ncnt);
+                                        if last_drag_frame_counter == 0
+                                            || hardware_uptime_ms(last_drag_frame_counter) >= 16
+                                        {
+                                            last_drag_frame_counter = read_hardware_counter();
+                                            pump_background_audio_once();
+                                            ramfb::render_smartphone_home(85, security::is_active());
+                                        }
+                                    }
+                                } else if (44..544).contains(&usize::from(sy)) && !expanded_island_hit {
                                     let dx = gesture.live_drag_x();
                                     if (dx - last_drag_x_rendered).abs() >= 2
                                         && (last_drag_frame_counter == 0
@@ -2724,12 +3068,13 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                                     {
                                         last_drag_x_rendered = dx;
                                         last_drag_frame_counter = read_hardware_counter();
+                                        // Stage-67: Tick live Dynamic Island media BEFORE rendering every drag frame so it NEVER freezes!
+                                        pump_background_audio_once();
                                         let mf = UiMotionFrame {
                                             home_apps_offset_x: dx,
                                             ..UiMotionFrame::settled_home()
                                         };
                                         ramfb::render_smartphone_home_with_motion(85, security::is_active(), &mf);
-                                        pump_background_audio_once();
                                     }
                                 }
                             }
@@ -2912,7 +3257,34 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                                 && a != ActiveApp::LockScreen
                         })
                         .unwrap_or(false);
-                    let printed = if let (Some(shade), true) = (active_shade_pull, final_shade_pull_y > 0) {
+                    let completed_drag_group = {
+                        let mut mgr = LIVE_APP_MGR.lock();
+                        if let Some(drag_idx) = mgr.home_apps.dragging_app.take() {
+                            let target_grp = mgr.home_apps.drag_hover_group.take();
+                            if let Some(g) = target_grp {
+                                let _ = mgr.home_apps.add_app_to_group(drag_idx, g);
+                            }
+                            let st = mgr.home_apps;
+                            let nc = mgr.snap.notif_count;
+                            drop(mgr);
+                            ramfb::set_home_apps_state(st, nc);
+                            ramfb::render_smartphone_home(85, security::is_active());
+                            if let Some(g) = target_grp {
+                                kprintln!(
+                                    "\n[aura2] Dropped '{}' into Crystal Glass Group '{}'!",
+                                    HOME_APPS_META[drag_idx].name,
+                                    st.groups[usize::from(g)].as_str()
+                                );
+                            }
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    let printed = if completed_drag_group {
+                        let _ = gesture.on_up_with_context(false);
+                        true
+                    } else if let (Some(shade), true) = (active_shade_pull, final_shade_pull_y > 0) {
                         // Stage-37: Finish interactive pull-down shade! Commit if dragged past 165 dp,
                         // otherwise smoothly retract the glass curtain back up to the top!
                         let _ = gesture.on_up_with_context(false);
@@ -3175,6 +3547,11 @@ fn sync_video_audio_seek(video: &crate::ui::video::VideoPlayerState) {
 
 /// Stage-43/49: Non-blocking audio DMA refill called inside animation frames & live drag loops
 /// so 44.1 kHz Music OR Real Video NVID Audio NEVER underruns or crackles while swiping!
+/// Stage-67: Shared atomic counters keeping Dynamic Island Music (`33 ms` / ~30 FPS) & Video (`80 ms`)
+/// continuously animated even during Home swipes, drags, & spring animations (ZERO visual freeze!).
+static LAST_LIVE_MUSIC_CTR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static LAST_LIVE_VIDEO_CTR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 #[inline]
 fn pump_background_audio_once() {
     let (is_playing, cur_idx, cur_track, vid_playing, vid_muted, vid_idx) = {
@@ -3188,14 +3565,61 @@ fn pump_background_audio_once() {
             mgr.snap.photos.video.active_video,
         )
     };
+    let mut real_spec = None;
     if vid_playing && !vid_muted && vid_idx == 0 {
         if let Some((adpcm, sr)) = crate::ui::video::active_user_video_audio() {
             let _ = virtio_snd::pump_video_adpcm_if_ready(adpcm, sr, true);
-            return;
+        }
+    } else if is_playing {
+        real_spec = virtio_snd::pump_pcm_if_ready(cur_idx, &cur_track, true);
+    }
+
+    // Advance live Dynamic Island Music visualizer smoothly during gestures/animations (`>= 33 ms`)!
+    if is_playing {
+        let prev = LAST_LIVE_MUSIC_CTR.load(core::sync::atomic::Ordering::Relaxed);
+        let now = read_hardware_counter();
+        if prev == 0 {
+            LAST_LIVE_MUSIC_CTR.store(now, core::sync::atomic::Ordering::Relaxed);
+        } else {
+            let dt = hardware_uptime_ms(prev);
+            if dt >= 33 {
+                LAST_LIVE_MUSIC_CTR.store(now, core::sync::atomic::Ordering::Relaxed);
+                let mut mgr = LIVE_APP_MGR.lock();
+                let prev_idx = mgr.snap.music.current_track;
+                mgr.snap.music.advance_ms(dt.min(250) as u32);
+                if mgr.snap.music.current_track != prev_idx {
+                    virtio_snd::reset_track_decoder(mgr.snap.music.current_track, 0);
+                }
+                if let Some(bars) = real_spec {
+                    mgr.snap.music.blend_real_spectrum(bars);
+                }
+                let _ = mgr.sync_status_snapshot();
+            }
         }
     }
-    if is_playing {
-        let _ = virtio_snd::pump_pcm_if_ready(cur_idx, &cur_track, true);
+
+    // Advance live Dynamic Island Video PiP frame smoothly during gestures/animations (`>= 80 ms`)!
+    if vid_playing {
+        let prev = LAST_LIVE_VIDEO_CTR.load(core::sync::atomic::Ordering::Relaxed);
+        let now = read_hardware_counter();
+        if prev == 0 {
+            LAST_LIVE_VIDEO_CTR.store(now, core::sync::atomic::Ordering::Relaxed);
+        } else {
+            let dt = hardware_uptime_ms(prev);
+            if dt >= 80 {
+                LAST_LIVE_VIDEO_CTR.store(now, core::sync::atomic::Ordering::Relaxed);
+                let (wrapped, snap) = {
+                    let mut mgr = LIVE_APP_MGR.lock();
+                    let prev_ms = mgr.snap.photos.video.elapsed_ms;
+                    mgr.snap.photos.video.advance_ms(dt.min(250) as u32);
+                    let wrapped = mgr.snap.photos.video.elapsed_ms < prev_ms;
+                    (wrapped, mgr.sync_status_snapshot())
+                };
+                if wrapped {
+                    sync_video_audio_seek(&snap.photos.video);
+                }
+            }
+        }
     }
 }
 
@@ -3695,6 +4119,7 @@ fn play_home_recenter_animation(start_x: i32) {
                 break;
             }
             let frame_start = read_hardware_counter();
+            pump_background_audio_once();
             slide.step(52);
             if slide.pos.abs() <= 6 {
                 break;
@@ -5283,8 +5708,63 @@ fn handle_screen_tap(x: u16, y: u16) -> bool {
             let _ = handle_video_island_action(va);
         }
         LauncherHitAction::OpenNativeDotApp(target) => {
+            {
+                let mut mgr = LIVE_APP_MGR.lock();
+                if mgr.home_apps.search_focused || mgr.home_apps.search_len > 0 {
+                    mgr.home_apps.clear_search();
+                    ramfb::set_home_apps_state(mgr.home_apps, mgr.snap.notif_count);
+                }
+            }
             kprintln!("\n[home-tab2] Meluncurkan aplikasi N7 Kit '{}'!", target.title());
             open_fullscreen_app(target);
+        }
+        LauncherHitAction::FocusAppSearch => {
+            let (apps_st, ncnt) = {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.home_apps.page = HOME_PAGE_TAB2;
+                mgr.home_apps.opened_group = None;
+                mgr.home_apps.search_focused = true;
+                (mgr.home_apps, mgr.snap.notif_count)
+            };
+            ramfb::set_home_apps_state(apps_st, ncnt);
+            ramfb::render_smartphone_home(85, security::is_active());
+        }
+        LauncherHitAction::ClearAppSearch => {
+            let (apps_st, ncnt) = {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.home_apps.clear_search();
+                (mgr.home_apps, mgr.snap.notif_count)
+            };
+            ramfb::set_home_apps_state(apps_st, ncnt);
+            ramfb::render_smartphone_home(85, security::is_active());
+        }
+        LauncherHitAction::TypeAppSearchChar(ch) => {
+            let (apps_st, ncnt) = {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.home_apps.search_focused = true;
+                mgr.home_apps.push_search_char(ch);
+                (mgr.home_apps, mgr.snap.notif_count)
+            };
+            ramfb::set_home_apps_state(apps_st, ncnt);
+            ramfb::render_smartphone_home(85, security::is_active());
+        }
+        LauncherHitAction::BackspaceAppSearch => {
+            let (apps_st, ncnt) = {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.home_apps.backspace_search();
+                (mgr.home_apps, mgr.snap.notif_count)
+            };
+            ramfb::set_home_apps_state(apps_st, ncnt);
+            ramfb::render_smartphone_home(85, security::is_active());
+        }
+        LauncherHitAction::DismissAppSearch => {
+            let (apps_st, ncnt) = {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.home_apps.search_focused = false;
+                (mgr.home_apps, mgr.snap.notif_count)
+            };
+            ramfb::set_home_apps_state(apps_st, ncnt);
+            ramfb::render_smartphone_home(85, security::is_active());
         }
         LauncherHitAction::ReturnHome => {
             ramfb::render_smartphone_home(85, security::is_active());

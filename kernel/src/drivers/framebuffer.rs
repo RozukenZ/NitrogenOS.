@@ -271,7 +271,8 @@ impl<'a> FramebufferCanvas<'a> {
         }
     }
 
-    /// Stage-28: Draws a crisp 1px translucent glass perimeter border + luminous top specular highlight!
+    /// Stage-28/70: Draws a crisp curved **Crystal Liquid Glass** perimeter rim (including all 4 smooth
+    /// rounded corner arcs!) + diagonal top-left specular crescent catchlight!
     pub fn stroke_rounded_rect_glass(
         &mut self,
         x: usize,
@@ -285,27 +286,248 @@ impl<'a> FramebufferCanvas<'a> {
         if w < 4 || h < 4 {
             return;
         }
+        let s = self.dpi_scale();
         let r = radius.min(w / 2).min(h / 2);
         let white = Color::rgb(255, 255, 255);
-        // Top inner specular highlight (crisp horizontal glass catchlight)
+        let ice = Color::rgb(212, 234, 255);
+
+        /*
+         KODE LAMA STAGE-28..69 (HANYA GARIS LURUS TANPA LENGKUNGAN SUDUT — DIKOMEN BUAT BELAJAR!):
+         // for px in top_x0..top_x1 { self.blend_pixel(px, y, white, top_specular_alpha); ... }
+         // for py in side_y0..side_y1 { self.blend_pixel(x, py, white, rim_alpha); ... }
+         // KENAPA DIGANTI DI STAGE-70 (CRYSTAL LIQUID GLASS):
+         // Tanpa melengkung di 4 sudutnya, pinggiran kaca terputus dan tampak seperti kotak lama.
+         // Kini seluruh keliling termasuk 4 busur sudut tergambar mulus dengan kilau specular diagonal!
+         */
         let top_x0 = x + r.max(2);
         let top_x1 = (x + w).saturating_sub(r.max(2));
+        let top_span = top_x1.saturating_sub(top_x0).max(1);
         for px in top_x0..top_x1 {
-            self.blend_pixel(px, y, white, top_specular_alpha);
+            // Subtle diagonal specular falloff (brightest top-left -> luminous top-right)
+            let t = ((px - top_x0) * 64) / top_span;
+            let spec = top_specular_alpha.saturating_sub(t as u8).max(rim_alpha);
+            self.blend_pixel(px, y, white, spec);
             if y + 1 < self.height {
-                self.blend_pixel(px, y + 1, white, top_specular_alpha / 3);
+                self.blend_pixel(px, y + 1, white, spec / 2);
+            }
+            if s >= 2 && y + 2 < self.height {
+                self.blend_pixel(px, y + 2, ice, spec / 5);
             }
             if y + h > 1 {
-                self.blend_pixel(px, y + h - 1, white, rim_alpha / 2);
+                self.blend_pixel(px, y + h - 1, ice, (rim_alpha / 2).max(18));
+            }
+            if s >= 2 && y + h > 2 {
+                self.blend_pixel(px, y + h - 2, white, rim_alpha / 4);
             }
         }
-        // Left & right vertical glass edges
         let side_y0 = y + r.max(2);
         let side_y1 = (y + h).saturating_sub(r.max(2));
+        let side_span = side_y1.saturating_sub(side_y0).max(1);
         for py in side_y0..side_y1 {
-            self.blend_pixel(x, py, white, rim_alpha);
+            let fade = (((py - side_y0) * 32) / side_span) as u8;
+            let left_a = rim_alpha.saturating_add(16).saturating_sub(fade);
+            let right_a = rim_alpha.saturating_sub(fade / 2);
+            self.blend_pixel(x, py, white, left_a);
+            if s >= 2 && x + 1 < self.width {
+                self.blend_pixel(x + 1, py, ice, left_a / 3);
+            }
             if x + w > 1 {
-                self.blend_pixel(x + w - 1, py, white, rim_alpha);
+                self.blend_pixel(x + w - 1, py, ice, right_a);
+            }
+        }
+
+        // Stage-70 O(r) Smooth Curved Corner Arcs (`isqrt` span — ~40x faster than O(r^2) box scan!)
+        if r >= 3 {
+            let thickness = if s >= 2 { 2usize } else { 1usize };
+            let r_out = (r * r) as u64;
+            let r_inner_rad = r.saturating_sub(thickness);
+            let r_in = (r_inner_rad * r_inner_rad) as u64;
+            let corners: [(usize, usize, bool, bool); 4] = [
+                (x, y, true, true),                           // Top-Left (brightest crystal catchlight!)
+                (x + w - r, y, false, true),                  // Top-Right
+                (x, y + h - r, true, false),                  // Bottom-Left
+                (x + w - r, y + h - r, false, false),         // Bottom-Right
+            ];
+            for &(bx, by, is_left, is_top) in &corners {
+                let c_alpha = match (is_top, is_left) {
+                    (true, true) => top_specular_alpha.saturating_add(18).min(210),
+                    (true, false) => top_specular_alpha.saturating_sub(14).max(rim_alpha),
+                    (false, true) => rim_alpha,
+                    (false, false) => ((u16::from(rim_alpha) * 3) / 4) as u8,
+                };
+                let col = if is_top { white } else { ice };
+                for dy in 0..r {
+                    let py = by + dy;
+                    if py >= self.height {
+                        break;
+                    }
+                    let cy = if is_top { r - 1 - dy } else { dy } as u64;
+                    let cy_sq = cy * cy;
+                    if cy_sq > r_out {
+                        continue;
+                    }
+                    let cx_hi = (crate::drivers::font_modern::isqrt_u64(r_out - cy_sq) as usize).min(r - 1);
+                    let cx_lo = if cy_sq < r_in {
+                        (crate::drivers::font_modern::isqrt_u64(r_in - cy_sq) as usize).min(cx_hi)
+                    } else {
+                        0
+                    };
+                    for cx in cx_lo..=cx_hi {
+                        let dx = if is_left { r - 1 - cx } else { cx };
+                        let px = bx + dx;
+                        if px < self.width {
+                            self.blend_pixel(px, py, col, c_alpha);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Stage-70: Renders a floating **Crystal Liquid Glass Squircle Wrapper** around an app icon
+    /// (supports signed `x_i32` clipping for butter-smooth horizontal Home swipes!).
+    pub fn draw_crystal_icon_halo(
+        &mut self,
+        x: i32,
+        y: usize,
+        size: usize,
+        radius: usize,
+        pressed: bool,
+    ) {
+        let s = self.dpi_scale();
+        if size < 8 || x + (size as i32) <= 0 || x >= (self.width as i32) {
+            return;
+        }
+        let draw_x = x.max(0) as usize;
+        let clip_l = (draw_x as i32 - x) as usize;
+        let vis_w = ((x + size as i32).min(self.width as i32) - draw_x as i32).max(0) as usize;
+        if vis_w < 4 {
+            return;
+        }
+        let eff_rad = radius.min(vis_w / 2).min(size / 2);
+
+        // 1. Soft feathered ambient elevation shadow (2-layer diffused glow, zero hard box!)
+        let sh_y = y.saturating_add(3 * s);
+        if sh_y < self.height {
+            let sh_w = vis_w.saturating_sub(2 * s);
+            let sh_x = draw_x.saturating_add(s);
+            if sh_w >= 4 {
+                self.fill_rounded_rect_alpha(
+                    sh_x,
+                    sh_y,
+                    sh_w,
+                    size.saturating_sub(s),
+                    eff_rad,
+                    Color::rgb(4, 8, 20),
+                    if pressed { 26 } else { 42 },
+                );
+            }
+        }
+
+        // 2. Translucent Crystal Liquid Glass squircle halo body (refracts live wallpaper!)
+        let (tint, tint_a) = if pressed {
+            (Color::rgb(210, 232, 255), 76)
+        } else {
+            (Color::rgb(238, 246, 255), 48)
+        };
+        if self.glass_mask_mode || self.blur_backdrop.is_some() {
+            // Fast fused glass fill when fully inside viewport, or clipped alpha fill at edges
+            if clip_l == 0 && vis_w == size {
+                self.draw_glass_panel_no_shadow(draw_x, y, vis_w, size, eff_rad, tint, tint_a);
+            } else {
+                self.fill_rounded_rect_alpha(draw_x, y, vis_w, size, eff_rad, tint, tint_a);
+            }
+        } else {
+            self.fill_rounded_rect_alpha(draw_x, y, vis_w, size, eff_rad, tint, tint_a);
+        }
+
+        // 3. Curved crystal prismatic rim when unclipped
+        if clip_l == 0 && vis_w == size {
+            self.stroke_rounded_rect_glass(draw_x, y, vis_w, size, eff_rad, 62, 148);
+        }
+    }
+
+    /// Stage-70 internal helper: Fused single-pass glass interior without adding duplicate panel drop-shadow.
+    fn draw_glass_panel_no_shadow(
+        &mut self,
+        x: usize,
+        y: usize,
+        w: usize,
+        h: usize,
+        radius: usize,
+        tint: Color,
+        tint_alpha: u8,
+    ) {
+        let r = radius.min(w / 2).min(h / 2);
+        let r_outer_sq = (r * r) as isize;
+        let y_end = y.saturating_add(h).min(self.height);
+        let x_end = x.saturating_add(w).min(self.width);
+        let vis_w = x_end.saturating_sub(x);
+        let mid_start = r;
+        let mid_end = h.saturating_sub(r);
+
+        if self.glass_mask_mode {
+            let glass_tag = (u32::from((tint_alpha >> 1).clamp(1, 127)) << 24)
+                | (u32::from(tint.r) << 16)
+                | (u32::from(tint.g) << 8)
+                | u32::from(tint.b);
+            for dy in 0..(y_end.saturating_sub(y)) {
+                let py = y + dy;
+                let row = py * self.stride;
+                if dy >= mid_start && dy < mid_end {
+                    self.pixels[row + x..row + x + vis_w].fill(glass_tag);
+                } else {
+                    let cy = if dy < r { (r - 1 - dy) as isize } else { (dy - (h - r)) as isize };
+                    let cy_sq = cy * cy;
+                    for dx in 0..vis_w {
+                        if dx < r {
+                            let cx = (r - 1 - dx) as isize;
+                            if cx * cx + cy_sq >= r_outer_sq {
+                                continue;
+                            }
+                        } else if dx >= w - r {
+                            let cx = (dx - (w - r)) as isize;
+                            if cx * cx + cy_sq >= r_outer_sq {
+                                continue;
+                            }
+                        }
+                        self.pixels[row + x + dx] = glass_tag;
+                    }
+                }
+            }
+        } else if let Some(blur_bg) = self.blur_backdrop {
+            let a256 = u32::from(tint_alpha) + (u32::from(tint_alpha) >> 7);
+            let inv_a = 256 - a256;
+            let fg_rb = (u32::from(tint.r) << 16) | u32::from(tint.b);
+            let fg_g = u32::from(tint.g) << 8;
+            for dy in 0..(y_end.saturating_sub(y)) {
+                let py = y + dy;
+                let row = py * self.stride;
+                if dy >= mid_start && dy < mid_end {
+                    let dst_slice = &mut self.pixels[row + x..row + x + vis_w];
+                    let src_slice = &blur_bg[row + x..row + x + vis_w];
+                    for i in 0..vis_w {
+                        dst_slice[i] = swar_blend_bgra(src_slice[i], fg_rb, fg_g, a256, inv_a);
+                    }
+                } else {
+                    let cy = if dy < r { (r - 1 - dy) as isize } else { (dy - (h - r)) as isize };
+                    let cy_sq = cy * cy;
+                    for dx in 0..vis_w {
+                        if dx < r {
+                            let cx = (r - 1 - dx) as isize;
+                            if cx * cx + cy_sq >= r_outer_sq {
+                                continue;
+                            }
+                        } else if dx >= w - r {
+                            let cx = (dx - (w - r)) as isize;
+                            if cx * cx + cy_sq >= r_outer_sq {
+                                continue;
+                            }
+                        }
+                        let idx = row + x + dx;
+                        self.pixels[idx] = swar_blend_bgra(blur_bg[idx], fg_rb, fg_g, a256, inv_a);
+                    }
+                }
             }
         }
     }
@@ -340,14 +562,32 @@ impl<'a> FramebufferCanvas<'a> {
          // Sekarang: (1) shadow tipis hanya di strip bawah luar kartu, (2) copy blur + tint digabung
          // dalam 1 pass tunggal SWAR `>> 8` tanpa cabang sudut di seluruh baris tengah!
          */
+        /*
+         KODE LAMA STAGE-32..69 (BAYANGAN 1 BARIS KOTAK KERAS — DIKOMEN BUAT BELAJAR!):
+         // let shadow_y = y.saturating_add(h);
+         // let shadow_h = (4 * s).min(self.height.saturating_sub(shadow_y));
+         // self.fill_rect_alpha_fast(sx, shadow_y, sw, shadow_h, Color::rgb(2, 5, 14), 48);
+         // KENAPA DIGANTI DI STAGE-70 (CRYSTAL LIQUID GLASS FEATHERED ELEVATION):
+         // 1 garis gelap `alpha=48` terlihat kotak & kaku. Sekarang memakai 3 pita gradasi
+         // bayangan lembut (`alpha 26 -> 15 -> 7`) sehingga kartu kaca tampak melayang halus!
+         */
         let shadow_y = y.saturating_add(h);
-        let shadow_h = (4 * s).min(self.height.saturating_sub(shadow_y));
-        if shadow_h > 0 {
-            let inset = radius.min(w / 3);
-            let sx = x.saturating_add(inset);
-            let sw = w.saturating_sub(inset * 2);
-            if sw > 2 {
-                self.fill_rect_alpha_fast(sx, shadow_y, sw, shadow_h, Color::rgb(2, 5, 14), 48);
+        if shadow_y < self.height {
+            let base_inset = (radius * 2 / 3).min(w / 3);
+            let bands: [(usize, usize, u8); 3] = [
+                (0, 2 * s, 26),
+                (2 * s, 2 * s, 14),
+                (4 * s, 2 * s, 6),
+            ];
+            for (dy_off, bh, ba) in bands {
+                let by = shadow_y.saturating_add(dy_off);
+                let vis_bh = bh.min(self.height.saturating_sub(by));
+                let inset = base_inset.saturating_add(dy_off / 2);
+                let sx = x.saturating_add(inset);
+                let sw = w.saturating_sub(inset * 2);
+                if vis_bh > 0 && sw > 2 {
+                    self.fill_rect_alpha_fast(sx, by, sw, vis_bh, Color::rgb(2, 6, 18), ba);
+                }
             }
         }
 
@@ -450,8 +690,22 @@ impl<'a> FramebufferCanvas<'a> {
             }
             self.fill_rounded_rect_alpha(x, y, w, h, radius, tint, tint_alpha);
         }
-        // Crisp top specular catchlight & translucent white glass rim
-        self.stroke_rounded_rect_glass(x, y, w, h, radius, 46, 104);
+        // Stage-70 Crystal Liquid Glass: delicate top inner pearl catchlight + full curved specular rim!
+        if h >= 12 * s && w >= 24 * s {
+            let gloss_inset = (radius / 2).max(4 * s).min(w / 3);
+            let gloss_w = w.saturating_sub(gloss_inset * 2);
+            if gloss_w > 4 {
+                self.fill_rect_alpha_fast(
+                    x + gloss_inset,
+                    y + s,
+                    gloss_w,
+                    (2 * s).min(h / 4),
+                    Color::rgb(255, 255, 255),
+                    24,
+                );
+            }
+        }
+        self.stroke_rounded_rect_glass(x, y, w, h, radius, 58, 138);
     }
 
     /// Stage-32: Branchless zero-division SWAR alpha-tinted rectangle fill (ideal for scrims & shadows!).

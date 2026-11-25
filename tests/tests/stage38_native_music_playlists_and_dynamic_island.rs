@@ -70,23 +70,25 @@ fn universal_audio_parser_supports_mp3_mp4_wav_flac_ogg_and_m4a() {
 #[test]
 fn spotify_style_playlists_and_track_import_work_cleanly() {
     let mut music = MusicState::default_library();
-    assert_eq!(music.track_count, 6);
-    assert_eq!(music.playlist_count, 3);
+    let initial_tracks = music.track_count;
+    assert!(initial_tracks >= 1, "Scanned real assets/audio/ must provide at least 1 track");
+    let initial_playlists = music.playlist_count;
+    assert_eq!(initial_playlists, 2);
 
     // Import an additional `.mp4` track into library
     let new_tid = music.import_track("NightDrive.mp4", "SynthWave", &[]).unwrap();
-    assert_eq!(new_tid, 6);
-    assert_eq!(music.tracks[6].format, AudioFormat::Mp4);
-    assert_eq!(music.tracks[6].title_str(), "NightDrive");
+    assert_eq!(new_tid, initial_tracks);
+    assert_eq!(music.tracks[usize::from(new_tid)].format, AudioFormat::Mp4);
+    assert_eq!(music.tracks[usize::from(new_tid)].title_str(), "NightDrive");
 
     // Create custom Spotify-style playlist & add songs to it
     let pid = music.create_playlist("Workout Mix").unwrap();
-    assert_eq!(pid, 3);
-    assert_eq!(music.playlists[3].name_str(), "Workout Mix");
+    assert_eq!(pid, initial_playlists);
+    assert_eq!(music.playlists[usize::from(pid)].name_str(), "Workout Mix");
     assert!(music.add_track_to_playlist(pid, 0));
     assert!(music.add_track_to_playlist(pid, new_tid));
     assert!(!music.add_track_to_playlist(pid, 0), "Duplicate track in same playlist must be ignored");
-    assert_eq!(music.playlists[3].track_count, 2);
+    assert_eq!(music.playlists[usize::from(pid)].track_count, 2);
 
     // Play playlist, advance time, check reactive rhythm bars & seek!
     music.play_track(0, Some(pid));
@@ -98,11 +100,16 @@ fn spotify_style_playlists_and_track_import_work_cleanly() {
     assert!(music.spectrum_bars.iter().all(|&b| (16..=100).contains(&b)));
     assert_ne!(bars_t0, music.spectrum_bars, "Reactive rhythm bars must animate with elapsed time!");
 
+    let expected_mid_sec = music.current().duration_sec / 2;
     music.seek_ratio_x1000(500);
     let mut tbuf = [0u8; 8];
-    assert_eq!(format_mm_ss(&mut tbuf, music.elapsed_ms / 1000), "01:42");
+    let mut exp_buf = [0u8; 8];
+    assert_eq!(
+        format_mm_ss(&mut tbuf, music.elapsed_ms / 1000),
+        format_mm_ss(&mut exp_buf, expected_mid_sec)
+    );
 
-    // Skip next inside playlist moves to `new_tid` (6), then wraps back to 0!
+    // Skip next inside playlist moves to `new_tid`, then wraps back to 0!
     music.skip_next();
     assert_eq!(music.current_track, new_tid);
     music.skip_next();
@@ -115,7 +122,7 @@ fn spotify_style_playlists_and_track_import_work_cleanly() {
 
     // Remove track from playlist
     assert!(music.remove_track_from_playlist(pid, new_tid));
-    assert_eq!(music.playlists[3].track_count, 1);
+    assert_eq!(music.playlists[usize::from(pid)].track_count, 1);
 }
 
 #[test]

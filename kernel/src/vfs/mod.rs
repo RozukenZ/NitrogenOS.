@@ -4,6 +4,7 @@ pub mod android_ios_storage;
 pub mod ndb;
 pub mod nitrogenfs;
 pub mod nitrogenfs_v2;
+pub mod nitrogenfs_v3;
 pub mod spotlight;
 
 use crate::security::policy::ProtectedPathClass;

@@ -10,6 +10,9 @@
 use crate::security::policy::{BinaryOrigin, ProcessId};
 use crate::sync::SpinLock;
 
+pub mod game_mode;
+pub mod gfx_api;
+
 /// Zero-cost UART hardware abstraction (implemented by QEMU PL011 & RK3588S DW-APB UART2!).
 pub trait UartHal {
     fn base_mmio(&self) -> usize;

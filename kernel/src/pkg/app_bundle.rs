@@ -17,7 +17,11 @@ use crate::security::policy::BinaryOrigin;
 
 pub const NAPP_MAGIC: [u8; 4] = *b"NAPP";
 pub const NAPP_VERSION: u32 = 1;
+pub const NAPP_VERSION_V2: u32 = 2;
 pub const NAPP_HEADER_BYTES: usize = 80;
+pub const NAPP_V2_HEADER_BYTES: usize = 96;
+pub const NAPP_V2_ASSET_ENTRY_BYTES: usize = 32;
+pub const NAPP_V2_MAX_ASSETS: usize = 16;
 pub const NITROGEN_SDK_ABI_V1: u32 = 0x0001_0000;
 pub const MAX_APP_BUNDLES: usize = 16;
 
@@ -33,6 +37,294 @@ pub enum AppBundleError {
     InvalidElf64(ElfError),
     RegistryFull,
     DuplicateBundleId,
+    AssetTableCorrupt,
+    TooManyAssets,
+    OutputBufferTooSmall,
+}
+
+/// Stage-71: Asset classification inside a `NAPP v2` Multi-Asset `.app` bundle!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum NappAssetKind {
+    GenericData = 0,
+    IconBgra = 1,
+    VulkanSpirV = 2,
+    OpenGlesShader = 3,
+    AudioMedia = 4,
+    FontTtf = 5,
+    MeshOrTexture = 6,
+}
+
+impl NappAssetKind {
+    pub const fn from_raw(v: u8) -> Self {
+        match v {
+            1 => Self::IconBgra,
+            2 => Self::VulkanSpirV,
+            3 => Self::OpenGlesShader,
+            4 => Self::AudioMedia,
+            5 => Self::FontTtf,
+            6 => Self::MeshOrTexture,
+            _ => Self::GenericData,
+        }
+    }
+}
+
+/// Indexed asset descriptor inside a `NAPP v2` bundle (`32 bytes` serialized on disk).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NappV2AssetDesc {
+    name: [u8; 20],
+    name_len: usize,
+    pub kind: NappAssetKind,
+    pub offset: u32,
+    pub len: u32,
+}
+
+impl NappV2AssetDesc {
+    pub const fn empty() -> Self {
+        Self {
+            name: [0u8; 20],
+            name_len: 0,
+            kind: NappAssetKind::GenericData,
+            offset: 0,
+            len: 0,
+        }
+    }
+
+    pub fn name_str(&self) -> &str {
+        core::str::from_utf8(&self.name[..self.name_len]).unwrap_or("")
+    }
+}
+
+/// Parsed & verified `NAPP v2` (or backwards-compatible `NAPP v1`) Multi-Asset `.app` bundle!
+#[derive(Debug, Clone, Copy)]
+pub struct AppBundleV2<'a> {
+    pub format_version: u32,
+    pub manifest: AppBundleManifest,
+    /// Open Graphics backend capability flags requested by this `.app` (`Vulkan 1.2`, `GLES 3.2`, `Aura 2D`, etc.)
+    pub gfx_caps_mask: u32,
+    pub elf_bytes: &'a [u8],
+    pub assets: [NappV2AssetDesc; NAPP_V2_MAX_ASSETS],
+    pub asset_count: usize,
+    raw_blob: &'a [u8],
+}
+
+impl<'a> AppBundleV2<'a> {
+    /// Parses & cryptographically verifies EITHER a legacy `NAPP v1` bundle OR a Stage-71 `NAPP v2`
+    /// Multi-Asset bundle (verifying full-bundle FNV-1a checksum + strict-W^X ARM64 ELF64 + bounds-checked assets)!
+    pub fn parse_and_verify(blob: &'a [u8]) -> Result<Self, AppBundleError> {
+        if blob.len() < NAPP_HEADER_BYTES {
+            return Err(AppBundleError::TooShort);
+        }
+        if blob[0..4] != NAPP_MAGIC {
+            return Err(AppBundleError::BadMagic);
+        }
+        let version = u32::from_le_bytes([blob[4], blob[5], blob[6], blob[7]]);
+        if version == NAPP_VERSION {
+            let (manifest, elf_bytes) = AppBundleManifest::parse_and_verify(blob)?;
+            return Ok(Self {
+                format_version: NAPP_VERSION,
+                manifest,
+                gfx_caps_mask: n7_abi::N7_GFX_CAP_AURA_2D,
+                elf_bytes,
+                assets: [NappV2AssetDesc::empty(); NAPP_V2_MAX_ASSETS],
+                asset_count: 0,
+                raw_blob: blob,
+            });
+        }
+        if version != NAPP_VERSION_V2 {
+            return Err(AppBundleError::UnsupportedVersion(version));
+        }
+        if blob.len() < NAPP_V2_HEADER_BYTES {
+            return Err(AppBundleError::TooShort);
+        }
+
+        let name_end = blob[8..32].iter().position(|&b| b == 0).unwrap_or(24);
+        let app_name_str =
+            core::str::from_utf8(&blob[8..8 + name_end]).map_err(|_| AppBundleError::MissingDotAppSuffix)?;
+        if app_name_str.len() < 5 || !app_name_str.ends_with(".app") {
+            return Err(AppBundleError::MissingDotAppSuffix);
+        }
+        let id_end = blob[32..64].iter().position(|&b| b == 0).unwrap_or(32);
+        let bundle_id_str =
+            core::str::from_utf8(&blob[32..32 + id_end]).map_err(|_| AppBundleError::EmptyBundleId)?;
+        if bundle_id_str.is_empty() {
+            return Err(AppBundleError::EmptyBundleId);
+        }
+
+        let sdk_min_version = u32::from_le_bytes([blob[64], blob[65], blob[66], blob[67]]);
+        let permissions_mask = u32::from_le_bytes([blob[68], blob[69], blob[70], blob[71]]);
+        let elf_len = u32::from_le_bytes([blob[72], blob[73], blob[74], blob[75]]);
+        let stored_checksum = u32::from_le_bytes([blob[76], blob[77], blob[78], blob[79]]);
+
+        let gfx_caps_mask = u32::from_le_bytes([blob[80], blob[81], blob[82], blob[83]]);
+        let asset_count = u32::from_le_bytes([blob[84], blob[85], blob[86], blob[87]]) as usize;
+        let asset_table_off = u32::from_le_bytes([blob[88], blob[89], blob[90], blob[91]]) as usize;
+        let total_bundle_bytes = u32::from_le_bytes([blob[92], blob[93], blob[94], blob[95]]) as usize;
+
+        if asset_count > NAPP_V2_MAX_ASSETS {
+            return Err(AppBundleError::TooManyAssets);
+        }
+        if total_bundle_bytes < NAPP_V2_HEADER_BYTES || total_bundle_bytes > blob.len() {
+            return Err(AppBundleError::ElfPayloadTruncated);
+        }
+
+        // Verify full-bundle FNV-1a checksum across header prefix [0..76] + v2 extension + ELF + asset table + all assets!
+        let mut hash: u32 = 0x811C_9DC5;
+        for &b in blob[0..76].iter().chain(blob[80..total_bundle_bytes].iter()) {
+            hash ^= u32::from(b);
+            hash = hash.wrapping_mul(0x0100_0193);
+        }
+        if hash != stored_checksum {
+            return Err(AppBundleError::ChecksumMismatch);
+        }
+
+        let elf_end = NAPP_V2_HEADER_BYTES
+            .checked_add(elf_len as usize)
+            .ok_or(AppBundleError::ElfPayloadTruncated)?;
+        if elf_len == 0 || elf_end > total_bundle_bytes {
+            return Err(AppBundleError::ElfPayloadTruncated);
+        }
+        let elf_bytes = &blob[NAPP_V2_HEADER_BYTES..elf_end];
+        let entry_point = validate_arm64_elf64_wx(elf_bytes).map_err(AppBundleError::InvalidElf64)?;
+
+        let table_bytes = asset_count * NAPP_V2_ASSET_ENTRY_BYTES;
+        let table_end = asset_table_off
+            .checked_add(table_bytes)
+            .ok_or(AppBundleError::AssetTableCorrupt)?;
+        if asset_table_off < elf_end || table_end > total_bundle_bytes {
+            return Err(AppBundleError::AssetTableCorrupt);
+        }
+
+        let mut assets = [NappV2AssetDesc::empty(); NAPP_V2_MAX_ASSETS];
+        for i in 0..asset_count {
+            let p = asset_table_off + i * NAPP_V2_ASSET_ENTRY_BYTES;
+            let n_end = blob[p..p + 20].iter().position(|&b| b == 0).unwrap_or(20);
+            if n_end == 0 {
+                return Err(AppBundleError::AssetTableCorrupt);
+            }
+            let kind = NappAssetKind::from_raw(blob[p + 20]);
+            let off = u32::from_le_bytes([blob[p + 24], blob[p + 25], blob[p + 26], blob[p + 27]]);
+            let len = u32::from_le_bytes([blob[p + 28], blob[p + 29], blob[p + 30], blob[p + 31]]);
+            let a_end = (off as usize)
+                .checked_add(len as usize)
+                .ok_or(AppBundleError::AssetTableCorrupt)?;
+            if (off as usize) < table_end || a_end > total_bundle_bytes {
+                return Err(AppBundleError::AssetTableCorrupt);
+            }
+            let mut aname = [0u8; 20];
+            aname[..n_end].copy_from_slice(&blob[p..p + n_end]);
+            assets[i] = NappV2AssetDesc {
+                name: aname,
+                name_len: n_end,
+                kind,
+                offset: off,
+                len,
+            };
+        }
+
+        let mut app_name = [0u8; 24];
+        app_name[..name_end].copy_from_slice(&blob[8..8 + name_end]);
+        let mut bundle_id = [0u8; 32];
+        bundle_id[..id_end].copy_from_slice(&blob[32..32 + id_end]);
+
+        Ok(Self {
+            format_version: NAPP_VERSION_V2,
+            manifest: AppBundleManifest {
+                app_name,
+                app_name_len: name_end,
+                bundle_id,
+                bundle_id_len: id_end,
+                sdk_min_version,
+                permissions_mask,
+                elf_len,
+                entry_point,
+                checksum: stored_checksum,
+            },
+            gfx_caps_mask,
+            elf_bytes,
+            assets,
+            asset_count,
+            raw_blob: &blob[..total_bundle_bytes],
+        })
+    }
+
+    /// Zero-copy O(N<=16) asset lookup by name (e.g. `"main.spv"`, `"frag.glsl"`, `"icon.bgra"`).
+    pub fn find_asset(&self, name: &str) -> Option<(NappAssetKind, &'a [u8])> {
+        for a in &self.assets[..self.asset_count] {
+            if a.name_str() == name {
+                let s = a.offset as usize;
+                let e = s + a.len as usize;
+                return Some((a.kind, &self.raw_blob[s..e]));
+            }
+        }
+        None
+    }
+}
+
+/// Packs a real `NAPP v2` Multi-Asset `.app` bundle (Header + strict-W^X ARM64 ELF64 + Asset Table + Blobs)!
+pub fn build_napp_v2_bundle(
+    app_name: &str,
+    bundle_id: &str,
+    permissions_mask: u32,
+    gfx_caps_mask: u32,
+    elf_bytes: &[u8],
+    assets: &[(&str, NappAssetKind, &[u8])],
+    out: &mut [u8],
+) -> Result<usize, AppBundleError> {
+    if assets.len() > NAPP_V2_MAX_ASSETS {
+        return Err(AppBundleError::TooManyAssets);
+    }
+    let table_off = NAPP_V2_HEADER_BYTES + elf_bytes.len();
+    let table_len = assets.len() * NAPP_V2_ASSET_ENTRY_BYTES;
+    let mut data_cursor = table_off + table_len;
+    for &(_, _, payload) in assets {
+        data_cursor = data_cursor
+            .checked_add(payload.len())
+            .ok_or(AppBundleError::OutputBufferTooSmall)?;
+    }
+    if data_cursor > out.len() {
+        return Err(AppBundleError::OutputBufferTooSmall);
+    }
+    for b in &mut out[..data_cursor] {
+        *b = 0;
+    }
+
+    out[0..4].copy_from_slice(&NAPP_MAGIC);
+    out[4..8].copy_from_slice(&NAPP_VERSION_V2.to_le_bytes());
+    let nlen = app_name.len().min(24);
+    out[8..8 + nlen].copy_from_slice(&app_name.as_bytes()[..nlen]);
+    let blen = bundle_id.len().min(32);
+    out[32..32 + blen].copy_from_slice(&bundle_id.as_bytes()[..blen]);
+    out[64..68].copy_from_slice(&NITROGEN_SDK_ABI_V1.to_le_bytes());
+    out[68..72].copy_from_slice(&permissions_mask.to_le_bytes());
+    out[72..76].copy_from_slice(&(elf_bytes.len() as u32).to_le_bytes());
+    // v2 extension (`80..96`)
+    out[80..84].copy_from_slice(&gfx_caps_mask.to_le_bytes());
+    out[84..88].copy_from_slice(&(assets.len() as u32).to_le_bytes());
+    out[88..92].copy_from_slice(&(table_off as u32).to_le_bytes());
+    out[92..96].copy_from_slice(&(data_cursor as u32).to_le_bytes());
+
+    out[NAPP_V2_HEADER_BYTES..table_off].copy_from_slice(elf_bytes);
+
+    let mut blob_off = table_off + table_len;
+    for (i, &(name, kind, payload)) in assets.iter().enumerate() {
+        let p = table_off + i * NAPP_V2_ASSET_ENTRY_BYTES;
+        let an = name.len().min(20);
+        out[p..p + an].copy_from_slice(&name.as_bytes()[..an]);
+        out[p + 20] = kind as u8;
+        out[p + 24..p + 28].copy_from_slice(&(blob_off as u32).to_le_bytes());
+        out[p + 28..p + 32].copy_from_slice(&(payload.len() as u32).to_le_bytes());
+        out[blob_off..blob_off + payload.len()].copy_from_slice(payload);
+        blob_off += payload.len();
+    }
+
+    let mut hash: u32 = 0x811C_9DC5;
+    for &b in out[0..76].iter().chain(out[80..data_cursor].iter()) {
+        hash ^= u32::from(b);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    out[76..80].copy_from_slice(&hash.to_le_bytes());
+    Ok(data_cursor)
 }
 
 /// Parsed & verified manifest of a NitrogenOS `.app` bundle (`NAPP v1`).

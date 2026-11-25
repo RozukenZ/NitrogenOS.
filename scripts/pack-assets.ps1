@@ -104,6 +104,7 @@ public static class NitrogenPacker {
 
     public static GlyphMetric[] PackTrueTypeFont(
         string fontFamily,
+        string customTtfPath,
         float pxSize,
         FontStyle style,
         string chars,
@@ -117,12 +118,34 @@ public static class NitrogenPacker {
         var metrics = new List<GlyphMetric>();
         var alphaStream = new List<byte>();
 
-        using (var font = new Font(fontFamily, pxSize, style, GraphicsUnit.Pixel))
+        PrivateFontCollection pfc = null;
+        Font font = null;
+        try {
+            if (!string.IsNullOrEmpty(customTtfPath) && File.Exists(customTtfPath)) {
+                pfc = new PrivateFontCollection();
+                pfc.AddFontFile(customTtfPath);
+                font = new Font(pfc.Families[0], pxSize, style, GraphicsUnit.Pixel);
+            } else {
+                font = new Font(fontFamily, pxSize, style, GraphicsUnit.Pixel);
+            }
+        } catch {
+            font = new Font("Segoe UI", pxSize, style, GraphicsUnit.Pixel);
+        }
+
+        using (font)
         using (var bmp = new Bitmap(cellW, cellH, PixelFormat.Format32bppArgb))
         using (var g = Graphics.FromImage(bmp)) {
-            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            /*
+             KODE LAMA STAGE-30..69 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             // g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+             // KENAPA DIGANTI DI STAGE-70:
+             // AntiAliasGridFit memaksa glyph menempel grid piksel ala Windows 7 sehingga terlihat
+             // jadul/kaku. TextRenderingHint.AntiAlias + Segoe UI Variable memberi kurva optik modern ala iOS!
+             */
+            g.TextRenderingHint = TextRenderingHint.AntiAlias;
             g.SmoothingMode = SmoothingMode.HighQuality;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.CompositingQuality = CompositingQuality.HighQuality;
             var fmt = StringFormat.GenericTypographic;
             fmt.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
 
@@ -205,6 +228,7 @@ public static class NitrogenPacker {
         }
 
         File.WriteAllBytes(outAlphaPath, alphaStream.ToArray());
+        if (pfc != null) { pfc.Dispose(); }
         return metrics.ToArray();
     }
 }
@@ -312,20 +336,46 @@ $assetRustLines = @(
 
 [System.IO.File]::WriteAllText($genAssetsPath, ($assetRustLines -join "`r`n") + "`r`n")
 
-# 5. Stage-30 TrueType 8-Bit Anti-Aliased Font Atlases (`Segoe UI` Regular/Semibold/Light)
+# 5. Stage-70 Modern Optical-Size TrueType 8-Bit AA Font Atlases!
+# Otomatis mendeteksi custom font modern di `assets\fonts\*.ttf` (SF Pro / Inter / Plus Jakarta Sans),
+# dan jika kosong langsung memakai Windows 11 Modern Variable Font (`Segoe UI Variable`) tanpa GridFit!
+$customFontRegular = Find-FirstExisting @(
+    "assets\fonts\SF-Pro-Display-Medium.ttf",
+    "assets\fonts\Inter-Medium.ttf",
+    "assets\fonts\PlusJakartaSans-Medium.ttf"
+)
+$customFontLight = Find-FirstExisting @(
+    "assets\fonts\SF-Pro-Display-Light.ttf",
+    "assets\fonts\Inter-Light.ttf",
+    "assets\fonts\PlusJakartaSans-Light.ttf"
+)
+$installedFamilies = (New-Object System.Drawing.Text.InstalledFontCollection).Families | Select-Object -ExpandProperty Name
+function Pick-ModernFont {
+    param([string[]]$Candidates)
+    foreach ($c in $Candidates) {
+        if ($installedFamilies -contains $c) { return $c }
+    }
+    return "Segoe UI"
+}
+
+$famSm    = Pick-ModernFont @("Segoe UI Variable Text Semibold", "Segoe UI Variable Text", "Segoe UI Semibold", "Segoe UI")
+$famMd    = Pick-ModernFont @("Segoe UI Variable Display Semib", "Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI")
+$famLg    = Pick-ModernFont @("Segoe UI Variable Display", "Segoe UI Semilight", "Segoe UI")
+$famClock = Pick-ModernFont @("Segoe UI Variable Display Light", "Segoe UI Variable Display", "Segoe UI Light", "Segoe UI")
+
 $asciiAll = -join (32..126 | ForEach-Object { [char]$_ })
 $clockChars = "0123456789:"
 $lgChars = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz:./-+"
 
 $fontSpecs = @(
-    @{ constName = "FONT_SM_28";    file = "font_sm_28.alpha";    family = "Segoe UI";       size = 28.0; style = [System.Drawing.FontStyle]::Regular; chars = $asciiAll },
-    @{ constName = "FONT_MD_46";    file = "font_md_46.alpha";    family = "Segoe UI";       size = 46.0; style = [System.Drawing.FontStyle]::Regular; chars = $asciiAll },
-    @{ constName = "FONT_LG_68";    file = "font_lg_68.alpha";    family = "Segoe UI";       size = 68.0; style = [System.Drawing.FontStyle]::Regular; chars = $lgChars },
-    @{ constName = "FONT_CLOCK_200"; file = "font_clock_200.alpha"; family = "Segoe UI Light"; size = 200.0; style = [System.Drawing.FontStyle]::Regular; chars = $clockChars }
+    @{ constName = "FONT_SM_28";     file = "font_sm_28.alpha";     family = $famSm;    ttf = $customFontRegular; size = 28.0; style = [System.Drawing.FontStyle]::Regular; chars = $asciiAll },
+    @{ constName = "FONT_MD_46";     file = "font_md_46.alpha";     family = $famMd;    ttf = $customFontRegular; size = 46.0; style = [System.Drawing.FontStyle]::Regular; chars = $asciiAll },
+    @{ constName = "FONT_LG_68";     file = "font_lg_68.alpha";     family = $famLg;    ttf = $customFontRegular; size = 68.0; style = [System.Drawing.FontStyle]::Regular; chars = $lgChars },
+    @{ constName = "FONT_CLOCK_200"; file = "font_clock_200.alpha"; family = $famClock; ttf = $customFontLight;   size = 200.0; style = [System.Drawing.FontStyle]::Regular; chars = $clockChars }
 )
 
 $fontRustLines = @(
-    "//! AUTO-GENERATED by scripts/pack-assets.ps1 (Stage-30 TrueType 8-Bit AA Font Atlases).",
+    "//! AUTO-GENERATED by scripts/pack-assets.ps1 (Stage-70 Modern Optical-AA Variable Font Atlases).",
     "",
     "use crate::drivers::font_atlas::{AtlasFont, AtlasGlyph};",
     ""
@@ -335,10 +385,12 @@ $totalFontBytes = 0
 foreach ($fs in $fontSpecs) {
     $outPath = Join-Path $packedDir $fs.file
     $lh = 0
-    $metrics = [NitrogenPacker]::PackTrueTypeFont($fs.family, [float]$fs.size, $fs.style, $fs.chars, $outPath, [ref]$lh)
+    $ttfPath = if ($fs.ttf) { $fs.ttf } else { "" }
+    $metrics = [NitrogenPacker]::PackTrueTypeFont($fs.family, $ttfPath, [float]$fs.size, $fs.style, $fs.chars, $outPath, [ref]$lh)
     $szBytes = (Get-Item $outPath).Length
     $totalFontBytes += $szBytes
-    Write-Host ("  [OK] AA Font   : {0} ({1} {2}px) -> {3} glyphs ({4:N1} KiB)" -f $fs.constName, $fs.family, $fs.size, $metrics.Length, ($szBytes / 1024)) -ForegroundColor Green
+    $dispFam = if ($ttfPath) { Split-Path -Leaf $ttfPath } else { $fs.family }
+    Write-Host ("  [OK] Modern AA : {0} ({1} {2}px) -> {3} glyphs ({4:N1} KiB)" -f $fs.constName, $dispFam, $fs.size, $metrics.Length, ($szBytes / 1024)) -ForegroundColor Green
 
     $glyphName = "$($fs.constName)_GLYPHS"
     $fontRustLines += "const ${glyphName}: &[AtlasGlyph] = &["

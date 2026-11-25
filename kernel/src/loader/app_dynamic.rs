@@ -9,7 +9,7 @@
 use crate::loader::{ELF64_PHDR_SIZE, PF_W, PF_X, PT_LOAD};
 use crate::mm::asid_space::{AsidAddressSpaceTable, AsidMapError, UserPageRole};
 use crate::mm::PAGE_SIZE;
-use crate::pkg::app_bundle::{AppBundleError, AppBundleManifest};
+use crate::pkg::app_bundle::{AppBundleError, AppBundleManifest, AppBundleV2};
 use crate::security::policy::ProcessId;
 
 pub const DYNAMIC_APP_STACK_VA: u64 = 0x0050_0000;
@@ -37,15 +37,17 @@ pub struct LoadedDotApp {
     pub manifest: AppBundleManifest,
 }
 
-/// Loads a real **`NAPP v1` `.app` bundle** directly into an isolated Per-PID ARM64 `TTBR0_EL1` + ASID!
+/// Loads a real **`NAPP v1` or `NAPP v2` `.app` bundle** directly into an isolated Per-PID ARM64 `TTBR0_EL1` + ASID!
 pub fn load_dot_app_into_asid(
     asid_tbl: &mut AsidAddressSpaceTable,
     pid: ProcessId,
     slot_index: u64,
     bundle_blob: &[u8],
 ) -> Result<LoadedDotApp, DynamicLoadError> {
-    let (manifest, elf_bytes) =
-        AppBundleManifest::parse_and_verify(bundle_blob).map_err(DynamicLoadError::BundleError)?;
+    let parsed =
+        AppBundleV2::parse_and_verify(bundle_blob).map_err(DynamicLoadError::BundleError)?;
+    let manifest = parsed.manifest;
+    let elf_bytes = parsed.elf_bytes;
 
     let root_table_phys = DYNAMIC_APP_ROOT_TABLE_BASE + slot_index * PAGE_SIZE;
     let (asid, ttbr0_el1) = asid_tbl

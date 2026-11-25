@@ -1043,7 +1043,7 @@ fn render_category_subpage(
             draw_subpage_toggle_row(canvas, 3, "Bluetooth", "Short-range Wireless", Some(state.bluetooth_on), Color::rgb(37, 99, 235), theme);
         }
         SettingsCategory::Wifi => {
-            draw_subpage_toggle_row(canvas, 0, "Wi-Fi", "VirtIO-Net Hardware NIC", Some(quick.wifi_on), theme.accent, theme);
+            draw_subpage_toggle_row(canvas, 0, "Wi-Fi", "VirtIO-Net / RK3588S Wi-Fi 6", Some(quick.wifi_on), theme.accent, theme);
             draw_subpage_info_row(
                 canvas,
                 1,
@@ -1052,8 +1052,39 @@ fn render_category_subpage(
                 Color::SAFE_EMERALD,
                 theme,
             );
-            draw_subpage_info_row(canvas, 2, "IPv4 Address", "10.0.2.15 / Gateway 10.0.2.2", theme.subtle, theme);
-            draw_subpage_info_row(canvas, 3, "DNS Resolver", "10.0.2.3 (AI Firewall Armed)", theme.accent, theme);
+            draw_subpage_info_row(canvas, 2, "Security & Vault", "WPA3-SAE • EL1 128-bit AEAD", theme.accent, theme);
+            draw_subpage_info_row(canvas, 3, "DNS & Firewall", "10.0.2.3 (AI Firewall Armed)", theme.subtle, theme);
+            // Stage-69: Render a REAL Scannable ISO/IEC 18004 Wi-Fi Share QR Code card right inside Settings -> Wi-Fi!
+            if quick.wifi_on {
+                let s = canvas.dpi_scale();
+                let lw = canvas.width() / s;
+                let card_y = 398usize;
+                canvas.fill_rounded_rect(16 * s, card_y * s, (lw - 32) * s, 186 * s, 22 * s, theme.card);
+                draw_ui_text_centered(
+                    canvas,
+                    20,
+                    lw - 40,
+                    card_y + 12,
+                    "Share Wi-Fi (Scannable QR)",
+                    UiFontSize::Small,
+                    theme.text,
+                    255,
+                    false,
+                );
+                let mut qbuf = [0u8; 80];
+                let qr_str = {
+                    let mut wm = crate::net::wifi::WIFI_MANAGER.lock();
+                    let s_ref = wm.format_share_qr(&mut qbuf);
+                    s_ref.len()
+                };
+                if let Ok(mat) = crate::vision::qr::QrCodeMatrix::encode(&qbuf[..qr_str.min(78)]) {
+                    let mod_px = if mat.size <= 25 { 4 * s } else { 3 * s };
+                    let total_px = (mat.size + 4) * mod_px;
+                    let qx = canvas.width().saturating_sub(total_px) / 2;
+                    let qy = (card_y + 38) * s;
+                    mat.render_to_canvas(canvas, qx, qy, mod_px);
+                }
+            }
         }
         SettingsCategory::Bluetooth => {
             draw_subpage_toggle_row(canvas, 0, "Bluetooth", "Low-Energy Audio & Wearables", Some(state.bluetooth_on), Color::rgb(37, 99, 235), theme);

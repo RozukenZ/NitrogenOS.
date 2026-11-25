@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/ae862142b8a50120\out\stage67_smooth_dynamic_island_and_real_music_scanner-ae862142b8a50120.d: tests\tests\stage67_smooth_dynamic_island_and_real_music_scanner.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/ae862142b8a50120\out\stage67_smooth_dynamic_island_and_real_music_scanner-ae862142b8a50120.exe: tests\tests\stage67_smooth_dynamic_island_and_real_music_scanner.rs
+
+tests\tests\stage67_smooth_dynamic_island_and_real_music_scanner.rs:

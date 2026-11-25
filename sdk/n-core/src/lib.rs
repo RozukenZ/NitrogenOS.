@@ -9,9 +9,11 @@
 
 pub use n7_abi as abi;
 use n7_abi::{
-    AuraDisplayList, AuraInputEvent, N7DisplayTopology, N7IoCqe, N7IoSqe, N7LiveActivityPayload,
-    N7NpuInfo, N7SpotlightItem, N7Syscall, NPermissionKind, NPowerStatus, NStorageStats,
-    N7_ERR_INVALID, N7_ERR_PROMPT_REQUIRED, N7_STATUS_OK,
+    AuraDisplayList, AuraInputEvent, AuraSurfaceDesc, N7DisplayTopology, N7GameProfile,
+    N7GfxBackend, N7GfxCaps, N7GfxCertIssuer, N7GfxCertStatus, N7GfxCommandPacket, N7GfxContract,
+    N7GpsFix, N7GpsPrecision, N7IoCqe, N7IoSqe, N7LiveActivityActionEvent, N7LiveActivityPayload,
+    N7NpuInfo, N7SpotlightItem, N7Syscall, N7ThermalBudget, N7WifiStatus, NPermissionKind,
+    NPowerStatus, NStorageStats, N7_ERR_INVALID, N7_ERR_PROMPT_REQUIRED, N7_STATUS_OK,
 };
 
 /// Raw EL0 -> EL1 system call bridge (`svc #0` on ARM64 bare-metal, deterministic stub on host tests).
@@ -712,6 +714,186 @@ pub mod live_activity {
         pub fn end(activity_id: u32) -> i64 {
             syscall::raw4(N7Syscall::LiveActivityEnd, activity_id as usize, 0, 0, 0)
         }
+
+        /// Stage-68: Polls the next interactive action button tapped by user on this app's Dynamic Island!
+        pub fn poll_action() -> Option<N7LiveActivityActionEvent> {
+            let mut ev = N7LiveActivityActionEvent::empty();
+            let ret = syscall::raw4(
+                N7Syscall::LiveActivityActionPoll,
+                (&mut ev as *mut N7LiveActivityActionEvent) as usize,
+                core::mem::size_of::<N7LiveActivityActionEvent>(),
+                0,
+                0,
+            );
+            if ret > 0 {
+                ev.activity_id = (ret >> 8) as u32;
+                ev.action_id = (ret & 0xFF) as u8;
+                Some(ev)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Stage-68: **N-Core Game Mode & Performance Boost (`n_core::perf`)**!
+///
+/// Safe kernel-arbitrated boost API for games & open graphics renderers:
+/// pins 4× Cortex-A76 Big Cores @ 2.4 GHz, freezes background apps via `zRAM-Lite`,
+/// enables 120Hz VSync, & reports real-time thermal headroom!
+pub mod perf {
+    use super::*;
+
+    pub struct NGameMode;
+    impl NGameMode {
+        pub fn enter(profile: N7GameProfile) -> i64 {
+            syscall::raw4(N7Syscall::GameModeRequest, profile as u8 as usize, 0, 0, 0)
+        }
+
+        pub fn exit() -> i64 {
+            Self::enter(N7GameProfile::Normal)
+        }
+
+        pub fn thermal_budget() -> N7ThermalBudget {
+            let mut b = N7ThermalBudget::nominal_default();
+            let packed = syscall::raw4(
+                N7Syscall::ThermalBudgetQuery,
+                (&mut b as *mut N7ThermalBudget) as usize,
+                core::mem::size_of::<N7ThermalBudget>(),
+                0,
+                0,
+            );
+            if packed > 0 {
+                b.temp_celsius = (packed & 0xFF) as u8;
+                b.recommended_fps = ((packed >> 8) & 0xFF) as u16;
+                b.state = ((packed >> 16) & 0xFF) as u8;
+            }
+            b
+        }
+    }
+}
+
+/// Stage-68: **N-Core Direct Pixel Surface (`n_core::surface`)** — Zero-Copy Double-Buffered Swapchain!
+pub mod surface {
+    use super::*;
+
+    pub struct NSurface;
+    impl NSurface {
+        pub fn acquire(width: u16, height: u16) -> Result<AuraSurfaceDesc, i64> {
+            let ret = syscall::raw4(
+                N7Syscall::SurfaceAcquire,
+                usize::from(width),
+                usize::from(height),
+                0,
+                0,
+            );
+            if ret < 0 {
+                Err(ret)
+            } else {
+                Ok(AuraSurfaceDesc {
+                    surface_id: ret as u32,
+                    width,
+                    height,
+                    stride_px: width,
+                    format_bgra8888: 1,
+                    flags: 0,
+                    pixel_vaddr: 0,
+                })
+            }
+        }
+
+        /// Atomically swaps front/back buffers (`0 memcpy` flip!) and returns frame sequence number!
+        pub fn present(surface_id: u32) -> i64 {
+            syscall::raw4(N7Syscall::SurfacePresent, surface_id as usize, 0, 0, 0)
+        }
+    }
+}
+
+/// Stage-69: **N-Core Location / GNSS (`n_core::location`)** — Privacy-First NMEA-0183 GPS SDK!
+pub mod location {
+    use super::*;
+
+    pub struct NLocation;
+    impl NLocation {
+        pub fn set_precision(precision: N7GpsPrecision) -> i64 {
+            syscall::raw4(N7Syscall::GpsSetPrecision, precision as u8 as usize, 0, 0, 0)
+        }
+
+        pub fn last_fix() -> N7GpsFix {
+            let mut fix = N7GpsFix::empty();
+            let _ = syscall::raw4(
+                N7Syscall::GpsGetFix,
+                (&mut fix as *mut N7GpsFix) as usize,
+                core::mem::size_of::<N7GpsFix>(),
+                0,
+                0,
+            );
+            fix
+        }
+    }
+}
+
+/// Stage-69: **N-Core Wi-Fi Connectivity (`n_core::wifi`)** — SSID Scanner & EL1 AEAD Vault!
+pub mod wifi {
+    use super::*;
+
+    pub struct NWifi;
+    impl NWifi {
+        pub fn scan() -> i64 {
+            syscall::raw4(N7Syscall::WifiScan, 0, 0, 0, 0)
+        }
+
+        pub fn connect(ssid: &str, passphrase: &str) -> i64 {
+            syscall::raw4(
+                N7Syscall::WifiConnect,
+                ssid.as_ptr() as usize,
+                ssid.len(),
+                passphrase.as_ptr() as usize,
+                passphrase.len(),
+            )
+        }
+
+        pub fn status() -> N7WifiStatus {
+            let mut st = N7WifiStatus::disconnected();
+            let _ = syscall::raw4(
+                N7Syscall::WifiStatus,
+                (&mut st as *mut N7WifiStatus) as usize,
+                core::mem::size_of::<N7WifiStatus>(),
+                0,
+                0,
+            );
+            st
+        }
+    }
+}
+
+/// Stage-69: **N-Core QR Engine (`n_core::qr`)** — ISO/IEC 18004 Real Scannable QR & Smart Router!
+pub mod qr {
+    use super::*;
+
+    pub struct NQr;
+    impl NQr {
+        /// Encodes `payload` into a real ISO/IEC 18004 QR matrix (returns module width `21` or `25`!).
+        pub fn encode_matrix_width(payload: &str) -> i64 {
+            syscall::raw4(
+                N7Syscall::QrEncode,
+                payload.as_ptr() as usize,
+                payload.len(),
+                0,
+                0,
+            )
+        }
+
+        /// Parses & security-routes a scanned QR payload (`WIFI:`, `nitrogen://`, `https://`, `geo:`).
+        pub fn route_payload(payload: &str) -> i64 {
+            syscall::raw4(
+                N7Syscall::QrRoutePayload,
+                payload.as_ptr() as usize,
+                payload.len(),
+                0,
+                0,
+            )
+        }
     }
 }
 
@@ -798,4 +980,162 @@ pub extern "C" fn n7_display_is_desktop() -> u8 {
 #[no_mangle]
 pub extern "C" fn n7_live_activity_end(activity_id: u32) -> i64 {
     live_activity::NLiveActivity::end(activity_id)
+}
+
+#[no_mangle]
+pub extern "C" fn n7_game_mode_enter(profile: u8) -> i64 {
+    match N7GameProfile::from_raw(profile) {
+        Some(p) => perf::NGameMode::enter(p),
+        None => N7_ERR_INVALID,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn n7_game_mode_exit() -> i64 {
+    perf::NGameMode::exit()
+}
+
+#[no_mangle]
+pub extern "C" fn n7_thermal_temp_c() -> u8 {
+    perf::NGameMode::thermal_budget().temp_celsius
+}
+
+#[no_mangle]
+pub extern "C" fn n7_surface_acquire(width: u16, height: u16) -> i64 {
+    match surface::NSurface::acquire(width, height) {
+        Ok(desc) => i64::from(desc.surface_id),
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn n7_surface_present(surface_id: u32) -> i64 {
+    surface::NSurface::present(surface_id)
+}
+
+#[no_mangle]
+pub extern "C" fn n7_wifi_scan() -> i64 {
+    wifi::NWifi::scan()
+}
+
+#[no_mangle]
+pub extern "C" fn n7_gps_satellites() -> u8 {
+    location::NLocation::last_fix().satellites
+}
+
+/// Stage-71: **N-Core Open Graphics & Compute API (`n_core::gfx`)** — Android-Grade Freedom!
+///
+/// Engine-agnostic interface allowing ANY app, Vulkan 1.2 renderer, OpenGL ES 3.2 engine,
+/// Direct Framebuffer app, or custom C/C++/Rust GPU compute pipeline to query capabilities,
+/// allocate a per-PID graphics context, submit command buffers, and synchronize on fences!
+pub mod gfx {
+    use super::*;
+
+    pub struct NGfx;
+    impl NGfx {
+        pub fn query_caps() -> N7GfxCaps {
+            let mut caps = N7GfxCaps::orange_pi_5_default(false);
+            let mask = syscall::raw4(
+                N7Syscall::GfxQueryCaps,
+                (&mut caps as *mut N7GfxCaps) as usize,
+                core::mem::size_of::<N7GfxCaps>(),
+                0,
+                0,
+            );
+            if mask > 0 {
+                caps.supported_mask = mask as u32;
+            }
+            caps
+        }
+
+        pub fn create_context(backend: N7GfxBackend, vram_budget_mib: u16) -> i64 {
+            syscall::raw4(
+                N7Syscall::GfxCreateContext,
+                backend as u8 as usize,
+                usize::from(vram_budget_mib),
+                0,
+                0,
+            )
+        }
+
+        pub fn submit(pkt: &N7GfxCommandPacket) -> i64 {
+            syscall::raw4(
+                N7Syscall::GfxSubmitCmd,
+                (pkt as *const N7GfxCommandPacket) as usize,
+                core::mem::size_of::<N7GfxCommandPacket>(),
+                pkt.ctx_id as usize,
+                pkt.draw_or_dispatch_count as usize,
+            )
+        }
+
+        pub fn wait_fence(fence_id: u32) -> i64 {
+            syscall::raw4(N7Syscall::GfxWaitFence, fence_id as usize, 0, 0, 0)
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn n7_gfx_supported_mask() -> u32 {
+    gfx::NGfx::query_caps().supported_mask
+}
+
+#[no_mangle]
+pub extern "C" fn n7_gfx_create_context(backend: u8, vram_budget_mib: u16) -> i64 {
+    match N7GfxBackend::from_raw(backend) {
+        Some(b) => gfx::NGfx::create_context(b, vram_budget_mib),
+        None => N7_ERR_INVALID,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn n7_gfx_wait_fence(fence_id: u32) -> i64 {
+    gfx::NGfx::wait_fence(fence_id)
+}
+
+/// Stage-73: **N-Core Open Graphics Security Contract & Certificate API (`n_core::gfx_cert`)**!
+pub mod gfx_cert {
+    use super::*;
+
+    pub struct NGfxCert;
+    impl NGfxCert {
+        pub fn enroll_local(contract: &N7GfxContract, user_consented: bool) -> i64 {
+            syscall::raw4(
+                N7Syscall::GfxCertEnroll,
+                contract.allowed_backends_mask as usize,
+                usize::from(contract.max_vram_mib),
+                usize::from(N7GfxCertIssuer::LocalDeviceSigned as u8),
+                usize::from(u8::from(user_consented)),
+            )
+        }
+
+        pub fn verify_entry(binary_hash: u64) -> i64 {
+            syscall::raw4(N7Syscall::GfxCertVerify, binary_hash as usize, 0, 0, 0)
+        }
+
+        pub fn status() -> N7GfxCertStatus {
+            let mut st = N7GfxCertStatus {
+                valid: 0,
+                issuer: 0,
+                revoked: 0,
+                strike_count: 0,
+                allowed_backends_mask: 0,
+                max_vram_mib: 0,
+                cert_id: 0,
+            };
+            let packed = syscall::raw4(N7Syscall::GfxCertStatus, 0, 0, 0, 0);
+            if packed > 0 {
+                st.valid = (packed & 1) as u8;
+                st.issuer = ((packed >> 1) & 0x3) as u8;
+                st.revoked = ((packed >> 3) & 1) as u8;
+                st.strike_count = ((packed >> 4) & 0xF) as u8;
+                st.cert_id = ((packed >> 8) & 0xFFFF) as u16;
+            }
+            st
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn n7_gfx_cert_status() -> i64 {
+    syscall::raw4(N7Syscall::GfxCertStatus, 0, 0, 0, 0)
 }

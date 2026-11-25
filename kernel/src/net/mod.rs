@@ -4,6 +4,7 @@ pub mod dns;
 pub mod firewall;
 pub mod tcp;
 pub mod tls13;
+pub mod wifi;
 
 /*
  Akhirnya NitrogenOS punya stack jaringan murni `#![no_std]` tanpa heap (`Ethernet II -> ARP ->

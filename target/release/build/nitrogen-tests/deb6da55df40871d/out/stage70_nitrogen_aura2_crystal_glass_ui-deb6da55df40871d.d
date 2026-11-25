@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/deb6da55df40871d\out\stage70_nitrogen_aura2_crystal_glass_ui-deb6da55df40871d.d: tests\tests\stage70_nitrogen_aura2_crystal_glass_ui.rs
+
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/deb6da55df40871d\out\stage70_nitrogen_aura2_crystal_glass_ui-deb6da55df40871d.exe: tests\tests\stage70_nitrogen_aura2_crystal_glass_ui.rs
+
+tests\tests\stage70_nitrogen_aura2_crystal_glass_ui.rs:

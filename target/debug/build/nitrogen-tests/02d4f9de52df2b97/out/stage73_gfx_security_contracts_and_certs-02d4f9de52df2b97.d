@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/02d4f9de52df2b97\out\stage73_gfx_security_contracts_and_certs-02d4f9de52df2b97.d: tests\tests\stage73_gfx_security_contracts_and_certs.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/02d4f9de52df2b97\out\stage73_gfx_security_contracts_and_certs-02d4f9de52df2b97.exe: tests\tests\stage73_gfx_security_contracts_and_certs.rs
+
+tests\tests\stage73_gfx_security_contracts_and_certs.rs:

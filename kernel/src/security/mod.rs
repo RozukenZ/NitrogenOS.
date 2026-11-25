@@ -6,6 +6,7 @@
 
 pub mod ai_engine;
 pub mod containment;
+pub mod gfx_cert;
 pub mod keystore;
 pub mod permissions;
 pub mod policy;

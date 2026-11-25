@@ -2179,6 +2179,9 @@ pub fn render_smartphone_home_with_motion(
         && apps_state.opened_group.is_none()
         && apps_state.context_menu_app.is_none()
         && apps_state.app_info_modal.is_none()
+        && !apps_state.search_focused
+        && apps_state.search_len == 0
+        && apps_state.dragging_app.is_none()
         && WALLPAPER_CACHE_READY.load(Ordering::Acquire)
     {
         ensure_home_page_caches_ready(
@@ -2305,23 +2308,43 @@ pub fn render_smartphone_home_with_motion(
                     );
                 }
             }
-            if let Some(vid) = active_video {
-                if vid.show_in_dynamic_island() {
-                    if let Some(mut canvas) = make_back_canvas() {
-                        crate::ui::video::render_dynamic_island_video_pip(&mut canvas, vid, &quick);
-                    }
-                }
-            } else if let Some(mus) = active_music {
-                if mus.show_in_dynamic_island() && mus.island_expanded {
-                    if let Some(mut canvas) = make_back_canvas() {
-                        crate::ui::music::render_expanded_music_dynamic_island(&mut canvas, mus);
+            let vid_active = active_video.map_or(false, |v| v.show_in_dynamic_island());
+            let mus_active = active_music.map_or(false, |m| m.show_in_dynamic_island());
+            let mus_expanded = active_music.map_or(false, |m| m.show_in_dynamic_island() && m.island_expanded);
+            let has_live_island = vid_active || mus_active;
+            if has_live_island {
+                // Stage-67: NEVER freeze Dynamic Island during swipes/gestures!
+                // Restore top `0..44 dp` wallpaper strip and redraw the LIVE Dynamic Island on EVERY swipe frame!
+                let top_count = y_start * FHD_WIDTH;
+                crate::arch::smp_parallel_copy_u32(back.as_mut_ptr(), wp.as_ptr(), top_count);
+                if let Some(mut canvas) = make_back_canvas() {
+                    crate::ui::render_home_status_bar_only(
+                        &mut canvas,
+                        guard_active,
+                        uptime_ms,
+                        &quick,
+                        notif_cnt,
+                        if vid_active || mus_expanded { None } else { active_music },
+                    );
+                    if let Some(vid) = active_video {
+                        if vid.show_in_dynamic_island() {
+                            crate::ui::video::render_dynamic_island_video_pip(&mut canvas, vid, &quick);
+                        }
+                    } else if let Some(mus) = active_music {
+                        if mus.show_in_dynamic_island() && mus.island_expanded {
+                            crate::ui::music::render_expanded_music_dynamic_island(&mut canvas, mus);
+                        }
                     }
                 }
             }
+            /*
+             KODE LAMA STAGE-48..66 (DYNAMIC ISLAND BEKU SAAT SWIPE — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+             // present_back_buffer_rows(y_start, y_end); // <-- memotong 0..44dp sehingga Dynamic Island tidak pernah terupdate saat swipe!
+             */
+            FAST_SWIPE_BLITS.fetch_add(1, Ordering::Relaxed);
+            present_back_buffer_rows(if has_live_island { 0 } else { y_start }, y_end);
+            return;
         }
-        FAST_SWIPE_BLITS.fetch_add(1, Ordering::Relaxed);
-        present_back_buffer_rows(y_start, y_end);
-        return;
     }
 
     unsafe {

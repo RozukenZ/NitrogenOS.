@@ -61,6 +61,12 @@ pub enum N7Syscall {
     LiveActivityEnd = 0x0116,
     /// Stage-65: Queries live display topology (Mobile `1080x1920` vs Desktop HDMI `1920x1080`)!
     DisplayModeQuery = 0x0117,
+    /// Stage-68: Acquires a double-buffered Zero-Copy `AuraSurface` pixel slot (for games / engines!).
+    SurfaceAcquire = 0x0118,
+    /// Stage-68: Atomically swaps front/back buffers on an owned `AuraSurface` (`0 memcpy`!).
+    SurfacePresent = 0x0119,
+    /// Stage-68: Polls interactive button action callbacks tapped by user on a 3rd-party Dynamic Island!
+    LiveActivityActionPoll = 0x011A,
 
     // --- Pillar 2: N-Core FS (File System & Storage) ---
     FsOpen = 0x0120,
@@ -118,6 +124,10 @@ pub enum N7Syscall {
     DebugSnapshot = 0x0155,
     /// Stage-59: Capability-gated Direct Hardware Access API (DVFS / 120Hz Display refresh).
     DirectHwConfig = 0x0156,
+    /// Stage-68: Kernel-arbitrated Game Mode Performance Boost request (Big-Core A76 pin + zRAM freeze + 120Hz!).
+    GameModeRequest = 0x0157,
+    /// Stage-68: Queries live thermal headroom & recommended FPS budget for adaptive game rendering!
+    ThermalBudgetQuery = 0x0158,
 
     // --- Pillar 6: N-Core Intelligence (On-Device RKNN NPU & Global Spotlight / Deep Links) ---
     /// Stage-65: Runs quantized INT8 threat classification on RK3588S `RKNN 6.0 TOPS` NPU!
@@ -132,6 +142,34 @@ pub enum N7Syscall {
     SpotlightSearch = 0x0164,
     /// Stage-65: Parses & validates a `nitrogen://<app>/<route>` deep link safely in EL1.
     DeepLinkResolve = 0x0165,
+    /// Stage-69: Queries latest GNSS/GPS fix (permission-gated + Precise/Coarse privacy fuzzing!).
+    GpsGetFix = 0x0166,
+    /// Stage-69: Sets requested GPS precision (`0 = Approximate ~550m`, `1 = Precise`).
+    GpsSetPrecision = 0x0167,
+    /// Stage-69: Triggers a kernel `WifiManager` SSID scan and returns visible AP count.
+    WifiScan = 0x0168,
+    /// Stage-69: Connects to a Wi-Fi SSID (sealing credentials in EL1 128-bit AEAD vault!).
+    WifiConnect = 0x0169,
+    /// Stage-69: Queries live `WifiManager` link state, RSSI dBm, band, & connected SSID.
+    WifiStatus = 0x016A,
+    /// Stage-69: Encodes a payload into a real ISO/IEC 18004 QR matrix (returns module width `21`..`33`).
+    QrEncode = 0x016B,
+    /// Stage-69: Routes a scanned QR string safely (`WIFI:`, `nitrogen://`, `https://` + AI Firewall, `geo:`).
+    QrRoutePayload = 0x016C,
+    /// Stage-71: Queries open, engine-agnostic Graphics & Compute capabilities (`Vulkan 1.2`, `GLES 3.2`, `DirectSurface`, etc.)!
+    GfxQueryCaps = 0x016D,
+    /// Stage-71: Creates a per-PID graphics context for any open backend (`Vulkan12`, `OpenGles32`, `DirectFramebuffer`, `AuraUi2D`, `CustomCompute`)!
+    GfxCreateContext = 0x016E,
+    /// Stage-71: Submits a standardized command buffer / draw / compute packet with EL1 GPU timeout watchdog & VRAM quota!
+    GfxSubmitCmd = 0x016F,
+    /// Stage-71: Polls or waits for a GPU/compositor completion fence sequence ID!
+    GfxWaitFence = 0x0170,
+    /// Stage-73: Enrolls/signs a Graphics Capability Contract & Certificate (Store-Verified OR Local Device-Signed)!
+    GfxCertEnroll = 0x0171,
+    /// Stage-73: Verifies an app's Graphics Certificate + Binary Hash + Revocation status at entry!
+    GfxCertVerify = 0x0172,
+    /// Stage-73: Queries live certificate trust tier, strike count, & revocation state!
+    GfxCertStatus = 0x0173,
 }
 
 impl N7Syscall {
@@ -150,6 +188,9 @@ impl N7Syscall {
             0x0115 => Some(Self::LiveActivityUpdate),
             0x0116 => Some(Self::LiveActivityEnd),
             0x0117 => Some(Self::DisplayModeQuery),
+            0x0118 => Some(Self::SurfaceAcquire),
+            0x0119 => Some(Self::SurfacePresent),
+            0x011A => Some(Self::LiveActivityActionPoll),
             0x0120 => Some(Self::FsOpen),
             0x0121 => Some(Self::FsRead),
             0x0122 => Some(Self::FsWrite),
@@ -186,12 +227,28 @@ impl N7Syscall {
             0x0154 => Some(Self::CryptoRandom),
             0x0155 => Some(Self::DebugSnapshot),
             0x0156 => Some(Self::DirectHwConfig),
+            0x0157 => Some(Self::GameModeRequest),
+            0x0158 => Some(Self::ThermalBudgetQuery),
             0x0160 => Some(Self::AiInferThreat),
             0x0161 => Some(Self::AiClassifyIntent),
             0x0162 => Some(Self::AiNpuInfo),
             0x0163 => Some(Self::SpotlightIndex),
             0x0164 => Some(Self::SpotlightSearch),
             0x0165 => Some(Self::DeepLinkResolve),
+            0x0166 => Some(Self::GpsGetFix),
+            0x0167 => Some(Self::GpsSetPrecision),
+            0x0168 => Some(Self::WifiScan),
+            0x0169 => Some(Self::WifiConnect),
+            0x016A => Some(Self::WifiStatus),
+            0x016B => Some(Self::QrEncode),
+            0x016C => Some(Self::QrRoutePayload),
+            0x016D => Some(Self::GfxQueryCaps),
+            0x016E => Some(Self::GfxCreateContext),
+            0x016F => Some(Self::GfxSubmitCmd),
+            0x0170 => Some(Self::GfxWaitFence),
+            0x0171 => Some(Self::GfxCertEnroll),
+            0x0172 => Some(Self::GfxCertVerify),
+            0x0173 => Some(Self::GfxCertStatus),
             _ => None,
         }
     }
@@ -362,6 +419,8 @@ pub enum AuraEventKind {
     KeyChar = 6,
     LifecycleFreeze = 7,
     LifecycleResume = 8,
+    /// Stage-68: User tapped an interactive action button on this app's Dynamic Island Live Activity!
+    LiveActivityAction = 9,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -727,4 +786,396 @@ impl N7SpotlightItem {
     pub fn uri_str(&self) -> &str {
         core::str::from_utf8(&self.deep_link_uri[..usize::from(self.uri_len).min(48)]).unwrap_or("")
     }
+}
+
+/// Stage-68: Kernel-arbitrated **Game Mode** performance profiles requested via `NGameMode`!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7GameProfile {
+    /// Standard mobile power-saving mode (exits Game Mode).
+    Normal = 0,
+    /// Steady 60 FPS with Cortex-A76 boost & moderate background throttling.
+    Balanced60 = 1,
+    /// Smooth 90 FPS with Cortex-A76 pinning & aggressive background freeze.
+    Performance90 = 2,
+    /// Flagship 120 FPS: Exclusive 4x Cortex-A76 @ 2.4 GHz + Mali-G610 1000 MHz + zRAM-Lite bg freeze!
+    MaxFps120 = 3,
+}
+
+impl N7GameProfile {
+    pub const fn from_raw(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::Normal),
+            1 => Some(Self::Balanced60),
+            2 => Some(Self::Performance90),
+            3 => Some(Self::MaxFps120),
+            _ => None,
+        }
+    }
+
+    pub const fn target_fps(self) -> u16 {
+        match self {
+            Self::Normal | Self::Balanced60 => 60,
+            Self::Performance90 => 90,
+            Self::MaxFps120 => 120,
+        }
+    }
+}
+
+/// Stage-68: Live thermal state reported to games/engines so they can scale quality smoothly before throttling!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7ThermalState {
+    Nominal = 0,
+    Warm = 1,
+    Throttling = 2,
+    Critical = 3,
+}
+
+/// Stage-68: Live thermal & performance headroom snapshot returned by `ThermalBudgetQuery` (`0x0158`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7ThermalBudget {
+    pub state: u8,
+    pub temp_celsius: u8,
+    pub recommended_fps: u16,
+    pub big_core_mhz: u16,
+    pub gpu_mhz: u16,
+    pub bg_frozen_count: u16,
+    pub zram_saved_kib: u16,
+}
+
+impl N7ThermalBudget {
+    pub const fn nominal_default() -> Self {
+        Self {
+            state: N7ThermalState::Nominal as u8,
+            temp_celsius: 36,
+            recommended_fps: 120,
+            big_core_mhz: 2400,
+            gpu_mhz: 1000,
+            bg_frozen_count: 0,
+            zram_saved_kib: 0,
+        }
+    }
+}
+
+/// Stage-68: Interactive button click callback from a 3rd-party Dynamic Island Live Activity!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7LiveActivityActionEvent {
+    pub activity_id: u32,
+    pub action_id: u8,
+    pub reserved: [u8; 3],
+}
+
+impl N7LiveActivityActionEvent {
+    pub const fn empty() -> Self {
+        Self {
+            activity_id: 0,
+            action_id: 0,
+            reserved: [0; 3],
+        }
+    }
+}
+
+/// Stage-69: iOS-style Location Privacy precision mode!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7GpsPrecision {
+    /// Approximate neighborhood-level coordinates (~550m grid fuzzing for privacy!).
+    CoarseApprox = 0,
+    /// Full NMEA-0183 fixed-point precision (`1e-7` deg ≈ 1.1 cm!).
+    Precise = 1,
+}
+
+/// Stage-69: Fixed-point zero-FPU GNSS/GPS coordinate fix (`#[repr(C)]`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7GpsFix {
+    pub valid: u8,
+    pub precision: u8,
+    pub satellites: u8,
+    pub fix_quality: u8,
+    /// Latitude in `1e-7` degrees (e.g. `-62_088_000` = `-6.2088°` South, Jakarta).
+    pub lat_e7: i32,
+    /// Longitude in `1e-7` degrees (e.g. `1_068_456_000` = `+106.8456°` East, Jakarta).
+    pub lon_e7: i32,
+    /// Altitude above mean sea level in centimeters.
+    pub alt_cm: i32,
+    /// Ground speed in centimeters/second.
+    pub speed_cms: u32,
+    /// Horizontal accuracy radius in meters (`~3m` precise, `~550m` coarse).
+    pub accuracy_m: u16,
+    pub reserved: u16,
+}
+
+impl N7GpsFix {
+    pub const fn empty() -> Self {
+        Self {
+            valid: 0,
+            precision: N7GpsPrecision::CoarseApprox as u8,
+            satellites: 0,
+            fix_quality: 0,
+            lat_e7: 0,
+            lon_e7: 0,
+            alt_cm: 0,
+            speed_cms: 0,
+            accuracy_m: 0,
+            reserved: 0,
+        }
+    }
+}
+
+/// Stage-69: Wi-Fi security cipher suite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7WifiSecurity {
+    Open = 0,
+    Wpa2Psk = 1,
+    Wpa3Sae = 2,
+}
+
+/// Stage-69: Kernel `WifiManager` link state machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7WifiState {
+    Disabled = 0,
+    Disconnected = 1,
+    Scanning = 2,
+    Authenticating = 3,
+    Connected = 4,
+}
+
+/// Stage-69: Live Wi-Fi link telemetry returned via `WifiStatus` (`0x016A`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7WifiStatus {
+    pub state: u8,
+    pub security: u8,
+    pub band_ghz: u8,
+    pub channel: u8,
+    pub rssi_dbm: i8,
+    pub ssid_len: u8,
+    pub saved_count: u8,
+    pub reserved: u8,
+    pub ssid: [u8; 24],
+}
+
+impl N7WifiStatus {
+    pub const fn disconnected() -> Self {
+        Self {
+            state: N7WifiState::Disconnected as u8,
+            security: N7WifiSecurity::Wpa3Sae as u8,
+            band_ghz: 5,
+            channel: 36,
+            rssi_dbm: -100,
+            ssid_len: 0,
+            saved_count: 0,
+            reserved: 0,
+            ssid: [0u8; 24],
+        }
+    }
+
+    pub fn ssid_str(&self) -> &str {
+        core::str::from_utf8(&self.ssid[..usize::from(self.ssid_len).min(24)]).unwrap_or("")
+    }
+}
+
+/// Stage-69: Semantic routing classification returned by `QrRoutePayload` (`0x016C`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7QrRouteKind {
+    PlainText = 0,
+    WifiConnect = 1,
+    NitrogenDeepLink = 2,
+    HttpsUrl = 3,
+    GeoCoordinate = 4,
+    BlockedThreat = 5,
+}
+
+// === Stage-71: Open, Engine-Agnostic Graphics & Compute ABI (Android-Grade Freedom!) ===
+
+pub const N7_GFX_CAP_AURA_2D: u32 = 1 << 0;
+pub const N7_GFX_CAP_VULKAN_1_2: u32 = 1 << 1;
+pub const N7_GFX_CAP_GLES_3_2: u32 = 1 << 2;
+pub const N7_GFX_CAP_DIRECT_SURFACE: u32 = 1 << 3;
+pub const N7_GFX_CAP_COMPUTE_NPU: u32 = 1 << 4;
+
+/// Open graphics backend selectable freely by ANY app, game, or renderer (ZERO engine lock-in!).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7GfxBackend {
+    AuraUi2D = 0,
+    Vulkan12 = 1,
+    OpenGles32 = 2,
+    DirectFramebuffer = 3,
+    CustomCompute = 4,
+}
+
+impl N7GfxBackend {
+    pub const fn from_raw(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::AuraUi2D),
+            1 => Some(Self::Vulkan12),
+            2 => Some(Self::OpenGles32),
+            3 => Some(Self::DirectFramebuffer),
+            4 => Some(Self::CustomCompute),
+            _ => None,
+        }
+    }
+
+    pub const fn cap_bit(self) -> u32 {
+        match self {
+            Self::AuraUi2D => N7_GFX_CAP_AURA_2D,
+            Self::Vulkan12 => N7_GFX_CAP_VULKAN_1_2,
+            Self::OpenGles32 => N7_GFX_CAP_GLES_3_2,
+            Self::DirectFramebuffer => N7_GFX_CAP_DIRECT_SURFACE,
+            Self::CustomCompute => N7_GFX_CAP_COMPUTE_NPU,
+        }
+    }
+}
+
+/// Hardware & driver capabilities returned by `GfxQueryCaps` (`0x016D`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7GfxCaps {
+    pub supported_mask: u32,
+    pub gpu_cores: u16,
+    pub max_refresh_hz: u16,
+    pub vram_quota_mib: u16,
+    pub vk_api_major: u8,
+    pub vk_api_minor: u8,
+    pub gles_major: u8,
+    pub gles_minor: u8,
+    pub hw_accelerated: u8,
+    pub reserved: u8,
+}
+
+impl N7GfxCaps {
+    pub const fn orange_pi_5_default(hw_accelerated: bool) -> Self {
+        Self {
+            supported_mask: N7_GFX_CAP_AURA_2D
+                | N7_GFX_CAP_VULKAN_1_2
+                | N7_GFX_CAP_GLES_3_2
+                | N7_GFX_CAP_DIRECT_SURFACE
+                | N7_GFX_CAP_COMPUTE_NPU,
+            gpu_cores: 4, // ARM Mali-G610 MP4
+            max_refresh_hz: 120,
+            vram_quota_mib: 512,
+            vk_api_major: 1,
+            vk_api_minor: 2,
+            gles_major: 3,
+            gles_minor: 2,
+            hw_accelerated: if hw_accelerated { 1 } else { 0 },
+            reserved: 0,
+        }
+    }
+}
+
+/// Engine-agnostic graphics command packet submitted via `GfxSubmitCmd` (`0x016F`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7GfxCommandPacket {
+    pub ctx_id: u32,
+    pub backend: u8,
+    pub opcode: u8,
+    pub flags: u16,
+    pub pipeline_id: u32,
+    pub draw_or_dispatch_count: u32,
+    pub vram_bytes_used: u32,
+    pub timeout_ms: u16,
+    pub surface_id: u16,
+    pub payload_hash: u64,
+}
+
+impl N7GfxCommandPacket {
+    pub const fn new(ctx_id: u32, backend: N7GfxBackend, pipeline_id: u32, draws: u32) -> Self {
+        Self {
+            ctx_id,
+            backend: backend as u8,
+            opcode: 1,
+            flags: 0,
+            pipeline_id,
+            draw_or_dispatch_count: draws,
+            vram_bytes_used: 4096,
+            timeout_ms: 16,
+            surface_id: 0,
+            payload_hash: 0,
+        }
+    }
+}
+
+// === Stage-73: Kernel-Verified Open Graphics Capability Contract & Certificate ABI ===
+
+/// Origin / trust issuer of an app's Open Graphics Certificate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7GfxCertIssuer {
+    /// Pre-signed by official Nitrogen Store key — zero-friction instant verification!
+    NitrogenStoreVerified = 1,
+    /// Locally signed & sealed by EL1 Hardware Keystore on first entry (Android sideload freedom!).
+    LocalDeviceSigned = 2,
+}
+
+impl N7GfxCertIssuer {
+    pub const fn from_raw(v: u8) -> Option<Self> {
+        match v {
+            1 => Some(Self::NitrogenStoreVerified),
+            2 => Some(Self::LocalDeviceSigned),
+            _ => None,
+        }
+    }
+}
+
+/// Declarative Graphics Capability Contract signed into an app's EL1 certificate!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7GfxContract {
+    /// Bitmask of permitted open backends (`N7_GFX_CAP_*`).
+    pub allowed_backends_mask: u32,
+    /// Hard VRAM ceiling in MiB that this app may never exceed.
+    pub max_vram_mib: u16,
+    /// Hard per-submission shader timeout ceiling in milliseconds.
+    pub max_timeout_ms: u16,
+    /// Hard draw/dispatch call ceiling per command packet.
+    pub max_draws_per_packet: u32,
+    /// `1` if arbitrary GPU/NPU compute shaders are allowed (high-risk capability!).
+    pub allow_compute: u8,
+    /// `1` if cross-process DMA-BUF sharing is permitted (high-risk capability!).
+    pub allow_cross_dma: u8,
+    pub reserved: u16,
+}
+
+impl N7GfxContract {
+    pub const fn safe_default(allowed_backends_mask: u32) -> Self {
+        Self {
+            allowed_backends_mask,
+            max_vram_mib: 128,
+            max_timeout_ms: 60,
+            max_draws_per_packet: 4096,
+            allow_compute: 0,
+            allow_cross_dma: 0,
+            reserved: 0,
+        }
+    }
+
+    pub const fn is_high_risk(&self) -> bool {
+        self.allow_compute != 0
+            || self.allow_cross_dma != 0
+            || self.max_vram_mib > 256
+            || (self.allowed_backends_mask & N7_GFX_CAP_COMPUTE_NPU) != 0
+    }
+}
+
+/// Live certificate telemetry returned by `GfxCertStatus` (`0x0173`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7GfxCertStatus {
+    pub valid: u8,
+    pub issuer: u8,
+    pub revoked: u8,
+    pub strike_count: u8,
+    pub allowed_backends_mask: u32,
+    pub max_vram_mib: u16,
+    pub cert_id: u16,
 }

@@ -17,6 +17,7 @@ pub mod font_atlas;
 pub mod font_atlas_generated;
 pub mod font_modern;
 pub mod framebuffer;
+pub mod gps;
 pub mod mobile;
 pub mod ramfb;
 pub mod virtio;

@@ -11,9 +11,12 @@ pub mod motion;
 pub mod music;
 pub mod photos;
 pub mod settings;
+pub mod surface_pool;
 pub mod theme_engine;
+pub mod vector_icons;
 pub mod video;
 pub mod video_assets;
+pub mod wsi_bridge;
 
 use crate::drivers::font_atlas::{
     draw_ui_clock_centered, draw_ui_clock_centered_i32, draw_ui_text, draw_ui_text_centered,
@@ -116,8 +119,23 @@ impl AppGroupSpec {
 /// - `page == 2`: Far-Left **Widgets List / Today View** (swipe right to far left!)
 /// - `page == 0`: **Main Home Screen** (Clock Widget + Floating iOS Apps — default!)
 /// - `page == 1`: **Tab 2** (Moved Apps + 4 Custom-Named App Groups!)
-/// Plus per-app tab placement (`app_tab`), uninstall state (`app_installed`), and Long-Press
-/// Haptic Context Pop-Up (`context_menu_app`) + APK Details modal (`app_info_modal`)!
+/// Stage-70: Unified Search Result across ALL 14 installed OS & Native N7 Kit `.app` apps!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppSearchIcon {
+    Asset(AppIconAssetId),
+    NativeVector(ActiveApp),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppSearchMatch {
+    pub label: &'static str,
+    pub icon: AppSearchIcon,
+    pub action: LauncherHitAction,
+}
+
+/// Plus per-app tab placement (`app_tab`), uninstall state (`app_installed`), Long-Press
+/// Haptic Context Pop-Up (`context_menu_app`) + APK Details modal (`app_info_modal`), AND
+/// Stage-70 Live App Search (`search_*`) + Interactive Drag-to-Group (`drag_*`)!
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HomeAppsState {
     pub page: u8,
@@ -131,6 +149,15 @@ pub struct HomeAppsState {
     pub context_menu_app: Option<usize>,
     /// Stage-34: Active APK Details (`Rincian APK`) card for app slot `0..8`.
     pub app_info_modal: Option<usize>,
+    /// Stage-70: Live App Library Search Bar query buffer (zero-heap ASCII).
+    pub search_buf: [u8; 24],
+    pub search_len: usize,
+    pub search_focused: bool,
+    /// Stage-70: Interactive Drag-to-Group state (`dragging_app` slot `0..8`, hovered group `0..4`, live pos).
+    pub dragging_app: Option<usize>,
+    pub drag_hover_group: Option<u8>,
+    pub drag_x: u16,
+    pub drag_y: u16,
 }
 
 pub const HOME_PAGE_MAIN: u8 = 0;
@@ -184,7 +211,153 @@ impl HomeAppsState {
             app_installed: [true; 8],
             context_menu_app: None,
             app_info_modal: None,
+            search_buf: [0u8; 24],
+            search_len: 0,
+            search_focused: false,
+            dragging_app: None,
+            drag_hover_group: None,
+            drag_x: 0,
+            drag_y: 0,
         }
+    }
+
+    pub fn search_str(&self) -> &str {
+        core::str::from_utf8(&self.search_buf[..self.search_len]).unwrap_or("")
+    }
+
+    pub fn push_search_char(&mut self, ch: u8) -> bool {
+        if self.search_len < self.search_buf.len() && (0x20..=0x7E).contains(&ch) {
+            self.search_buf[self.search_len] = ch;
+            self.search_len += 1;
+            self.opened_group = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn backspace_search(&mut self) -> bool {
+        if self.search_len > 0 {
+            self.search_len -= 1;
+            self.search_buf[self.search_len] = 0;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn clear_search(&mut self) {
+        self.search_len = 0;
+        self.search_buf = [0u8; 24];
+        self.search_focused = false;
+    }
+
+    /// Stage-70: Groups an installed app (`0..8`) into one of the 4 Large Crystal Glass Panels (`0..4`)!
+    pub fn add_app_to_group(&mut self, app_idx: usize, group_idx: u8) -> bool {
+        let g = usize::from(group_idx);
+        if app_idx >= 8 || !self.app_installed[app_idx] || g >= 4 {
+            return false;
+        }
+        let icon = HOME_APPS_META[app_idx].icon;
+        let grp = &mut self.groups[g];
+        if grp.icons.contains(&icon) {
+            return true;
+        }
+        // Shift newest grouped icon into slot 0 so the user immediately sees it inside the glass panel!
+        grp.icons[3] = grp.icons[2];
+        grp.icons[2] = grp.icons[1];
+        grp.icons[1] = grp.icons[0];
+        grp.icons[0] = icon;
+        true
+    }
+
+    /// Stage-70: Hit-tests which of the 4 Large Crystal Glass Group Panels (`0..4`) lies under `(x, y)`!
+    pub fn hit_test_group_panel(x: u16, y: u16) -> Option<u8> {
+        let x = usize::from(x);
+        let y = usize::from(y);
+        let g_col = if (20..176).contains(&x) {
+            Some(0u8)
+        } else if (184..340).contains(&x) {
+            Some(1u8)
+        } else {
+            None
+        };
+        let g_row = if (302..404).contains(&y) {
+            Some(0u8)
+        } else if (408..510).contains(&y) {
+            Some(1u8)
+        } else {
+            None
+        };
+        match (g_row, g_col) {
+            (Some(r), Some(c)) => Some(r * 2 + c),
+            _ => None,
+        }
+    }
+
+    /// Stage-70: Real-time zero-heap case-insensitive app search across ALL 14 OS & N7 Kit `.app` apps!
+    pub fn search_results(&self) -> ([Option<AppSearchMatch>; 6], usize) {
+        let mut out = [None; 6];
+        let mut count = 0usize;
+        let q = self.search_str().trim();
+
+        let matches_query = |name: &str| -> bool {
+            if q.is_empty() {
+                return true;
+            }
+            let nb = name.as_bytes();
+            let qb = q.as_bytes();
+            if qb.len() > nb.len() {
+                return false;
+            }
+            let mut i = 0usize;
+            while i + qb.len() <= nb.len() {
+                let mut ok = true;
+                let mut j = 0usize;
+                while j < qb.len() {
+                    if nb[i + j].to_ascii_lowercase() != qb[j].to_ascii_lowercase() {
+                        ok = false;
+                        break;
+                    }
+                    j += 1;
+                }
+                if ok {
+                    return true;
+                }
+                i += 1;
+            }
+            false
+        };
+
+        // 1. Search all 6 Native N7 Kit `.app` bundles first
+        for tile in &N7_TAB2_NATIVE_APPS {
+            if count >= 6 {
+                break;
+            }
+            if matches_query(tile.label) {
+                out[count] = Some(AppSearchMatch {
+                    label: tile.label,
+                    icon: AppSearchIcon::NativeVector(tile.app),
+                    action: LauncherHitAction::OpenNativeDotApp(tile.app),
+                });
+                count += 1;
+            }
+        }
+        // 2. Search all 8 installed OS Home apps
+        for (idx, meta) in HOME_APPS_META.iter().enumerate() {
+            if count >= 6 {
+                break;
+            }
+            if self.app_installed[idx] && matches_query(meta.name) {
+                out[count] = Some(AppSearchMatch {
+                    label: meta.name,
+                    icon: AppSearchIcon::Asset(meta.icon),
+                    action: meta.action,
+                });
+                count += 1;
+            }
+        }
+        (out, count)
     }
 
     /// Stage-34: Transitions smoothly across `[ Far-Left Widgets (2) ] <-> [ Main Home (0) ] <-> [ Tab 2 (1) ]`!
@@ -193,6 +366,9 @@ impl HomeAppsState {
         self.opened_group = None;
         self.context_menu_app = None;
         self.app_info_modal = None;
+        self.search_focused = false;
+        self.dragging_app = None;
+        self.drag_hover_group = None;
         let next = if delta > 0 {
             match self.page {
                 HOME_PAGE_WIDGETS => HOME_PAGE_MAIN,
@@ -361,6 +537,12 @@ pub enum LauncherHitAction {
     VideoIsland(video::VideoIslandAction),
     /// Stage-66: Directly launches any installed Native N7 Kit `.app` (`Calculator`, `Browser`, `Clock`, `Weather`, `NotesPro`, `AppManager`)!
     OpenNativeDotApp(ActiveApp),
+    /// Stage-70: App Library Crystal Search Bar & On-Screen Touch QWERTY Keyboard actions!
+    FocusAppSearch,
+    ClearAppSearch,
+    TypeAppSearchChar(u8),
+    BackspaceAppSearch,
+    DismissAppSearch,
     ReturnHome,
 }
 
@@ -450,7 +632,8 @@ pub fn home_app_slot_rect_for_page(
         }
         let col = pos % 4;
         let row = pos / 4;
-        let y = if row == 0 { 82 } else { 182 };
+        // Stage-70: Starts at `y = 96` neatly inside Large Crystal Panel #1 right below the Search Bar (`y = 46..82`)!
+        let y = if row == 0 { 96 } else { 184 };
         Some((xs[col], y))
     } else {
         None
@@ -735,7 +918,39 @@ pub fn hit_test_launcher_with_apps(
             return None;
         }
     } else if apps_state.page == HOME_PAGE_TAB2 {
-        // Tab 2: First check any apps moved onto Tab 2 (`y = 76..266`), then Stage-66 Native N7 Kit `.app` grid, then 2x2 Custom App Groups (`y = 298..512`)!
+        // Stage-70: 1. Top Crystal Search Bar (`x = 16..344, y = 46..82 dp`)!
+        if (46..=82).contains(&y) && (16..=344).contains(&x) {
+            if (apps_state.search_len > 0 || apps_state.search_focused) && x >= 304 {
+                return Some(LauncherHitAction::ClearAppSearch);
+            }
+            return Some(LauncherHitAction::FocusAppSearch);
+        }
+
+        // Stage-70: 2. Active Live App Search Overlay (Filtered 3x2 Results + Crystal Touch QWERTY!)
+        if apps_state.search_focused || apps_state.search_len > 0 {
+            if apps_state.search_focused && (406..=538).contains(&y) {
+                return hit_test_home_search_keyboard(x, y);
+            }
+            if (92..=392).contains(&y) && (16..=344).contains(&x) {
+                let (matches, cnt) = apps_state.search_results();
+                for (i, item) in matches.iter().take(cnt).enumerate() {
+                    if let Some(m) = item {
+                        let col = i % 3;
+                        let row = i / 3;
+                        let tx = 24 + col * 108;
+                        let ty = 104 + row * 94;
+                        if (tx..tx + 96).contains(&x) && (ty..ty + 84).contains(&y) {
+                            return Some(m.action);
+                        }
+                    }
+                }
+            }
+            return Some(LauncherHitAction::DismissAppSearch);
+        }
+
+        // 3. Normal App Library / Large Crystal Glass Panel Dock:
+        //    Moved apps (`y = 96..266`), Stage-66 Native N7 Kit `.app` grid (`y = 100..266`),
+        //    then 2x2 Large Crystal Glass App Groups (`y = 302..510`)!
         if let Some(idx) = hit_test_home_icon_for_state(x as u16, y as u16, apps_state) {
             return Some(HOME_APPS_META[idx].action);
         }
@@ -747,22 +962,8 @@ pub fn hit_test_launcher_with_apps(
                 }
             }
         }
-        let g_col = if (20..174).contains(&x) {
-            Some(0u8)
-        } else if (186..340).contains(&x) {
-            Some(1u8)
-        } else {
-            None
-        };
-        let g_row = if (298..404).contains(&y) {
-            Some(0u8)
-        } else if (412..512).contains(&y) {
-            Some(1u8)
-        } else {
-            None
-        };
-        if let (Some(r), Some(c)) = (g_row, g_col) {
-            return Some(LauncherHitAction::OpenAppGroup(r * 2 + c));
+        if let Some(grp_id) = HomeAppsState::hit_test_group_panel(x as u16, y as u16) {
+            return Some(LauncherHitAction::OpenAppGroup(grp_id));
         }
     } else {
         // Main Home Screen (`page == 0`): Floating iOS 26 App Icons directly on wallpaper!
@@ -784,6 +985,42 @@ pub fn hit_test_launcher_with_apps(
         }
     }
 
+    None
+}
+
+/// Stage-70: Hit-tests the compact Crystal Touch QWERTY Keyboard (`y = 406..538 dp`) on App Library Search!
+fn hit_test_home_search_keyboard(x: usize, y: usize) -> Option<LauncherHitAction> {
+    const R1: &[u8] = b"qwertyuiop";
+    const R2: &[u8] = b"asdfghjkl";
+    const R3: &[u8] = b"zxcvbnm";
+    if (412..=440).contains(&y) && (10..350).contains(&x) {
+        let idx = ((x - 10) / 34).min(R1.len() - 1);
+        return Some(LauncherHitAction::TypeAppSearchChar(R1[idx]));
+    }
+    if (444..=472).contains(&y) && (27..333).contains(&x) {
+        let idx = ((x - 27) / 34).min(R2.len() - 1);
+        return Some(LauncherHitAction::TypeAppSearchChar(R2[idx]));
+    }
+    if (476..=504).contains(&y) {
+        if (27..265).contains(&x) {
+            let idx = ((x - 27) / 34).min(R3.len() - 1);
+            return Some(LauncherHitAction::TypeAppSearchChar(R3[idx]));
+        }
+        if (270..=350).contains(&x) {
+            return Some(LauncherHitAction::BackspaceAppSearch);
+        }
+    }
+    if (508..=536).contains(&y) {
+        if (14..=104).contains(&x) {
+            return Some(LauncherHitAction::ClearAppSearch);
+        }
+        if (110..=250).contains(&x) {
+            return Some(LauncherHitAction::TypeAppSearchChar(b' '));
+        }
+        if (256..=346).contains(&x) {
+            return Some(LauncherHitAction::DismissAppSearch);
+        }
+    }
     None
 }
 
@@ -1161,17 +1398,7 @@ pub fn render_home_static_chrome_with_video(
     );
 
     if lw >= 240 && lh >= 544 {
-        let pill_w = 82usize;
-        let pill_x = (lw - pill_w) / 2;
-        canvas.draw_glass_panel(pill_x * s, 518 * s, pill_w * s, 20 * s, 10 * s, glass_tint, glass_alpha, 1);
-        let active_c = Color::TEXT_PRIMARY;
-        let dim_c = Color::rgb(160, 174, 196);
-        let w_col = if apps_state.page == HOME_PAGE_WIDGETS { active_c } else { dim_c };
-        let m_col = if apps_state.page == HOME_PAGE_MAIN { active_c } else { dim_c };
-        let t_col = if apps_state.page == HOME_PAGE_TAB2 { active_c } else { dim_c };
-        canvas.fill_rounded_rect((pill_x + 18) * s, 524 * s, 8 * s, 8 * s, 2 * s, w_col);
-        canvas.fill_rounded_rect((pill_x + 38) * s, 525 * s, 6 * s, 6 * s, 3 * s, m_col);
-        canvas.fill_rounded_rect((pill_x + 56) * s, 525 * s, 6 * s, 6 * s, 3 * s, t_col);
+        draw_crystal_page_dots_pill(canvas, lw, apps_state.page, glass_tint, glass_alpha);
     }
 
     if lw >= 340 && lh >= 620 {
@@ -1542,20 +1769,9 @@ pub fn render_mobile_launcher_with_media(
             }
         }
 
-        // 4. iOS 26 Floating Glass Page-Dots Pill above Dock (`[ Widgets | Main | Tab 2 ]`, `y = 518..538 dp`)
+        // 4. Stage-70 iOS Crystal Liquid Glass Page-Dots Pill (`[ Widgets | Main | Library ]`, `y = 518..538 dp`)
         let (glass_tint, glass_alpha) = home_glass_tint(quick.dark_mode);
-        let pill_w = 82usize;
-        let pill_x = (lw - pill_w) / 2;
-        canvas.draw_glass_panel(pill_x * s, 518 * s, pill_w * s, 20 * s, 10 * s, glass_tint, glass_alpha, 1);
-        let active_c = Color::TEXT_PRIMARY;
-        let dim_c = Color::rgb(160, 174, 196);
-        let w_col = if apps_state.page == HOME_PAGE_WIDGETS { active_c } else { dim_c };
-        let m_col = if apps_state.page == HOME_PAGE_MAIN { active_c } else { dim_c };
-        let t_col = if apps_state.page == HOME_PAGE_TAB2 { active_c } else { dim_c };
-        // Left mini widget grid dot, Center Main dot, Right Tab 2 dot
-        canvas.fill_rounded_rect((pill_x + 18) * s, 524 * s, 8 * s, 8 * s, 2 * s, w_col);
-        canvas.fill_rounded_rect((pill_x + 38) * s, 525 * s, 6 * s, 6 * s, 3 * s, m_col);
-        canvas.fill_rounded_rect((pill_x + 56) * s, 525 * s, 6 * s, 6 * s, 3 * s, t_col);
+        draw_crystal_page_dots_pill(canvas, lw, apps_state.page, glass_tint, glass_alpha);
     }
 
     // 5. Bottom Floating iOS 26 Liquid Glass Dock (`y = 548..614 dp`)
@@ -1612,6 +1828,16 @@ pub fn render_mobile_launcher_with_media(
     } else if let Some(m) = music_state {
         if m.show_in_dynamic_island() && m.island_expanded {
             music::render_expanded_music_dynamic_island(canvas, m);
+        }
+    }
+
+    // 7d. Stage-70 Floating Drag-to-Group Crystal Icon Ghost following user's finger/cursor!
+    if let Some(drag_idx) = apps_state.dragging_app {
+        if drag_idx < 8 {
+            let meta = HOME_APPS_META[drag_idx];
+            let gx = (i32::from(apps_state.drag_x) - 29).clamp(4, (lw as i32) - 62);
+            let gy = (usize::from(apps_state.drag_y).saturating_sub(29)).clamp(44, lh.saturating_sub(80));
+            draw_asset_app_tile_i32(canvas, gx, gy, meta.icon, meta.name, false);
         }
     }
 
@@ -1750,8 +1976,12 @@ fn draw_home_main_page(
     }
 }
 
-/// Stage-37: Extracted Tab 2 Page (`page == 1`: Moved Apps + 4 Custom App Groups) with signed-x `offset_x`
-/// so Tab 2 glides right in alongside Main Home during live swipe!
+/// Stage-70: Dedicated **App Library & Large Crystal Liquid Glass Panel Dock** (`page == HOME_PAGE_TAB2`):
+/// 1. Top **Crystal Search Bar** (`y = 46..82 dp`) for instant live app search across all 14 OS & `.app` apps!
+/// 2. **Large Crystal Glass Panel #1 (`y = 90..274 dp`)**: Moved workspace apps OR all 6 **Crystal-Wrapped
+///    Geometric Vector N7 Native `.app` Icons** (ZERO boxy ASCII text badges!).
+/// 3. **Large Crystal Glass Panel #2 (`y = 282..512 dp`)**: Dedicated **App Groups & Drag-to-Group Dock**
+///    containing 4 interactive Crystal Glass Group Cards that glow cyan when an icon is dragged over them!
 fn draw_home_tab2_page(
     canvas: &mut FramebufferCanvas<'_>,
     motion: &UiMotionFrame,
@@ -1762,12 +1992,140 @@ fn draw_home_tab2_page(
     let lw = canvas.width() / s;
     let slide_x = offset_x.clamp(-(lw as i32), lw as i32);
 
+    // === 1. Top Crystal Liquid Glass App Search Bar (`x = 16..344, y = 46..82 dp`) ===
+    let sb_x = 16i32 + slide_x;
+    let sb_w = lw.saturating_sub(32);
+    if sb_x + (sb_w as i32) > 0 && sb_x < lw as i32 {
+        draw_clipped_glass_card(
+            canvas,
+            sb_x * (s as i32),
+            46 * s,
+            sb_w * s,
+            36 * s,
+            18 * s,
+            Color::rgb(238, 246, 255),
+            if apps_state.search_focused { 66 } else { 44 },
+        );
+        if sb_x >= 0 && sb_x + (sb_w as i32) <= lw as i32 {
+            canvas.stroke_rounded_rect_glass(
+                (sb_x as usize) * s,
+                46 * s,
+                sb_w * s,
+                36 * s,
+                18 * s,
+                if apps_state.search_focused { 96 } else { 62 },
+                if apps_state.search_focused { 180 } else { 142 },
+            );
+        }
+        vector_icons::draw_search_magnifier_i32(canvas, sb_x + 20, 63, Color::TEXT_PRIMARY);
+        if apps_state.search_len > 0 || apps_state.search_focused {
+            let mut qbuf = [0u8; 28];
+            let qs = apps_state.search_str().as_bytes();
+            let qn = qs.len().min(24);
+            qbuf[..qn].copy_from_slice(&qs[..qn]);
+            let disp_len = if apps_state.search_focused && qn < 27 {
+                qbuf[qn] = b'|';
+                qn + 1
+            } else {
+                qn
+            };
+            let qdisp = core::str::from_utf8(&qbuf[..disp_len]).unwrap_or("|");
+            draw_ui_text_i32(canvas, sb_x + 38, 57, qdisp, UiFontSize::Small, Color::TEXT_PRIMARY, 255, true);
+            if sb_x >= 0 && (sb_x as usize) + sb_w <= lw {
+                vector_icons::draw_clear_pill_x(canvas, (sb_x as usize) + sb_w - 20, 64, Color::TEXT_PRIMARY);
+            }
+        } else {
+            draw_ui_text_i32(
+                canvas,
+                sb_x + 38,
+                57,
+                "Search apps & .app library",
+                UiFontSize::Small,
+                Color::rgb(228, 238, 252),
+                215,
+                false,
+            );
+        }
+    }
+
+    // === 1b. Live Search Mode Overlay (Results Panel + Crystal Touch QWERTY Keyboard!) ===
+    if slide_x == 0 && (apps_state.search_focused || apps_state.search_len > 0) {
+        let panel_w = lw.saturating_sub(28);
+        canvas.draw_glass_panel(14 * s, 90 * s, panel_w * s, 304 * s, 26 * s, Color::rgb(232, 242, 255), 48, 2);
+        let (matches, cnt) = apps_state.search_results();
+        if cnt == 0 {
+            draw_ui_text_centered(
+                canvas,
+                16,
+                lw - 32,
+                220,
+                "No matching apps found",
+                UiFontSize::Small,
+                Color::rgb(220, 232, 248),
+                220,
+                true,
+            );
+        } else {
+            draw_ui_text(canvas, 28, 100, "Top Matches", UiFontSize::Small, Color::rgb(226, 238, 255), 225, true);
+            for (i, item) in matches.iter().take(cnt).enumerate() {
+                if let Some(m) = item {
+                    let col = i % 3;
+                    let row = i / 3;
+                    let tx = 24 + col * 108;
+                    let ty = 122 + row * 94;
+                    match m.icon {
+                        AppSearchIcon::NativeVector(app) => {
+                            vector_icons::draw_n7_native_vector_icon_i32(canvas, (tx + 21) as i32, ty, app, false);
+                            draw_ui_text_centered(canvas, tx, 96, ty + 60, m.label, UiFontSize::Small, Color::TEXT_PRIMARY, 255, true);
+                        }
+                        AppSearchIcon::Asset(asset_id) => {
+                            draw_asset_app_tile_i32(canvas, (tx + 22) as i32, ty, asset_id, m.label, false);
+                        }
+                    }
+                }
+            }
+        }
+        if apps_state.search_focused {
+            draw_home_search_keyboard(canvas);
+        }
+        return;
+    }
+
+    // === 2. Large Crystal Liquid Glass Panel #1 (`y = 86..274 dp`): App Library / N7 Native Apps ===
+    let p1_x = 14i32 + slide_x;
+    let p1_w = lw.saturating_sub(28);
+    if p1_x + (p1_w as i32) > 0 && p1_x < lw as i32 {
+        draw_clipped_glass_card(
+            canvas,
+            p1_x * (s as i32),
+            86 * s,
+            p1_w * s,
+            188 * s,
+            26 * s,
+            Color::rgb(232, 244, 255),
+            34,
+        );
+        if p1_x >= 0 && p1_x + (p1_w as i32) <= lw as i32 {
+            canvas.stroke_rounded_rect_glass((p1_x as usize) * s, 86 * s, p1_w * s, 188 * s, 26 * s, 58, 136);
+        }
+        draw_ui_text_i32(
+            canvas,
+            p1_x + 16,
+            90,
+            "App Library",
+            UiFontSize::Small,
+            Color::TEXT_PRIMARY,
+            255,
+            true,
+        );
+    }
+
     let mut moved_count = 0usize;
     for idx in 0..8usize {
         if let Some((base_x, base_y)) = home_app_slot_rect_for_page(apps_state, HOME_PAGE_TAB2, idx) {
             moved_count += 1;
             let ix = base_x as i32 + slide_x;
-            if ix + 56 > 0 && ix < lw as i32 {
+            if ix + 58 > 0 && ix < lw as i32 {
                 let meta = HOME_APPS_META[idx];
                 draw_asset_app_tile_i32(
                     canvas,
@@ -1784,70 +2142,28 @@ fn draw_home_tab2_page(
     }
     if moved_count == 0 {
         /*
-         KODE LAMA STAGE-34..65 (PLACEHOLDER TAB 2 KOSONG — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
-         // draw_ui_text_centered_i32(..., "Tab 2 - App Workspace", ...);
-         // draw_ui_text_centered_i32(..., "Long-press any app to move here", ...);
-         //
-         // KENAPA DIGANTI DI STAGE-66:
-         // User belum bisa menyentuh/membuka 6 aplikasi native N7 Kit (`Calculator`, `Browser`,
-         // `Clock`, `Weather`, `NotesPro`, `AppMgr`) secara langsung dari layar OS! Sekarang Tab 2
-         // langsung menampilkan grid Liquid Glass 6 aplikasi native `.app` siap ketuk 1x!
+         KODE LAMA STAGE-66..69 (BADGE KOTAK TEKS ASCII "CALC"/"WEB"/"SUN" — DIKOMEN BUAT BELAJAR!):
+         // canvas.fill_rounded_rect(badge_x * s, (tile.y + 10) * s, 48 * s, 36 * s, 12 * s, tile.accent);
+         // draw_ui_text_centered(canvas, badge_x, 48, tile.y + 21, tile.badge, ...);
+         // KENAPA DIGANTI DI STAGE-70 (NITROGEN AURA 2.0 CRYSTAL LIQUID GLASS):
+         // User meminta UI futuristik modern ala iOS (bukan retro/kotak-kotak!). Semua 6 aplikasi
+         // native `.app` kini memakai ikon vektor geometris murni berbungkus halo Crystal Liquid Glass!
          */
-        let hdr_x = 18i32 + slide_x;
-        let hdr_w = lw.saturating_sub(36);
-        if hdr_x + (hdr_w as i32) > 0 && hdr_x < lw as i32 {
-            draw_ui_text_centered_i32(
-                canvas,
-                hdr_x,
-                hdr_w,
-                82,
-                "N7 Kit Native Apps (.app)",
-                UiFontSize::Small,
-                Color::TEXT_PRIMARY,
-                255,
-                true,
-            );
-        }
         for tile in &N7_TAB2_NATIVE_APPS {
             let tx = tile.x as i32 + slide_x;
             if tx + 96 > 0 && tx < lw as i32 {
-                draw_clipped_glass_card(
+                vector_icons::draw_n7_native_vector_icon_i32(
                     canvas,
-                    tx * (s as i32),
-                    tile.y * s,
-                    96 * s,
-                    78 * s,
-                    20 * s,
-                    Color::rgb(232, 242, 255),
-                    36,
+                    tx + 21,
+                    tile.y + 2,
+                    tile.app,
+                    false,
                 );
-                let badge_x = (tx + 24).max(0) as usize;
-                if tx + 24 >= 0 && tx + 72 <= lw as i32 {
-                    canvas.fill_rounded_rect(
-                        badge_x * s,
-                        (tile.y + 10) * s,
-                        48 * s,
-                        36 * s,
-                        12 * s,
-                        tile.accent,
-                    );
-                    draw_ui_text_centered(
-                        canvas,
-                        badge_x,
-                        48,
-                        tile.y + 21,
-                        tile.badge,
-                        UiFontSize::Small,
-                        Color::rgb(255, 255, 255),
-                        255,
-                        false,
-                    );
-                }
                 draw_ui_text_centered_i32(
                     canvas,
                     tx,
                     96,
-                    tile.y + 54,
+                    tile.y + 60,
                     tile.label,
                     UiFontSize::Small,
                     Color::TEXT_PRIMARY,
@@ -1858,30 +2174,125 @@ fn draw_home_tab2_page(
         }
     }
 
+    // === 3. Large Crystal Liquid Glass Panel #2 (`y = 282..512 dp`): App Library & Drag-to-Group Dock ===
     if apps_state.page == HOME_PAGE_TAB2 && apps_state.opened_group.is_some() && slide_x == 0 {
         let grp_idx = apps_state.opened_group.unwrap_or(0);
         let grp = &apps_state.groups[(grp_idx as usize).min(3)];
-        canvas.draw_glass_panel(14 * s, 282 * s, (lw - 28) * s, 222 * s, 26 * s, Color::rgb(232, 242, 255), 36, 2);
-        canvas.fill_rounded_rect_alpha(24 * s, 294 * s, 86 * s, 24 * s, 12 * s, DOCK_GLASS, 42);
+        canvas.draw_glass_panel(14 * s, 282 * s, (lw - 28) * s, 230 * s, 26 * s, Color::rgb(232, 244, 255), 42, 2);
+        canvas.fill_rounded_rect_alpha(24 * s, 294 * s, 86 * s, 24 * s, 12 * s, DOCK_GLASS, 48);
         draw_ui_text(canvas, 34, 300, "< Groups", UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
-        draw_ui_text_centered(canvas, 110, 150, 300, grp.as_str(), UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
+        draw_ui_text_centered(canvas, 110, 150, 300, grp.as_str(), UiFontSize::Small, Color::TEXT_PRIMARY, 255, true);
         let xs = [34usize, 112, 190, 268];
         for (i, &icon_id) in grp.icons.iter().enumerate() {
             let lbl = label_for_asset_icon(icon_id);
-            draw_asset_app_tile(canvas, xs[i], 354, icon_id, lbl, false);
+            draw_asset_app_tile(canvas, xs[i], 356, icon_id, lbl, false);
         }
     } else {
-        let gx = [20i32, 188];
-        let gy = [302usize, 412];
+        if p1_x + (p1_w as i32) > 0 && p1_x < lw as i32 {
+            draw_clipped_glass_card(
+                canvas,
+                p1_x * (s as i32),
+                282 * s,
+                p1_w * s,
+                230 * s,
+                26 * s,
+                Color::rgb(228, 240, 255),
+                32,
+            );
+            if p1_x >= 0 && p1_x + (p1_w as i32) <= lw as i32 {
+                canvas.stroke_rounded_rect_glass((p1_x as usize) * s, 282 * s, p1_w * s, 230 * s, 26 * s, 56, 134);
+            }
+            let hdr = if apps_state.dragging_app.is_some() {
+                "Drop on a Glass Panel to Group"
+            } else {
+                "App Groups  •  Drag Apps to Group"
+            };
+            draw_ui_text_centered_i32(
+                canvas,
+                p1_x,
+                p1_w,
+                288,
+                hdr,
+                UiFontSize::Small,
+                if apps_state.dragging_app.is_some() {
+                    Color::NITROGEN_ACCENT
+                } else {
+                    Color::rgb(228, 238, 255)
+                },
+                235,
+                true,
+            );
+        }
+        let gx = [22i32, 184];
+        let gy = [308usize, 410];
         for idx in 0..4usize {
             let col = idx % 2;
             let row = idx / 2;
             let fx = gx[col] + slide_x;
-            if fx + 150 > 0 && fx < lw as i32 {
-                draw_app_group_folder_card_i32(canvas, fx, gy[row], &apps_state.groups[idx]);
+            if fx + 152 > 0 && fx < lw as i32 {
+                let hovered = apps_state.drag_hover_group == Some(idx as u8);
+                draw_app_group_folder_card_i32(canvas, fx, gy[row], &apps_state.groups[idx], hovered);
             }
         }
     }
+}
+
+/// Stage-70: Sleek Crystal Liquid Glass Page-Dots Pill (`[ Widgets | Main | App Library ]`)!
+fn draw_crystal_page_dots_pill(
+    canvas: &mut FramebufferCanvas<'_>,
+    lw: usize,
+    active_page: u8,
+    glass_tint: Color,
+    glass_alpha: u8,
+) {
+    let s = canvas.dpi_scale();
+    let pill_w = 88usize;
+    let pill_x = (lw - pill_w) / 2;
+    canvas.draw_glass_panel(pill_x * s, 518 * s, pill_w * s, 20 * s, 10 * s, glass_tint, glass_alpha, 1);
+    let active_c = Color::TEXT_PRIMARY;
+    let dim_c = Color::rgb(176, 192, 218);
+    let pages = [HOME_PAGE_WIDGETS, HOME_PAGE_MAIN, HOME_PAGE_TAB2];
+    let mut cx = pill_x + 17;
+    for &pg in &pages {
+        if active_page == pg {
+            canvas.fill_rounded_rect(cx * s, 525 * s, 16 * s, 6 * s, 3 * s, active_c);
+            cx += 23;
+        } else {
+            canvas.fill_rounded_rect(cx * s, 525 * s, 6 * s, 6 * s, 3 * s, dim_c);
+            cx += 15;
+        }
+    }
+}
+
+/// Stage-70: Compact Crystal Liquid Glass Touch QWERTY Keyboard for App Library Search (`y = 406..538 dp`)!
+fn draw_home_search_keyboard(canvas: &mut FramebufferCanvas<'_>) {
+    let s = canvas.dpi_scale();
+    let lw = canvas.width() / s;
+    canvas.draw_glass_panel(8 * s, 404 * s, (lw - 16) * s, 136 * s, 20 * s, Color::rgb(20, 28, 46), 148, 1);
+    let rows: [(&[u8], usize, usize); 3] = [
+        (b"qwertyuiop", 10, 412),
+        (b"asdfghjkl", 27, 444),
+        (b"zxcvbnm", 27, 476),
+    ];
+    for (keys, x0, ry) in rows {
+        for (i, &k) in keys.iter().enumerate() {
+            let kx = x0 + i * 34;
+            canvas.fill_rounded_rect_alpha(kx * s, ry * s, 30 * s, 26 * s, 7 * s, Color::rgb(240, 246, 255), 54);
+            let ch_arr = [k.to_ascii_uppercase()];
+            let ch_s = core::str::from_utf8(&ch_arr).unwrap_or("A");
+            draw_ui_text_centered(canvas, kx, 30, ry + 6, ch_s, UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
+        }
+    }
+    // Backspace key
+    canvas.fill_rounded_rect_alpha(270 * s, 476 * s, 76 * s, 26 * s, 7 * s, Color::rgb(239, 68, 68), 115);
+    draw_ui_text_centered(canvas, 270, 76, 482, "Del", UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
+    // Bottom action row: Clear | Space | Done
+    canvas.fill_rounded_rect_alpha(14 * s, 508 * s, 88 * s, 26 * s, 8 * s, Color::rgb(235, 244, 255), 42);
+    draw_ui_text_centered(canvas, 14, 88, 514, "Clear", UiFontSize::Small, Color::TEXT_PRIMARY, 245, false);
+    canvas.fill_rounded_rect_alpha(110 * s, 508 * s, 138 * s, 26 * s, 8 * s, Color::rgb(235, 244, 255), 42);
+    draw_ui_text_centered(canvas, 110, 138, 514, "Space", UiFontSize::Small, Color::TEXT_PRIMARY, 235, false);
+    canvas.fill_rounded_rect_alpha(256 * s, 508 * s, 88 * s, 26 * s, 8 * s, Color::NITROGEN_ACCENT, 185);
+    draw_ui_text_centered(canvas, 256, 88, 514, "Done", UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
 }
 
 /// Stage-34/36/37: Renders the Far-Left iOS Today / Widgets List (`page == HOME_PAGE_WIDGETS`)
@@ -2252,7 +2663,20 @@ fn draw_ios_frameless_status_bar(
             let dur_s = crate::audio::format_mm_ss(&mut dbuf, m.elapsed_ms / 1000);
             draw_ui_text(canvas, 114, 16, dur_s, UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
 
-            // 5 Reactive Equalizer Bars in Sunset Coral / Red-Orange dancing live with real PCM bass!
+            // Stage-67: Ultra-Smooth Physical-Pixel Equalizer Bars in Compact Music Dynamic Island!
+            /*
+             KODE LAMA STAGE-39..66 (KUANTISASI KASAR PER 3 PIXEL — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+             // for (bi, &lvl) in m.spectrum_bars.iter().enumerate() {
+             //     let bh = ((usize::from(lvl) * 18) / 100).clamp(4, 18);
+             //     let bx = 172 + bi * 14;
+             //     let by = 22usize.saturating_sub(bh / 2);
+             //     canvas.fill_rounded_rect(bx * s, by * s, 8 * s, bh * s, 4 * s, bar_colors[bi]);
+             // }
+             // KENAPA DIGANTI DI STAGE-67:
+             // Sebelumnya `bh` dibulatkan ke dp dulu baru dikali `s=3`, sehingga bar melompat 3 piksel
+             // sekaligus & tampak kurang mulus! Sekarang tinggi & titik tengah dihitung langsung di
+             // piksel fisik asli (`12..54 px` @ FHD 3x, bergerak 1 px per frame!) + bentuk kapsul ramping iOS!
+             */
             let bar_colors = [
                 Color::rgb(252, 148, 92),
                 music::MUSIC_ACCENT_CORAL,
@@ -2260,11 +2684,16 @@ fn draw_ios_frameless_status_bar(
                 Color::rgb(225, 58, 74),
                 Color::rgb(255, 166, 108),
             ];
+            let max_h_px = 18 * s;
+            let min_h_px = 4 * s;
+            let cy_px = 22 * s;
+            let bar_w_px = 6 * s;
+            let bar_r_px = (bar_w_px / 2).max(2);
             for (bi, &lvl) in m.spectrum_bars.iter().enumerate() {
-                let bh = ((usize::from(lvl) * 18) / 100).clamp(4, 18);
-                let bx = 172 + bi * 14;
-                let by = 22usize.saturating_sub(bh / 2);
-                canvas.fill_rounded_rect(bx * s, by * s, 8 * s, bh * s, 4 * s, bar_colors[bi]);
+                let bh_px = ((usize::from(lvl) * max_h_px) / 100).clamp(min_h_px, max_h_px);
+                let bx_px = (173 + bi * 14) * s;
+                let by_px = cy_px.saturating_sub(bh_px / 2);
+                canvas.fill_rounded_rect(bx_px, by_px, bar_w_px, bh_px, bar_r_px, bar_colors[bi]);
             }
 
             // 3. Right Circle: Skip Next Button (`x = 260..288, y = 8..36`)
@@ -2293,6 +2722,20 @@ fn draw_ios_frameless_status_bar(
     draw_ui_text(canvas, 20, 14, clock_str, UiFontSize::Small, Color::TEXT_PRIMARY, 255, true);
     if has_notifs {
         canvas.fill_rounded_rect(64 * s, 16 * s, 5 * s, 5 * s, 2 * s, Color::NITROGEN_ACCENT);
+    }
+
+    // Stage-68: If any 3rd-party `.app` has an active Dynamic Island Live Activity (and Music isn't active),
+    // render the live 3rd-party pill or expanded interactive card directly on the Home Screen!
+    {
+        let reg = live_activity::LIVE_ACTIVITIES.lock();
+        if reg.current_island_winner().is_some() {
+            if reg.is_expanded() {
+                let _ = reg.render_expanded_live_activity_card(canvas);
+            } else {
+                let _ = reg.render_live_activity_pill(canvas);
+            }
+            return;
+        }
     }
 
     // Center: Sleek Dynamic Island Pill (`w = 94 dp, h = 24 dp`) with AI Guard privacy dot & lens
@@ -2537,7 +2980,8 @@ enum IconGlyph {
     Key,
 }
 
-/// Stage-36: Signed-x clipped floating iOS app icon tile (glides cleanly off left/right edges!).
+/// Stage-70: Floating **Crystal Liquid Glass Squircle-Wrapped** App Icon Tile!
+/// Icons float above the wallpaper inside a sleek translucent crystal squircle wrapper (NOT boxy!).
 fn draw_asset_app_tile_i32(
     canvas: &mut FramebufferCanvas<'_>,
     x: i32,
@@ -2547,31 +2991,43 @@ fn draw_asset_app_tile_i32(
     pressed: bool,
 ) {
     let s = canvas.dpi_scale();
-    let (ix, iy, sz, rad) = if pressed {
-        ((x + 2) * (s as i32), (y + 2) * s, 48 * s, 12 * s)
+    /*
+     KODE LAMA STAGE-36..69 (IKON POLOS DENGAN BAYANGAN KOTAK — DIKOMEN BUAT BELAJAR!):
+     // draw_clipped_glass_card(canvas, ix + (s as i32), iy + 4 * s, sz, sz, rad, ISLAND_BLACK, 64);
+     // assets::draw_app_icon_clipped(canvas, icon_id, ix, iy, sz)
+     // KENAPA DIGANTI DI STAGE-70 (CRYSTAL LIQUID GLASS WRAPPER):
+     // User ingin ikon tetap mengambang di atas wallpaper namun memiliki pembungkus kaca kristal
+     // melengkung halus (tidak kotak-kotak!) dengan efek kilau iOS Liquid Glass!
+     */
+    let (hx, hy, hsz, hrad, isz) = if pressed {
+        ((x - 1) * (s as i32), (y + 1) * s, 54 * s, 16 * s, 40 * s)
     } else {
-        (x * (s as i32), y * s, 52 * s, 13 * s)
+        ((x - 3) * (s as i32), y.saturating_sub(2) * s, 58 * s, 17 * s, 44 * s)
     };
-    draw_clipped_glass_card(canvas, ix + (s as i32), iy + 4 * s, sz, sz, rad, ISLAND_BLACK, 64);
-    if !assets::draw_app_icon_clipped(canvas, icon_id, ix, iy, sz) {
+    canvas.draw_crystal_icon_halo(hx, hy, hsz, hrad, pressed);
+    let pad = (hsz.saturating_sub(isz)) / 2;
+    let ix = hx + (pad as i32);
+    let iy = hy + pad;
+    let irad = 11 * s;
+    if !assets::draw_app_icon_clipped(canvas, icon_id, ix, iy, isz) {
         let (bg, glyph) = fallback_style_for_asset_icon(icon_id);
-        draw_clipped_glass_card(canvas, ix, iy, sz, sz, rad, bg, 255);
-        if s == 1 && ix >= 0 && (ix as usize) + sz <= canvas.width() {
-            draw_icon_artwork(canvas, (ix as usize) + (sz - 32) / 2, iy + (sz - 32) / 2, glyph);
+        draw_clipped_glass_card(canvas, ix, iy, isz, isz, irad, bg, 255);
+        if s == 1 && ix >= 0 && (ix as usize) + isz <= canvas.width() {
+            draw_icon_artwork(canvas, (ix as usize) + (isz.saturating_sub(32)) / 2, iy + (isz.saturating_sub(32)) / 2, glyph);
         }
     }
     if pressed {
-        draw_clipped_glass_card(canvas, ix, iy, sz, sz, rad, ISLAND_BLACK, 48);
+        draw_clipped_glass_card(canvas, hx, hy, hsz, hsz, hrad, ISLAND_BLACK, 38);
     }
     if s >= 2 {
-        draw_ui_text_centered_i32(canvas, x - 10, 72, y + 58, label, UiFontSize::Small, Color::TEXT_PRIMARY, 255, true);
+        draw_ui_text_centered_i32(canvas, x - 10, 72, y + 60, label, UiFontSize::Small, Color::TEXT_PRIMARY, 255, true);
     } else if x >= 0 {
         let ux = x as usize;
         let label_w = measure_modern_text(label);
         let label_x = ux + (52usize.saturating_sub(label_w)) / 2;
         if label_x < canvas.width() {
-            draw_modern_text_alpha(canvas, label_x + 1, y + 59, label, ISLAND_BLACK, 125);
-            draw_modern_text(canvas, label_x, y + 58, label, Color::TEXT_PRIMARY);
+            draw_modern_text_alpha(canvas, label_x + 1, y + 61, label, ISLAND_BLACK, 125);
+            draw_modern_text(canvas, label_x, y + 60, label, Color::TEXT_PRIMARY);
         }
     }
 }
@@ -2589,40 +3045,73 @@ fn draw_asset_app_tile(
 
 fn draw_quick_dock_icon(canvas: &mut FramebufferCanvas<'_>, x: usize, y: usize, icon_id: AppIconAssetId) {
     let s = canvas.dpi_scale();
-    let ix = x * s;
-    let iy = y * s;
-    let sz = 48 * s;
-    canvas.fill_rounded_rect_alpha(ix + s, iy + 3 * s, sz, sz, 12 * s, ISLAND_BLACK, 64);
+    // Stage-70: Floating Crystal Squircle Wrapper inside the Floating Crystal Dock!
+    let hx = (x.saturating_sub(2) as i32) * (s as i32);
+    let hy = y.saturating_sub(2) * s;
+    let hsz = 52 * s;
+    canvas.draw_crystal_icon_halo(hx, hy, hsz, 15 * s, false);
+    let ix = x * s + 4 * s;
+    let iy = y * s + 4 * s;
+    let sz = 40 * s;
     if !assets::draw_app_icon_if_present(canvas, icon_id, ix, iy, sz) {
         let (bg, glyph) = fallback_style_for_asset_icon(icon_id);
-        canvas.fill_rounded_rect(ix, iy, sz, sz, 12 * s, bg);
-        canvas.stroke_rounded_rect_glass(ix, iy, sz, sz, 12 * s, 38, 88);
+        canvas.fill_rounded_rect(ix, iy, sz, sz, 11 * s, bg);
+        canvas.stroke_rounded_rect_glass(ix, iy, sz, sz, 11 * s, 44, 110);
         if s == 1 {
-            draw_icon_artwork(canvas, ix + 8, iy + 8, glyph);
+            draw_icon_artwork(canvas, ix + 4, iy + 4, glyph);
         }
     }
 }
 
-/// Stage-36: Signed-x clipped Custom App Group folder card (glides smoothly across screen edges!).
+/// Stage-36/70: Signed-x clipped **Crystal Liquid Glass App Group Panel** with cyan Drag-to-Group hover glow!
 fn draw_app_group_folder_card_i32(
     canvas: &mut FramebufferCanvas<'_>,
     x: i32,
     y: usize,
     grp: &AppGroupSpec,
+    drag_hovered: bool,
 ) {
     let s = canvas.dpi_scale();
-    draw_clipped_glass_card(canvas, x * (s as i32), y * s, 146 * s, 94 * s, 18 * s, Color::rgb(235, 244, 255), 36);
-    let mx = [(x + 18) * (s as i32), (x + 50) * (s as i32)];
-    let my = [(y + 12) * s, (y + 44) * s];
+    let lw = canvas.width() / s;
+    let (tint, alpha) = if drag_hovered {
+        (Color::NITROGEN_ACCENT, 88)
+    } else {
+        (Color::rgb(238, 246, 255), 42)
+    };
+    draw_clipped_glass_card(canvas, x * (s as i32), y * s, 150 * s, 94 * s, 22 * s, tint, alpha);
+    if x >= 0 && x + 150 <= lw as i32 {
+        canvas.stroke_rounded_rect_glass(
+            (x as usize) * s,
+            y * s,
+            150 * s,
+            94 * s,
+            22 * s,
+            if drag_hovered { 128 } else { 58 },
+            if drag_hovered { 210 } else { 138 },
+        );
+    }
+    let mx = [(x + 14) * (s as i32), (x + 46) * (s as i32)];
+    let my = [(y + 14) * s, (y + 46) * s];
     for (i, &icon_id) in grp.icons.iter().enumerate() {
         let px = mx[i % 2];
         let py = my[i / 2];
+        draw_clipped_glass_card(canvas, px - (2 * s as i32), py - 2 * s, 30 * s, 30 * s, 9 * s, Color::rgb(240, 248, 255), 44);
         if !assets::draw_app_icon_clipped(canvas, icon_id, px, py, 26 * s) {
             let (bg, _) = fallback_style_for_asset_icon(icon_id);
-            draw_clipped_glass_card(canvas, px, py, 26 * s, 26 * s, 6 * s, bg, 255);
+            draw_clipped_glass_card(canvas, px, py, 26 * s, 26 * s, 8 * s, bg, 255);
         }
     }
-    draw_ui_text_i32(canvas, x + 84, y + 36, grp.as_str(), UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
+    draw_ui_text_i32(canvas, x + 80, y + 32, grp.as_str(), UiFontSize::Small, Color::TEXT_PRIMARY, 255, true);
+    draw_ui_text_i32(
+        canvas,
+        x + 80,
+        y + 52,
+        if drag_hovered { "Drop here!" } else { "4 apps" },
+        UiFontSize::Small,
+        if drag_hovered { Color::NITROGEN_ACCENT } else { Color::rgb(214, 228, 248) },
+        220,
+        false,
+    );
 }
 
 #[allow(dead_code)]
@@ -2632,7 +3121,7 @@ fn draw_app_group_folder_card(
     y: usize,
     grp: &AppGroupSpec,
 ) {
-    draw_app_group_folder_card_i32(canvas, x as i32, y, grp);
+    draw_app_group_folder_card_i32(canvas, x as i32, y, grp, false);
 }
 
 const fn label_for_asset_icon(id: AppIconAssetId) -> &'static str {

@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/b9c76c6172eefc29\out\stage68_game_mode_surface_and_live_dynamic_island-b9c76c6172eefc29.d: tests\tests\stage68_game_mode_surface_and_live_dynamic_island.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/b9c76c6172eefc29\out\stage68_game_mode_surface_and_live_dynamic_island-b9c76c6172eefc29.exe: tests\tests\stage68_game_mode_surface_and_live_dynamic_island.rs
+
+tests\tests\stage68_game_mode_surface_and_live_dynamic_island.rs:

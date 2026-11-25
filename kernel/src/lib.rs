@@ -28,6 +28,7 @@ pub mod sync;
 pub mod syscall;
 pub mod ui;
 pub mod vfs;
+pub mod vision;
 
 use core::panic::PanicInfo;
 

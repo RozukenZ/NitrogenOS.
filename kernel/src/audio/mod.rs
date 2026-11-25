@@ -556,85 +556,72 @@ pub struct MusicState {
 impl MusicState {
     pub const fn default_library() -> Self {
         let mut tracks = [MusicTrack::empty(); MAX_MUSIC_TRACKS];
-        // Pre-loaded with user's actual audio assets (`Nitrogen_Zenith.mp3`, `BootUpSounds.mp4`,
-        // `Keyboard1Sounds.mp4`) + multi-format lossless & Opus library!
-        tracks[0] = MusicTrack::new(
-            "Nitrogen Zenith",
-            "RozukenZ",
-            AudioFormat::Mp3,
-            204, // 03:24 (real decoded Nitrogen_Zenith.mp3 IMA-ADPCM stream!)
-            320,
-            124,
-            0,
-            Color::rgb(237, 110, 77), // Signature MusicIcon Red-Orange (#ED6E4D)
-            Color::rgb(206, 44, 68),  // Deep Sunset Crimson (#CE2C44)
-        );
-        tracks[1] = MusicTrack::new(
-            "Boot Up Overture",
-            "Nitrogen Sound Lab",
-            AudioFormat::Mp4,
-            168, // 02:48 (real decoded BootUpSounds.mp4 IMA-ADPCM stream!)
-            256,
-            108,
-            3,
-            Color::rgb(236, 91, 69),  // Warm Vermilion (#EC5B45)
-            Color::rgb(156, 39, 108), // Deep Berry Rose
-        );
-        tracks[2] = MusicTrack::new(
-            "Neon Pulse Key",
-            "RK3588S Synth",
-            AudioFormat::Mp4,
-            192, // 03:12 (real decoded Keyboard1Sounds.mp4 IMA-ADPCM stream!)
-            256,
-            132,
-            5,
-            Color::rgb(249, 115, 22), // Vivid Tangerine
-            Color::rgb(220, 38, 68),  // Scarlet Glow
-        );
-        tracks[3] = MusicTrack::new(
-            "Midnight Aurora",
-            "Liquid Glass",
-            AudioFormat::Flac,
-            245, // 04:05 (Hi-Fi 808 Deep Bass + Warm Rhodes Synth!)
-            960,
-            96,
-            7,
-            Color::rgb(225, 68, 86),
-            Color::rgb(124, 58, 237),
-        );
-        tracks[4] = MusicTrack::new(
-            "Skyline Breeze",
-            "Orange Pi Acoustic",
-            AudioFormat::Wav,
-            176, // 02:56
-            1411,
-            116,
-            2,
-            Color::rgb(245, 130, 62),
-            Color::rgb(214, 48, 66),
-        );
-        tracks[5] = MusicTrack::new(
-            "Starlight Echo",
-            "Orbit Lo-Fi",
-            AudioFormat::Ogg,
-            220, // 03:40
-            192,
-            88,
-            9,
-            Color::rgb(225, 29, 72),
-            Color::rgb(249, 115, 22),
-        );
+        /*
+         KODE LAMA STAGE-38..66 (LAGU DUMMY HARDCODED — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+         // tracks[0] = MusicTrack::new("Nitrogen Zenith", "RozukenZ", AudioFormat::Mp3, 204, ...);
+         // tracks[1] = MusicTrack::new("Boot Up Overture", "Nitrogen Sound Lab", AudioFormat::Mp4, 168, ...);
+         // tracks[2] = MusicTrack::new("Neon Pulse Key", "RK3588S Synth", AudioFormat::Mp4, 192, ...);
+         // tracks[3] = MusicTrack::new("Midnight Aurora", "Liquid Glass", AudioFormat::Flac, 245, ...);
+         // tracks[4] = MusicTrack::new("Skyline Breeze", "Orange Pi Acoustic", AudioFormat::Wav, 176, ...);
+         // tracks[5] = MusicTrack::new("Starlight Echo", "Orbit Lo-Fi", AudioFormat::Ogg, 220, ...);
+         //
+         // KENAPA DIGANTI DI STAGE-67:
+         // User meminta aplikasi Music HANYA memindai file musik nyata yang ada di folder `assets/audio/`
+         // atau folder Music user (`/storage/emulated/0/Music`) — ZERO lagu dummy/sintetis buatan!
+         */
+        let palettes: [(Color, Color); 6] = [
+            (Color::rgb(237, 110, 77), Color::rgb(206, 44, 68)),
+            (Color::rgb(236, 91, 69), Color::rgb(156, 39, 108)),
+            (Color::rgb(249, 115, 22), Color::rgb(220, 38, 68)),
+            (Color::rgb(225, 68, 86), Color::rgb(124, 58, 237)),
+            (Color::rgb(245, 130, 62), Color::rgb(214, 48, 66)),
+            (Color::rgb(225, 29, 72), Color::rgb(249, 115, 22)),
+        ];
+        let scanned = assets_audio::SCANNED_ASSET_TRACKS;
+        let mut count = 0usize;
+        while count < scanned.len() && count < MAX_MUSIC_TRACKS {
+            let s = scanned[count];
+            let (c1, c2) = palettes[count % palettes.len()];
+            tracks[count] = MusicTrack::new(
+                s.title,
+                s.artist,
+                s.format,
+                s.duration_sec,
+                s.bitrate_kbps,
+                s.bpm,
+                ((count * 3) % 12) as u8,
+                c1,
+                c2,
+            );
+            count += 1;
+        }
 
         let mut playlists = [MusicPlaylist::empty(); MAX_PLAYLISTS];
-        playlists[0] = MusicPlaylist::with_tracks("Favorites", &[0, 1, 3], Color::rgb(236, 91, 69));
-        playlists[1] = MusicPlaylist::with_tracks("Chill Night", &[3, 4, 5], Color::rgb(214, 48, 66));
-        playlists[2] = MusicPlaylist::with_tracks("RK3588S Beats", &[0, 2, 1], Color::rgb(249, 115, 22));
+        let mut all_ids = [0u8; MAX_TRACKS_PER_PLAYLIST];
+        let mut pi = 0usize;
+        while pi < count && pi < MAX_TRACKS_PER_PLAYLIST {
+            all_ids[pi] = pi as u8;
+            pi += 1;
+        }
+        // Build clean playlists strictly from scanned real tracks (`0..count`)!
+        let mut fav = MusicPlaylist::with_tracks("Favorites", &[], Color::rgb(236, 91, 69));
+        let mut assets_pl = MusicPlaylist::with_tracks("Local Assets", &[], Color::rgb(249, 115, 22));
+        let mut k = 0usize;
+        while k < count && k < MAX_TRACKS_PER_PLAYLIST {
+            fav.tracks[k] = all_ids[k];
+            fav.track_count = (k + 1) as u8;
+            assets_pl.tracks[k] = all_ids[k];
+            assets_pl.track_count = (k + 1) as u8;
+            k += 1;
+        }
+        playlists[0] = fav;
+        playlists[1] = assets_pl;
 
         Self {
             tracks,
-            track_count: 6,
+            track_count: count as u8,
             playlists,
-            playlist_count: 3,
+            playlist_count: 2,
             current_track: 0,
             active_playlist: None,
             playing: false,
@@ -656,6 +643,49 @@ impl MusicState {
             hw_audio_online: false,
             status_tag: 0,
         }
+    }
+
+    /// Stage-67: Scans real audio files inside `/storage/emulated/0/Music` (and `/Download`)
+    /// from `HybridStorageVfs` without duplicating tracks already scanned from `assets/audio/`!
+    pub fn scan_storage_music_folder(
+        &mut self,
+        vfs: &mut crate::vfs::android_ios_storage::HybridStorageVfs,
+    ) -> usize {
+        use crate::vfs::android_ios_storage::StorageCaller;
+        let caller = StorageCaller::UserFilesUi;
+        let mut added = 0usize;
+        for dir in ["/storage/emulated/0/Music", "/storage/emulated/0/Download"] {
+            let mut indices = [0usize; 16];
+            let Ok(n) = vfs.list_visible_entries(caller, dir, &mut indices) else {
+                continue;
+            };
+            for &idx in indices.iter().take(n) {
+                let Some(ent) = vfs.entry_by_index(idx) else {
+                    continue;
+                };
+                let path = ent.path_str();
+                if AudioFormat::from_extension(path).is_none() {
+                    continue;
+                }
+                let fname = path.rsplit('/').next().unwrap_or(path);
+                let stem = match fname.rfind('.') {
+                    Some(dot) if dot > 0 => &fname[..dot],
+                    _ => fname,
+                };
+                let already = (0..usize::from(self.track_count)).any(|i| {
+                    let t = self.tracks[i].title_str();
+                    eq_title_loose(t, stem)
+                });
+                if already {
+                    continue;
+                }
+                if let Some(tid) = self.import_track(fname, "Music Folder", ent.data()) {
+                    let _ = self.add_track_to_playlist(0, tid);
+                    added += 1;
+                }
+            }
+        }
+        added
     }
 
     pub fn current(&self) -> &MusicTrack {
@@ -912,38 +942,79 @@ impl MusicState {
         true
     }
 
-    /// Computes beat-synchronized 5-band audio rhythm spectrum (`0..=100`) from track BPM, key, & elapsed time!
+    /// Stage-67: Smooth continuous 30 FPS multi-harmonic sine wave spectrum (`0..=100`)
+    /// with gentle exponential easing so the compact Dynamic Island bars glide like iOS!
     pub fn update_rhythm_spectrum(&mut self) {
         if !self.playing {
-            self.spectrum_bars = [16, 18, 20, 18, 16];
+            // Smoothly relax bars down to calm idle height when paused
+            let rest = [16u8, 20, 24, 20, 16];
+            for i in 0..5 {
+                let cur = i32::from(self.spectrum_bars[i]);
+                let tgt = i32::from(rest[i]);
+                self.spectrum_bars[i] = (cur + ((tgt - cur) * 3) / 8).clamp(16, 100) as u8;
+            }
             return;
         }
+        /*
+         KODE LAMA STAGE-38..66 (LOMPATAN KASAR PER SETENGAH BEAT — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+         // let step_idx = self.elapsed_ms / (beat_ms / 2).max(100);
+         // let h = step_idx.wrapping_mul(17 + (band as u32) * 13)...
+         // let wave = tri_wave_u8((h * 41 + phase / 4) as u16) as u32;
+         // self.spectrum_bars[band] = energy.clamp(16, 100) as u8;
+         //
+         // KENAPA DIGANTI DI STAGE-67:
+         // `step_idx` melompat secara diskrit tiap setengah ketukan & tanpa smoothing, sehingga bar
+         // Dynamic Island kecil tampak patah-patah! Kini memakai 2 harmonik sinus kontinu (`fast_sine_i16`)
+         // berbasis `elapsed_ms` milidetik + exponential damping agar mengalir super mulus @ 30 FPS!
+         */
         let tr = *self.current();
         let bpm = u32::from(tr.bpm.max(60));
-        // Beat phase in `0..1024` synchronized to exact song BPM!
-        let beat_ms = (60_000 / bpm).max(200);
-        let phase = (self.elapsed_ms % beat_ms) * 1024 / beat_ms;
-        let step_idx = self.elapsed_ms / (beat_ms / 2).max(100);
-        // Sharp attack + smooth exponential-like decay envelope on every beat!
-        let kick_env = if phase < 180 {
-            100u32
-        } else {
-            100u32.saturating_sub(((phase - 180) * 78) / 844)
-        };
-        let seed = (u32::from(self.current_track) + 1) * 37 + u32::from(tr.key_root) * 19;
+        let t = self.elapsed_ms;
+        // Smooth beat pulse envelope derived continuously from sine (no sharp cliff!)
+        let beat_angle = ((t.wrapping_mul(bpm) / 915) & 0xFFFF) as u16;
+        let beat_s = (fast_sine_i16(beat_angle) + 32_768) >> 9; // 0..128 smooth pulse
+
+        // Distinct organic harmonic speeds & phases per bar (`0..5`) — center bar strongest like Apple Music!
+        const FREQ_A: [u32; 5] = [52, 71, 63, 79, 58];
+        const FREQ_B: [u32; 5] = [113, 97, 131, 107, 123];
+        const PHASE_OFF: [u32; 5] = [0, 14_200, 29_500, 44_100, 56_800];
+        const WEIGHT: [i32; 5] = [78, 92, 100, 90, 76];
+
+        let seed = (u32::from(self.current_track) + 1).wrapping_mul(7919);
         for band in 0..5usize {
-            let h = step_idx
-                .wrapping_mul(17 + (band as u32) * 13)
-                .wrapping_add(seed.wrapping_mul((band as u32) + 3));
-            let wave = tri_wave_u8((h * 41 + phase / 4) as u16) as u32;
-            let energy = match band {
-                0 => (kick_env * 65 + wave * 35) / 100,       // Sub-bass kick
-                1 => (kick_env * 50 + wave * 50) / 100,       // Bass / snare
-                2 => (kick_env * 40 + wave * 60) / 100,       // Lead melody
-                3 => (wave * 75 + kick_env * 25) / 100,       // Synth chord
-                _ => (wave * 82 + (kick_env / 2) * 18) / 100, // Hi-hat sparkle
+            let p1 = t
+                .wrapping_mul(FREQ_A[band])
+                .wrapping_add(PHASE_OFF[band])
+                .wrapping_add(seed) as u16;
+            let p2 = t
+                .wrapping_mul(FREQ_B[band])
+                .wrapping_add(PHASE_OFF[4 - band]) as u16;
+            // Combine two smooth sine harmonics into `0..100`
+            let s1 = (fast_sine_i16(p1) + 32_768) >> 10; // 0..64
+            let s2 = (fast_sine_i16(p2) + 32_768) >> 11; // 0..32
+            let raw = (s1 + s2 + (beat_s / 5)) * WEIGHT[band] / 100;
+            let target = raw.clamp(18, 98);
+            // Smooth low-pass easing toward target (zero harsh snapping!)
+            let cur = i32::from(self.spectrum_bars[band]);
+            let delta = target - cur;
+            let step = if delta.abs() <= 2 {
+                delta
+            } else {
+                (delta * 5) / 12
             };
-            self.spectrum_bars[band] = energy.clamp(16, 100) as u8;
+            self.spectrum_bars[band] = (cur + step).clamp(16, 100) as u8;
+        }
+    }
+
+    /// Stage-67: Gently blends real PCM hardware spectrum peaks into `spectrum_bars` without snapping!
+    pub fn blend_real_spectrum(&mut self, real_bars: [u8; 5]) {
+        if !self.playing {
+            return;
+        }
+        for i in 0..5 {
+            let cur = i32::from(self.spectrum_bars[i]);
+            let tgt = i32::from(real_bars[i].clamp(18, 100));
+            self.spectrum_bars[i] = (cur + ((tgt - cur) / 3)).clamp(16, 100) as u8;
         }
     }
 
@@ -1431,6 +1502,7 @@ pub fn format_mm_ss<'a>(buf: &'a mut [u8; 8], total_sec: u32) -> &'a str {
     core::str::from_utf8(&buf[..5]).unwrap_or("00:00")
 }
 
+#[allow(dead_code)]
 #[inline]
 fn tri_wave_u8(phase: u16) -> u8 {
     let p = (phase & 0xFF) as u8;
@@ -1458,6 +1530,29 @@ fn eq_ascii_icase(a: &[u8], b: &[u8]) -> bool {
     }
     for i in 0..a.len() {
         if a[i].to_ascii_lowercase() != b[i].to_ascii_lowercase() {
+            return false;
+        }
+    }
+    true
+}
+
+/// Case-insensitive title matcher treating `'_'`, `'-'`, and `' '` as equivalent to avoid duplicates when scanning Music folders!
+fn eq_title_loose(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    for i in 0..ab.len() {
+        let ca = match ab[i] {
+            b'_' | b'-' => b' ',
+            x => x.to_ascii_lowercase(),
+        };
+        let cb = match bb[i] {
+            b'_' | b'-' => b' ',
+            x => x.to_ascii_lowercase(),
+        };
+        if ca != cb {
             return false;
         }
     }
