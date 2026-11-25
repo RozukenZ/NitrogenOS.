@@ -1,0 +1,17 @@
+# Cargo configuration for NitrogenOS bare-metal targets.
+# Host target is intentionally NOT overridden globally so `cargo test -p nitrogen-tests`
+# runs natively on the development machine using `arch::stub`.
+
+[target.x86_64-unknown-none]
+rustflags = [
+    "-C", "link-arg=-Tkernel/link/x86_64.ld",
+    "-C", "relocation-model=static",
+    "-C", "panic=abort",
+]
+
+[target.aarch64-unknown-none]
+rustflags = [
+    "-C", "link-arg=-Tkernel/link/aarch64.ld",
+    "-C", "relocation-model=static",
+    "-C", "panic=abort",
+]

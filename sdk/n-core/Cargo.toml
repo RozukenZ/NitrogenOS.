@@ -1,0 +1,16 @@
+[package]
+name = "n-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "N-Core Framework — Official NitrogenOS System & Kernel SDK (Memory, VFS, Process, IPC, Power, Net, Security, Crypto)"
+
+[lib]
+name = "n_core"
+path = "src/lib.rs"
+test = false
+bench = false
+
+[dependencies]
+n7-abi = { path = "../n7-abi" }

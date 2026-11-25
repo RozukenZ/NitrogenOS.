@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/09556c22931903a7\out\stage50_dynamic_island_arbitration_and_auto_close-09556c22931903a7.d: tests\tests\stage50_dynamic_island_arbitration_and_auto_close.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/09556c22931903a7\out\stage50_dynamic_island_arbitration_and_auto_close-09556c22931903a7.exe: tests\tests\stage50_dynamic_island_arbitration_and_auto_close.rs
+
+tests\tests\stage50_dynamic_island_arbitration_and_auto_close.rs:

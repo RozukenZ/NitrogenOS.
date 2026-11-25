@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/cdc789b9f2857d9a\out\stage41_bg_tags_switcher_cache_and_smooth_swipe-cdc789b9f2857d9a.d: tests\tests\stage41_bg_tags_switcher_cache_and_smooth_swipe.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/cdc789b9f2857d9a\out\stage41_bg_tags_switcher_cache_and_smooth_swipe-cdc789b9f2857d9a.exe: tests\tests\stage41_bg_tags_switcher_cache_and_smooth_swipe.rs
+
+tests\tests\stage41_bg_tags_switcher_cache_and_smooth_swipe.rs:

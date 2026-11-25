@@ -1,0 +1,13 @@
+[package]
+name = "n7-abi"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "N7 Kit shared #[no_std] #[repr(C)] Syscall, AuraCmd Display List, and Surface ABI for NitrogenOS"
+
+[lib]
+name = "n7_abi"
+path = "src/lib.rs"
+test = false
+bench = false

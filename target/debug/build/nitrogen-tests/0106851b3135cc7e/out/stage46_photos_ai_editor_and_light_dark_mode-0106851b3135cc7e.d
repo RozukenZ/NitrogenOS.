@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/0106851b3135cc7e\out\stage46_photos_ai_editor_and_light_dark_mode-0106851b3135cc7e.d: tests\tests\stage46_photos_ai_editor_and_light_dark_mode.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/0106851b3135cc7e\out\stage46_photos_ai_editor_and_light_dark_mode-0106851b3135cc7e.exe: tests\tests\stage46_photos_ai_editor_and_light_dark_mode.rs
+
+tests\tests\stage46_photos_ai_editor_and_light_dark_mode.rs:

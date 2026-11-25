@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "kernel",
+    "sdk/n7-abi",
+    "sdk/n-core",
+    "sdk/aura-ui",
+    "apps/calculator-app",
+    "apps/nitrogen-suite",
+    "tests",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["NitrogenOS Contributors"]
+license = "Apache-2.0 OR MIT"
+
+[profile.dev]
+# KODE LAMA STAGE-0..31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+# opt-level = 1
+# KENAPA DINAIKKAN KE `opt-level = 2` DI STAGE-32:
+# Di layar Full HD 1080x1920 (2,07 juta piksel), `opt-level = 1` masih menyisakan loop piksel lambat!
+opt-level = 2
+
+[profile.release]
+# KODE LAMA STAGE-0..31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+# opt-level = "s"
+# KENAPA DINAIKKAN KE `opt-level = 3` DI STAGE-32 (ORANGE PI 5 RK3588S):
+# `opt-level = 3` mengaktifkan auto-vectorization ARM64 Cortex-A76/A55 untuk SWAR pixel blending,
+# bilinear scaling, dan Liquid Glass compositor agar animasi FHD 1080x1920 jauh lebih mulus!
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = false

@@ -1,0 +1,24 @@
+[package]
+name = "nitrogen-kernel"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "NitrogenOS bare-metal Rust kernel foundation with active AI Security Guard"
+
+[dependencies]
+n7-abi = { path = "../sdk/n7-abi" }
+calculator-app = { path = "../apps/calculator-app" }
+nitrogen-suite = { path = "../apps/nitrogen-suite" }
+
+[lib]
+name = "nitrogen_kernel"
+path = "src/lib.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "nitrogen-kernel"
+path = "src/main.rs"
+test = false
+bench = false

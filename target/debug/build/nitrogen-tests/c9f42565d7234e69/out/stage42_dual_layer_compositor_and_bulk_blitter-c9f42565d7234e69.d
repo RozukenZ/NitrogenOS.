@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/c9f42565d7234e69\out\stage42_dual_layer_compositor_and_bulk_blitter-c9f42565d7234e69.d: tests\tests\stage42_dual_layer_compositor_and_bulk_blitter.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/c9f42565d7234e69\out\stage42_dual_layer_compositor_and_bulk_blitter-c9f42565d7234e69.exe: tests\tests\stage42_dual_layer_compositor_and_bulk_blitter.rs
+
+tests\tests\stage42_dual_layer_compositor_and_bulk_blitter.rs:

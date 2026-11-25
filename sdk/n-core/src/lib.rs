@@ -1,0 +1,801 @@
+//! **N-Core Framework** (`n_core`) — Official System & Kernel Library of **N7 Kit**!
+//!
+//! Equivalent to Apple's `Foundation + CoreOS (libSystem)` for NitrogenOS `.app` bundles:
+//! - Compiles directly via LLVM AOT to **Native ARM64 (`aarch64`)** (zero VM, zero GC!)
+//! - Invokes NitrogenOS EL1 kernel via `svc #0` (`x8 = N7Syscall`, `x0..x3 = args`) on ARM64
+//! - Exposes clean Rust modules AND `extern "C"` C-ABI symbols matching `sdk/n7-toolchain/include/n7kit.h`!
+
+#![no_std]
+
+pub use n7_abi as abi;
+use n7_abi::{
+    AuraDisplayList, AuraInputEvent, N7DisplayTopology, N7IoCqe, N7IoSqe, N7LiveActivityPayload,
+    N7NpuInfo, N7SpotlightItem, N7Syscall, NPermissionKind, NPowerStatus, NStorageStats,
+    N7_ERR_INVALID, N7_ERR_PROMPT_REQUIRED, N7_STATUS_OK,
+};
+
+/// Raw EL0 -> EL1 system call bridge (`svc #0` on ARM64 bare-metal, deterministic stub on host tests).
+pub mod syscall {
+    use super::*;
+
+    #[inline]
+    pub fn raw4(nr: N7Syscall, a0: usize, a1: usize, a2: usize, a3: usize) -> i64 {
+        #[cfg(all(target_arch = "aarch64", target_os = "none"))]
+        {
+            let ret: i64;
+            unsafe {
+                core::arch::asm!(
+                    "svc #0",
+                    in("x8") nr as u32 as usize,
+                    inout("x0") a0 => ret,
+                    in("x1") a1,
+                    in("x2") a2,
+                    in("x3") a3,
+                    options(nostack)
+                );
+            }
+            ret
+        }
+        #[cfg(not(all(target_arch = "aarch64", target_os = "none")))]
+        {
+            let _ = (a0, a1, a2, a3);
+            match nr {
+                N7Syscall::AbiVersion => i64::from(n7_abi::N7_KIT_ABI_VERSION),
+                N7Syscall::AuraCommitDisplayList
+                | N7Syscall::ProcessYield
+                | N7Syscall::SleepMs
+                | N7Syscall::FsClose
+                | N7Syscall::AudioWritePcm => N7_STATUS_OK,
+                N7Syscall::UptimeMs => 1000,
+                _ => N7_STATUS_OK,
+            }
+        }
+    }
+
+    pub fn abi_version() -> u32 {
+        raw4(N7Syscall::AbiVersion, 0, 0, 0, 0) as u32
+    }
+
+    pub fn aura_commit_display_list(dl: &AuraDisplayList) -> i64 {
+        raw4(
+            N7Syscall::AuraCommitDisplayList,
+            (dl as *const AuraDisplayList) as usize,
+            core::mem::size_of::<AuraDisplayList>(),
+            0,
+            0,
+        )
+    }
+
+    pub fn aura_poll_event(out: &mut AuraInputEvent) -> i64 {
+        raw4(
+            N7Syscall::AuraPollEvent,
+            (out as *mut AuraInputEvent) as usize,
+            0,
+            0,
+            0,
+        )
+    }
+}
+
+/// Pillar 2: **N-Core FS** — File I/O (`NFile`) & Storage Manager (`NStorage`)!
+pub mod fs {
+    use super::*;
+
+    pub const O_READ: u32 = 1 << 0;
+    pub const O_WRITE: u32 = 1 << 1;
+    pub const O_CREATE: u32 = 1 << 2;
+
+    /// Lightweight file descriptor handle inside an `.app` sandbox (scoped to `/storage/emulated/0/`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NFile {
+        fd: i32,
+    }
+
+    impl NFile {
+        pub fn open(path: &str, flags: u32) -> Result<Self, i64> {
+            let ret = syscall::raw4(
+                N7Syscall::FsOpen,
+                path.as_ptr() as usize,
+                path.len(),
+                flags as usize,
+                0,
+            );
+            if ret < 0 {
+                Err(ret)
+            } else {
+                Ok(Self { fd: ret as i32 })
+            }
+        }
+
+        pub fn open_readonly(path: &str) -> Result<Self, i64> {
+            Self::open(path, O_READ)
+        }
+
+        pub fn create_or_write(path: &str) -> Result<Self, i64> {
+            Self::open(path, O_READ | O_WRITE | O_CREATE)
+        }
+
+        pub const fn fd(&self) -> i32 {
+            self.fd
+        }
+
+        pub fn read(&self, buf: &mut [u8]) -> Result<usize, i64> {
+            let ret = syscall::raw4(
+                N7Syscall::FsRead,
+                self.fd as usize,
+                buf.as_mut_ptr() as usize,
+                buf.len(),
+                0,
+            );
+            if ret < 0 { Err(ret) } else { Ok(ret as usize) }
+        }
+
+        pub fn write(&self, data: &[u8]) -> Result<usize, i64> {
+            let ret = syscall::raw4(
+                N7Syscall::FsWrite,
+                self.fd as usize,
+                data.as_ptr() as usize,
+                data.len(),
+                0,
+            );
+            if ret < 0 { Err(ret) } else { Ok(ret as usize) }
+        }
+
+        pub fn close(self) -> i64 {
+            syscall::raw4(N7Syscall::FsClose, self.fd as usize, 0, 0, 0)
+        }
+    }
+
+    pub struct NStorage;
+
+    impl NStorage {
+        pub fn stat() -> NStorageStats {
+            let mut st = NStorageStats {
+                total_mib: 65_536,
+                free_mib: 54_200,
+                system_vault_sealed: 1,
+                cow_protection_active: 1,
+                reserved: [0; 2],
+            };
+            let _ = syscall::raw4(
+                N7Syscall::StorageStat,
+                (&mut st as *mut NStorageStats) as usize,
+                0,
+                0,
+                0,
+            );
+            st
+        }
+
+        pub fn remove(path: &str) -> i64 {
+            syscall::raw4(N7Syscall::FsRemove, path.as_ptr() as usize, path.len(), 0, 0)
+        }
+    }
+}
+
+/// Pillar 3: **N-Core Core** — Memory, Process/Thread, IPC & Power Management!
+pub mod mem {
+    use super::*;
+
+    /// Requests anonymous RW pages from NitrogenOS EL1 (`strict W^X`: executable bit never combined with write).
+    pub fn mmap_rw(bytes: usize) -> Result<usize, i64> {
+        if bytes == 0 {
+            return Err(N7_ERR_INVALID);
+        }
+        let ret = syscall::raw4(N7Syscall::MemMap, bytes, 0, 0, 0);
+        if ret < 0 { Err(ret) } else { Ok(ret as usize) }
+    }
+
+    pub fn munmap(addr: usize, bytes: usize) -> i64 {
+        syscall::raw4(N7Syscall::MemUnmap, addr, bytes, 0, 0)
+    }
+
+    /// Checked handle to an EL1-granted anonymous strict-W^X (`RW` non-exec) memory region!
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NMemoryBlock {
+        vaddr: usize,
+        bytes: usize,
+    }
+
+    impl NMemoryBlock {
+        pub fn alloc_rw(bytes: usize) -> Result<Self, i64> {
+            let vaddr = mmap_rw(bytes)?;
+            Ok(Self { vaddr, bytes })
+        }
+
+        pub const fn vaddr(&self) -> usize {
+            self.vaddr
+        }
+
+        pub const fn len(&self) -> usize {
+            self.bytes
+        }
+
+        pub const fn is_empty(&self) -> bool {
+            self.bytes == 0
+        }
+
+        pub fn unmap(self) -> i64 {
+            munmap(self.vaddr, self.bytes)
+        }
+    }
+
+    /// Zero-dependency fixed-buffer bump allocator usable inside tiny `#![no_std]` `.app` binaries!
+    pub struct NScratchArena<const N: usize> {
+        buf: [u8; N],
+        cursor: usize,
+    }
+
+    impl<const N: usize> NScratchArena<N> {
+        pub const fn new() -> Self {
+            Self {
+                buf: [0u8; N],
+                cursor: 0,
+            }
+        }
+
+        pub fn alloc_slice(&mut self, len: usize) -> Option<&mut [u8]> {
+            let aligned = (self.cursor + 7) & !7;
+            if aligned.checked_add(len)? > N {
+                return None;
+            }
+            self.cursor = aligned + len;
+            Some(&mut self.buf[aligned..aligned + len])
+        }
+
+        pub fn reset(&mut self) {
+            self.cursor = 0;
+        }
+
+        pub const fn used_bytes(&self) -> usize {
+            self.cursor
+        }
+    }
+}
+
+pub mod process {
+    use super::*;
+
+    pub fn yield_now() {
+        let _ = syscall::raw4(N7Syscall::ProcessYield, 0, 0, 0, 0);
+    }
+
+    pub fn sleep_ms(ms: u32) {
+        let _ = syscall::raw4(N7Syscall::SleepMs, ms as usize, 0, 0, 0);
+    }
+
+    pub fn uptime_ms() -> u64 {
+        syscall::raw4(N7Syscall::UptimeMs, 0, 0, 0, 0).max(0) as u64
+    }
+
+    pub fn exit(code: i32) {
+        let _ = syscall::raw4(N7Syscall::AppExit, code as usize, 0, 0, 0);
+    }
+}
+
+pub mod ipc {
+    use super::*;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NIpcPort(pub u32);
+
+    impl NIpcPort {
+        pub fn create() -> Result<Self, i64> {
+            let ret = syscall::raw4(N7Syscall::IpcCreate, 0, 0, 0, 0);
+            if ret < 0 { Err(ret) } else { Ok(Self(ret as u32)) }
+        }
+
+        pub fn send(&self, payload: &[u8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::IpcSend,
+                self.0 as usize,
+                payload.as_ptr() as usize,
+                payload.len(),
+                0,
+            )
+        }
+
+        pub fn recv(&self, out: &mut [u8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::IpcRecv,
+                self.0 as usize,
+                out.as_mut_ptr() as usize,
+                out.len(),
+                0,
+            )
+        }
+    }
+
+    /// Stage-57: Zero-Copy Shared Memory IPC Channel handle (transfers pointer metadata, `0 memcpy`!).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NShmChannel {
+        pub shm_id: u32,
+    }
+
+    impl NShmChannel {
+        pub fn create() -> Result<Self, i64> {
+            let ret = syscall::raw4(N7Syscall::ShmCreate, 0, 0, 0, 0);
+            if ret < 0 { Err(ret) } else { Ok(Self { shm_id: ret as u32 }) }
+        }
+
+        pub fn attach(shm_id: u32) -> Result<usize, i64> {
+            let ret = syscall::raw4(N7Syscall::ShmAttach, shm_id as usize, 0, 0, 0);
+            if ret < 0 { Err(ret) } else { Ok(ret as usize) }
+        }
+
+        pub fn commit_zero_copy(&self, offset: u16, len: u16) -> i64 {
+            syscall::raw4(
+                N7Syscall::ShmCommitZeroCopy,
+                self.shm_id as usize,
+                usize::from(offset),
+                usize::from(len),
+                0,
+            )
+        }
+    }
+}
+
+pub mod power {
+    use super::*;
+
+    /// Lifecycle hooks implemented by `.app`s to cooperate with NitrogenOS Freeze-on-Switch (`0% CPU`!).
+    pub trait AppLifecycle {
+        fn on_freeze(&mut self) {}
+        fn on_resume(&mut self) {}
+    }
+
+    pub struct NPower;
+
+    impl NPower {
+        pub fn status() -> NPowerStatus {
+            let mut st = NPowerStatus {
+                battery_pct: 85,
+                charging: 0,
+                thermal_celsius: 34,
+                dark_mode: 0,
+            };
+            let _ = syscall::raw4(
+                N7Syscall::PowerBatteryInfo,
+                (&mut st as *mut NPowerStatus) as usize,
+                0,
+                0,
+                0,
+            );
+            st
+        }
+
+        pub fn is_dark_mode() -> bool {
+            Self::status().dark_mode != 0
+        }
+
+        pub fn is_low_battery() -> bool {
+            Self::status().battery_pct <= 20
+        }
+    }
+}
+
+/// Pillar 4: **N-Core I/O & Connectivity** — Network Sockets & Audio/Camera Peripherals!
+pub mod net {
+    use super::*;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NSocket(pub i32);
+
+    impl NSocket {
+        pub fn open_udp() -> Result<Self, i64> {
+            let ret = syscall::raw4(N7Syscall::NetSocketOpen, 1, 0, 0, 0);
+            if ret < 0 { Err(ret) } else { Ok(Self(ret as i32)) }
+        }
+
+        /// Stage-57: Opens a TCP stream socket (`proto = 2`) backed by RFC-793 TCP + AI Firewall!
+        pub fn open_tcp() -> Result<Self, i64> {
+            let ret = syscall::raw4(N7Syscall::NetSocketOpen, 2, 0, 0, 0);
+            if ret < 0 { Err(ret) } else { Ok(Self(ret as i32)) }
+        }
+
+        pub fn send(&self, data: &[u8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::NetSend,
+                self.0 as usize,
+                data.as_ptr() as usize,
+                data.len(),
+                0,
+            )
+        }
+    }
+}
+
+pub mod peripheral {
+    use super::*;
+
+    pub struct NAudioStream;
+
+    impl NAudioStream {
+        pub fn write_pcm_stereo_i16(samples: &[i16]) -> i64 {
+            syscall::raw4(
+                N7Syscall::AudioWritePcm,
+                samples.as_ptr() as usize,
+                samples.len() * 2,
+                0,
+                0,
+            )
+        }
+
+        /// Stage-59: Submits a `<10ms` stereo quantum to a named bus (`0..3`) in the Unified Audio Graph Mixer!
+        pub fn write_mixed_bus(bus_id: u8, samples: &[i16]) -> i64 {
+            syscall::raw4(
+                N7Syscall::AudioMixWrite,
+                usize::from(bus_id),
+                samples.as_ptr() as usize,
+                samples.len() * 2,
+                0,
+            )
+        }
+    }
+
+    /// Stage-60: Hardware Media Codec API (`RKMPP` 4K/8K H.264/H.265/AV1 VPU bridge!).
+    pub struct NVpuCodec;
+    impl NVpuCodec {
+        pub fn decode_frame(codec_id: u8, width: u16, height: u16, bitstream_bytes: usize) -> i64 {
+            syscall::raw4(
+                N7Syscall::VpuDecodeFrame,
+                usize::from(codec_id),
+                (usize::from(width) << 16) | usize::from(height),
+                bitstream_bytes,
+                0,
+            )
+        }
+    }
+
+    /// Stage-59: Global `.ntheme` Pack & Capability-Gated Direct Hardware API wrappers!
+    pub struct NDirectHw;
+    impl NDirectHw {
+        pub fn set_dvfs_and_refresh(profile_id: u8, display_hz: u16) -> i64 {
+            syscall::raw4(
+                N7Syscall::DirectHwConfig,
+                usize::from(profile_id),
+                usize::from(display_hz),
+                0,
+                0,
+            )
+        }
+
+        pub fn apply_theme_pack(blob: &[u8]) -> i64 {
+            syscall::raw4(N7Syscall::ThemeApply, blob.as_ptr() as usize, blob.len(), 0, 0)
+        }
+    }
+}
+
+/// Pillar 5: **N-Core Security** — User Auth, Permission Requests & Cryptography!
+pub mod security {
+    use super::*;
+
+    pub struct NAuth;
+    impl NAuth {
+        pub fn verify_user_pin() -> bool {
+            syscall::raw4(N7Syscall::AuthVerifyUser, 0, 0, 0, 0) == N7_STATUS_OK
+        }
+
+        /// Verifies a 4-digit PIN directly inside EL1's constant-time salted PIN vault (salt never leaves EL1!).
+        pub fn verify_user_pin_bytes(pin: &[u8; 4]) -> bool {
+            syscall::raw4(N7Syscall::AuthVerifyUser, pin.as_ptr() as usize, 4, 0, 0) == N7_STATUS_OK
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum NPermOutcome {
+        Allowed,
+        PromptRequired,
+        Denied,
+    }
+
+    pub struct NPermission;
+    impl NPermission {
+        pub fn request(kind: NPermissionKind) -> bool {
+            syscall::raw4(N7Syscall::PermRequest, kind as u32 as usize, 0, 0, 0) == N7_STATUS_OK
+        }
+
+        pub fn request_detailed(kind: NPermissionKind) -> NPermOutcome {
+            match syscall::raw4(N7Syscall::PermRequest, kind as u32 as usize, 0, 0, 0) {
+                N7_STATUS_OK => NPermOutcome::Allowed,
+                N7_ERR_PROMPT_REQUIRED => NPermOutcome::PromptRequired,
+                _ => NPermOutcome::Denied,
+            }
+        }
+    }
+
+    pub struct NCrypto;
+    impl NCrypto {
+        /// Fast deterministic 64-bit FNV-1a integrity hash usable in `#![no_std]` `.app`s.
+        pub fn fnv1a_64(data: &[u8]) -> u64 {
+            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+            for &b in data {
+                h ^= u64::from(b);
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+            h
+        }
+
+        pub fn seal_secret(plain: &[u8], out: &mut [u8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::CryptoAeadSeal,
+                plain.as_ptr() as usize,
+                plain.len(),
+                out.as_mut_ptr() as usize,
+                out.len(),
+            )
+        }
+
+        /// Constant-time 128-bit EL1 AEAD authentication & decryption (returns `N7_ERR_TAMPERED` on 1-bit flip!).
+        pub fn unseal_secret(sealed: &[u8], out_plain: &mut [u8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::CryptoAeadUnseal,
+                sealed.as_ptr() as usize,
+                sealed.len(),
+                out_plain.as_mut_ptr() as usize,
+                out_plain.len(),
+            )
+        }
+
+        /// Requests 64 bits of hardware-mixed entropy from EL1 (`CNTPCT_EL0` + ARX diffusion).
+        pub fn random_u64() -> u64 {
+            syscall::raw4(N7Syscall::CryptoRandom, 0, 0, 0, 0) as u64
+        }
+    }
+}
+
+/// Stage-58: **N-Core Async I/O (`NIoRing`)** — Non-blocking `io_uring`-style SQ/CQ bridge!
+pub mod io_ring {
+    use super::*;
+
+    pub struct NIoRing;
+    impl NIoRing {
+        pub fn submit(sqe: &N7IoSqe) -> i64 {
+            syscall::raw4(
+                N7Syscall::IoRingSubmit,
+                (sqe as *const N7IoSqe) as usize,
+                core::mem::size_of::<N7IoSqe>(),
+                0,
+                0,
+            )
+        }
+
+        pub fn poll(out: &mut N7IoCqe) -> i64 {
+            syscall::raw4(
+                N7Syscall::IoRingPoll,
+                (out as *mut N7IoCqe) as usize,
+                core::mem::size_of::<N7IoCqe>(),
+                0,
+                0,
+            )
+        }
+    }
+}
+
+/// Stage-58: **N-Core Embedded Database (`NDatabase` / `N-DB`)** — Ultra-fast per-app binary KV store!
+pub mod db {
+    use super::*;
+
+    pub struct NDatabase;
+    impl NDatabase {
+        pub fn put(key: &[u8], val: &[u8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::DbPut,
+                key.as_ptr() as usize,
+                key.len(),
+                val.as_ptr() as usize,
+                val.len(),
+            )
+        }
+
+        pub fn get(key: &[u8], out: &mut [u8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::DbGet,
+                key.as_ptr() as usize,
+                key.len(),
+                out.as_mut_ptr() as usize,
+                out.len(),
+            )
+        }
+
+        pub fn delete(key: &[u8]) -> i64 {
+            syscall::raw4(N7Syscall::DbDelete, key.as_ptr() as usize, key.len(), 0, 0)
+        }
+    }
+}
+
+/// Stage-57: **N-Core Debug** — Deterministic Time-Travel Checkpoint Recorder!
+pub mod debug {
+    use super::*;
+
+    pub struct NTimeTravel;
+    impl NTimeTravel {
+        /// Records a deterministic checkpoint `(tag_id, mem_digest)` in EL1 for post-crash rewind!
+        pub fn snapshot(tag_id: u32, mem_digest: u64) -> i64 {
+            syscall::raw4(
+                N7Syscall::DebugSnapshot,
+                tag_id as usize,
+                mem_digest as usize,
+                0,
+                0,
+            )
+        }
+    }
+}
+
+/// Stage-65: **N-Core Intelligence (`n_core::ai`)** — On-Device RK3588S `RKNN 6.0 TOPS` INT8 NPU SDK!
+pub mod ai {
+    use super::*;
+
+    pub struct NNpu;
+    impl NNpu {
+        /// Runs quantized INT8 (`i8 × i8 -> i32`) inference on the 3-core RKNN NPU (zero cloud!).
+        pub fn infer_threat_int8(features_q7: &[i8; 8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::AiInferThreat,
+                features_q7.as_ptr() as usize,
+                features_q7.len(),
+                0,
+                0,
+            )
+        }
+
+        /// Classifies an offline user command into a deterministic OS intent ID (zero cloud!).
+        pub fn classify_intent(prompt: &str) -> i64 {
+            syscall::raw4(
+                N7Syscall::AiClassifyIntent,
+                prompt.as_ptr() as usize,
+                prompt.len(),
+                0,
+                0,
+            )
+        }
+
+        /// Queries RK3588S NPU hardware capabilities (`3 cores, 6.0 TOPS, inference count`).
+        pub fn info() -> N7NpuInfo {
+            let mut info = N7NpuInfo::rk3588s_default();
+            let _ = syscall::raw4(
+                N7Syscall::AiNpuInfo,
+                (&mut info as *mut N7NpuInfo) as usize,
+                core::mem::size_of::<N7NpuInfo>(),
+                0,
+                0,
+            );
+            info
+        }
+    }
+}
+
+/// Stage-65: **N-Core Display Continuity (`n_core::display`)** — Mobile Portrait ↔ HDMI Desktop Mode!
+pub mod display {
+    use super::*;
+
+    pub struct NDisplay;
+    impl NDisplay {
+        pub fn topology() -> N7DisplayTopology {
+            let mut topo = N7DisplayTopology::mobile_portrait();
+            let ret = syscall::raw4(
+                N7Syscall::DisplayModeQuery,
+                (&mut topo as *mut N7DisplayTopology) as usize,
+                core::mem::size_of::<N7DisplayTopology>(),
+                0,
+                0,
+            );
+            if ret == 1 {
+                topo = N7DisplayTopology::desktop_hdmi();
+            }
+            topo
+        }
+
+        pub fn is_desktop_mode() -> bool {
+            Self::topology().is_desktop()
+        }
+    }
+}
+
+/// Stage-65: **N-Core Live Activities (`n_core::live_activity`)** — 3rd-Party Dynamic Island API!
+pub mod live_activity {
+    use super::*;
+
+    pub struct NLiveActivity;
+    impl NLiveActivity {
+        pub fn publish(payload: &N7LiveActivityPayload) -> i64 {
+            syscall::raw4(
+                N7Syscall::LiveActivityUpdate,
+                (payload as *const N7LiveActivityPayload) as usize,
+                core::mem::size_of::<N7LiveActivityPayload>(),
+                0,
+                0,
+            )
+        }
+
+        pub fn end(activity_id: u32) -> i64 {
+            syscall::raw4(N7Syscall::LiveActivityEnd, activity_id as usize, 0, 0, 0)
+        }
+    }
+}
+
+/// Stage-65: **N-Core Global Spotlight & Deep Links (`n_core::search`)** — OS-Wide `N-DB` Indexer!
+pub mod search {
+    use super::*;
+
+    pub struct NSpotlight;
+    impl NSpotlight {
+        pub fn index_item(item: &N7SpotlightItem) -> i64 {
+            syscall::raw4(
+                N7Syscall::SpotlightIndex,
+                (item as *const N7SpotlightItem) as usize,
+                core::mem::size_of::<N7SpotlightItem>(),
+                0,
+                0,
+            )
+        }
+
+        pub fn search_count(query: &str) -> i64 {
+            syscall::raw4(
+                N7Syscall::SpotlightSearch,
+                query.as_ptr() as usize,
+                query.len(),
+                0,
+                0,
+            )
+        }
+
+        pub fn resolve_deep_link(uri: &str) -> i64 {
+            syscall::raw4(
+                N7Syscall::DeepLinkResolve,
+                uri.as_ptr() as usize,
+                uri.len(),
+                0,
+                0,
+            )
+        }
+    }
+}
+
+// === C-ABI Exports for Clang C/C++ `.app` Developers (`sdk/n7-toolchain/include/n7kit.h`) ===
+
+#[no_mangle]
+pub extern "C" fn n7_abi_version() -> u32 {
+    syscall::abi_version()
+}
+
+#[no_mangle]
+pub extern "C" fn n7_yield() {
+    process::yield_now();
+}
+
+#[no_mangle]
+pub extern "C" fn n7_uptime_ms() -> u64 {
+    process::uptime_ms()
+}
+
+#[no_mangle]
+pub extern "C" fn n7_mem_map(bytes: usize) -> i64 {
+    syscall::raw4(N7Syscall::MemMap, bytes, 0, 0, 0)
+}
+
+#[no_mangle]
+pub extern "C" fn n7_mem_unmap(addr: usize, bytes: usize) -> i64 {
+    mem::munmap(addr, bytes)
+}
+
+#[no_mangle]
+pub extern "C" fn n7_ipc_create() -> i64 {
+    syscall::raw4(N7Syscall::IpcCreate, 0, 0, 0, 0)
+}
+
+#[no_mangle]
+pub extern "C" fn n7_crypto_random_u64() -> u64 {
+    security::NCrypto::random_u64()
+}
+
+#[no_mangle]
+pub extern "C" fn n7_display_is_desktop() -> u8 {
+    u8::from(display::NDisplay::is_desktop_mode())
+}
+
+#[no_mangle]
+pub extern "C" fn n7_live_activity_end(activity_id: u32) -> i64 {
+    live_activity::NLiveActivity::end(activity_id)
+}

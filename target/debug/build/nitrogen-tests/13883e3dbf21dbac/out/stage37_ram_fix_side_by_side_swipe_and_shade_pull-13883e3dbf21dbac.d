@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/13883e3dbf21dbac\out\stage37_ram_fix_side_by_side_swipe_and_shade_pull-13883e3dbf21dbac.d: tests\tests\stage37_ram_fix_side_by_side_swipe_and_shade_pull.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/13883e3dbf21dbac\out\stage37_ram_fix_side_by_side_swipe_and_shade_pull-13883e3dbf21dbac.exe: tests\tests\stage37_ram_fix_side_by_side_swipe_and_shade_pull.rs
+
+tests\tests\stage37_ram_fix_side_by_side_swipe_and_shade_pull.rs:

@@ -1,0 +1,18 @@
+[package]
+name = "nitrogen-suite"
+version = "0.1.0"
+edition = "2021"
+description = "Stage 62 & 64 Native N7 Kit Multi-App Suite (Browser.app, AppManager.app, Clock.app, NotesPro.app, Weather.app)"
+
+[lib]
+name = "nitrogen_suite"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nitrogen-suite-el0"
+path = "src/bin/nitrogen_suite_el0.rs"
+
+[dependencies]
+n7-abi = { path = "../../sdk/n7-abi" }
+n-core = { path = "../../sdk/n-core" }
+aura-ui = { path = "../../sdk/aura-ui" }

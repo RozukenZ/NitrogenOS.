@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/32170c6a805dfb9b\out\stage35_perf_control_exit_and_ios26_notifs-32170c6a805dfb9b.d: tests\tests\stage35_perf_control_exit_and_ios26_notifs.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/32170c6a805dfb9b\out\stage35_perf_control_exit_and_ios26_notifs-32170c6a805dfb9b.exe: tests\tests\stage35_perf_control_exit_and_ios26_notifs.rs
+
+tests\tests\stage35_perf_control_exit_and_ios26_notifs.rs:

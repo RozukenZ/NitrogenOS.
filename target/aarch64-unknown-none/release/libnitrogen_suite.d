@@ -1,0 +1,1 @@
+D:\MyProject\NitrogenOS\target\aarch64-unknown-none\release\libnitrogen_suite.rlib: D:\MyProject\NitrogenOS\apps\nitrogen-suite\src\lib.rs D:\MyProject\NitrogenOS\sdk\aura-ui\src\lib.rs D:\MyProject\NitrogenOS\sdk\n-core\src\lib.rs D:\MyProject\NitrogenOS\sdk\n7-abi\src\lib.rs

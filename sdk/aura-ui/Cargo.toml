@@ -1,0 +1,17 @@
+[package]
+name = "aura-ui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Aura UI — Official NitrogenOS Liquid Glass UI & Widget Toolkit for N7 Kit (.app bundles)"
+
+[lib]
+name = "aura_ui"
+path = "src/lib.rs"
+test = false
+bench = false
+
+[dependencies]
+n7-abi = { path = "../n7-abi" }
+n-core = { path = "../n-core" }

@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/ef7eaafc3cfd3f44\out\stage45_ios27_camera_ui_and_controls_drawer-ef7eaafc3cfd3f44.d: tests\tests\stage45_ios27_camera_ui_and_controls_drawer.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/ef7eaafc3cfd3f44\out\stage45_ios27_camera_ui_and_controls_drawer-ef7eaafc3cfd3f44.exe: tests\tests\stage45_ios27_camera_ui_and_controls_drawer.rs
+
+tests\tests\stage45_ios27_camera_ui_and_controls_drawer.rs:

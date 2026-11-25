@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/eb31db224938cfae\out\stage44_hd_rounded_app_preview_snapshots-eb31db224938cfae.d: tests\tests\stage44_hd_rounded_app_preview_snapshots.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/eb31db224938cfae\out\stage44_hd_rounded_app_preview_snapshots-eb31db224938cfae.exe: tests\tests\stage44_hd_rounded_app_preview_snapshots.rs
+
+tests\tests\stage44_hd_rounded_app_preview_snapshots.rs:

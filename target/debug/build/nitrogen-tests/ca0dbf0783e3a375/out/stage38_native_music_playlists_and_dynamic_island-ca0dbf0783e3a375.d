@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/ca0dbf0783e3a375\out\stage38_native_music_playlists_and_dynamic_island-ca0dbf0783e3a375.d: tests\tests\stage38_native_music_playlists_and_dynamic_island.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/ca0dbf0783e3a375\out\stage38_native_music_playlists_and_dynamic_island-ca0dbf0783e3a375.exe: tests\tests\stage38_native_music_playlists_and_dynamic_island.rs
+
+tests\tests\stage38_native_music_playlists_and_dynamic_island.rs:

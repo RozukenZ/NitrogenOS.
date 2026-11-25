@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/0c332fcdbe9b8a48\out\stage48_ios_video_player_and_dynamic_island_pip-0c332fcdbe9b8a48.d: tests\tests\stage48_ios_video_player_and_dynamic_island_pip.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/0c332fcdbe9b8a48\out\stage48_ios_video_player_and_dynamic_island_pip-0c332fcdbe9b8a48.exe: tests\tests\stage48_ios_video_player_and_dynamic_island_pip.rs
+
+tests\tests\stage48_ios_video_player_and_dynamic_island_pip.rs:

@@ -1,0 +1,24 @@
+[package]
+name = "calculator-app"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Calculator.app — First Native NitrogenOS .app Bundle built purely with N7 Kit (Aura UI + N-Core Framework)"
+
+[lib]
+name = "calculator_app"
+path = "src/lib.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "calculator-el0"
+path = "src/bin/calculator_el0.rs"
+test = false
+bench = false
+
+[dependencies]
+n7-abi = { path = "../../sdk/n7-abi" }
+n-core = { path = "../../sdk/n-core" }
+aura-ui = { path = "../../sdk/aura-ui" }

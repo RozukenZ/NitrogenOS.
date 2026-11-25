@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/2a9a81cff04e3fad\out\stage43_live_liquid_glass_close_all_and_audio_pump-2a9a81cff04e3fad.d: tests\tests\stage43_live_liquid_glass_close_all_and_audio_pump.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/2a9a81cff04e3fad\out\stage43_live_liquid_glass_close_all_and_audio_pump-2a9a81cff04e3fad.exe: tests\tests\stage43_live_liquid_glass_close_all_and_audio_pump.rs
+
+tests\tests\stage43_live_liquid_glass_close_all_and_audio_pump.rs:

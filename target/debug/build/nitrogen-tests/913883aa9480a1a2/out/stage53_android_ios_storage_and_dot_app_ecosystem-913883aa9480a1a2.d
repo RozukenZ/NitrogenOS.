@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/913883aa9480a1a2\out\stage53_android_ios_storage_and_dot_app_ecosystem-913883aa9480a1a2.d: tests\tests\stage53_android_ios_storage_and_dot_app_ecosystem.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/913883aa9480a1a2\out\stage53_android_ios_storage_and_dot_app_ecosystem-913883aa9480a1a2.exe: tests\tests\stage53_android_ios_storage_and_dot_app_ecosystem.rs
+
+tests\tests\stage53_android_ios_storage_and_dot_app_ecosystem.rs:

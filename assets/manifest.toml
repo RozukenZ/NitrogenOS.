@@ -1,0 +1,39 @@
+# NitrogenOS Visual & Audio Asset Manifest (Stage-29)
+# Jalankan `.\scripts\pack-assets.ps1` setiap kali menambah/mengubah PNG di folder `assets/`.
+
+[wallpaper]
+path = "assets/wallpapers/BubbleGalaxy.png"
+packed_format = "180x320 RGB565 (115 KiB, 2x bilinear upscale di layar 360x640)"
+
+[boot_emblem]
+path = "assets/boot/NitrogenOS.png"
+packed_format = "96x96 BGRA8888 (36 KiB, transparan RGBA)"
+
+[status_icons]
+battery_outline = "assets/icons/BatteryIcon.png"
+battery_fill    = "assets/icons/BatteryFillIcon.png"
+battery_colors  = "100-80% Blue | 79-40% Green | 39-20% Orange | 19-0% Red"
+
+[icons]
+packed_format = "48x48 BGRA8888 (~9 KiB/ikon)"
+camera   = "assets/icons/CameraIcon.png"
+notes    = "assets/icons/NotesIcon.png"
+files    = "assets/icons/FilesIcon.png"
+settings = "assets/icons/SettingIcon.png"
+call     = "assets/icons/CallIcon.png"
+message  = "assets/icons/MessageIcon.png"
+photos   = "assets/icons/PhotosIcon.png"
+music    = "assets/icons/MusicIcon.png"
+calendar = "assets/icons/CalendarIcon.png"
+clock    = "assets/icons/ClockIcon.png"
+# Opsional (masih memakai fallback vektor jika belum dibuat):
+shield   = "assets/icons/ShieldIcon.png"
+guard    = "assets/icons/GuardIcon.png"
+vault    = "assets/icons/VaultIcon.png"
+tasks    = "assets/icons/TasksIcon.png"
+
+[audio]
+# Disiapkan untuk driver VirtIO-Sound di tahap berikutnya:
+boot_sound = "assets/audio/BootUpSounds.mp4"
+key_sound  = "assets/audio/Keyboard1Sounds.mp4"
+ringtone   = "assets/audio/Nitrogen_Zenith.mp3"

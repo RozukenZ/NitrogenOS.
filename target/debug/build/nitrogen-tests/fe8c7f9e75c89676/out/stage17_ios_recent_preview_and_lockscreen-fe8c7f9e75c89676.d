@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/fe8c7f9e75c89676\out\stage17_ios_recent_preview_and_lockscreen-fe8c7f9e75c89676.d: tests\tests\stage17_ios_recent_preview_and_lockscreen.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/fe8c7f9e75c89676\out\stage17_ios_recent_preview_and_lockscreen-fe8c7f9e75c89676.exe: tests\tests\stage17_ios_recent_preview_and_lockscreen.rs
+
+tests\tests\stage17_ios_recent_preview_and_lockscreen.rs:
