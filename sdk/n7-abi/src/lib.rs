@@ -170,6 +170,46 @@ pub enum N7Syscall {
     GfxCertVerify = 0x0172,
     /// Stage-73: Queries live certificate trust tier, strike count, & revocation state!
     GfxCertStatus = 0x0173,
+    /// Stage-74: Subscribes foreground app to hardware Volume/Custom buttons (Power button is EL1-locked!).
+    BtnSubscribe = 0x0174,
+    /// Stage-74: Polls next hardware button event for the active foreground PID (anti-background snooping!).
+    BtnPollEvent = 0x0175,
+    /// Stage-74: Binds user's Fully Custom Action Button gesture (`Short`/`Double`/`Long`) to any action!
+    BtnSetCustomAction = 0x0176,
+    /// Stage-75: Opens an RFC 6455 WebSocket channel gated by the AI Network Firewall!
+    WsConnect = 0x0177,
+    /// Stage-75: Sends a client-masked RFC 6455 WebSocket frame!
+    WsSend = 0x0178,
+    /// Stage-75: Polls the next received RFC 6455 WebSocket payload!
+    WsRecv = 0x0179,
+    /// Stage-75: Installs an Ed25519-verified Nitrogen Store catalog app with auto-enrolled Store Cert!
+    StoreInstall = 0x017A,
+    /// Stage-76: Blocking atomic Futex wait (`0% CPU` until woken by `FutexWake`!).
+    FutexWait = 0x017B,
+    /// Stage-76: Wakes up to `a1` threads blocked on futex address key `a0` in FIFO order!
+    FutexWake = 0x017C,
+    /// Stage-76: Queries live 8 GiB Buddy Allocator & Jetsam/LMKD memory pressure (`0..=3`)!
+    MemoryPressureQuery = 0x017D,
+    /// Stage-77: Acquires a bounded-lease Wakelock / Power Assertion (capped at 60s anti-drain!).
+    WakelockAcquire = 0x017E,
+    /// Stage-77: Releases a previously acquired Wakelock ID!
+    WakelockRelease = 0x017F,
+    /// Stage-77: Reads live Unix Epoch UTC seconds from Hardware RTC (`PL031` / `HYM8563`)!
+    RtcGetUnixUtc = 0x0180,
+    /// Stage-77: Reads live Kernel Sensor Hub orientation, auto-brightness %, & proximity!
+    SensorRead = 0x0181,
+    /// Stage-77: Polls active Multi-Touch MT-B finger count & live Pinch-to-Zoom permille scale!
+    MultiTouchPoll = 0x0182,
+    /// Stage-78: Authenticates user via EL1 Biometric Auth Broker (`Fingerprint`/`FaceID`, 5-try lockout!).
+    BioAuthenticate = 0x0183,
+    /// Stage-78: Writes to the foreground-only Anti-Snoop Secure Clipboard (`Pasteboard`)!
+    ClipboardWrite = 0x0184,
+    /// Stage-78: Reads from Secure Clipboard (blocks background snooping & signals paste banner!).
+    ClipboardRead = 0x0185,
+    /// Stage-78: Sends a Zero-Trust Inter-App Intent + Scoped FD Capability (`Binder`/`XPC`)!
+    BinderSendIntent = 0x0186,
+    /// Stage-78: Plays a flagship LRA Haptic Waveform preset (`LightClick`..`CustomButtonDetent`)!
+    HapticPlay = 0x0187,
 }
 
 impl N7Syscall {
@@ -249,6 +289,26 @@ impl N7Syscall {
             0x0171 => Some(Self::GfxCertEnroll),
             0x0172 => Some(Self::GfxCertVerify),
             0x0173 => Some(Self::GfxCertStatus),
+            0x0174 => Some(Self::BtnSubscribe),
+            0x0175 => Some(Self::BtnPollEvent),
+            0x0176 => Some(Self::BtnSetCustomAction),
+            0x0177 => Some(Self::WsConnect),
+            0x0178 => Some(Self::WsSend),
+            0x0179 => Some(Self::WsRecv),
+            0x017A => Some(Self::StoreInstall),
+            0x017B => Some(Self::FutexWait),
+            0x017C => Some(Self::FutexWake),
+            0x017D => Some(Self::MemoryPressureQuery),
+            0x017E => Some(Self::WakelockAcquire),
+            0x017F => Some(Self::WakelockRelease),
+            0x0180 => Some(Self::RtcGetUnixUtc),
+            0x0181 => Some(Self::SensorRead),
+            0x0182 => Some(Self::MultiTouchPoll),
+            0x0183 => Some(Self::BioAuthenticate),
+            0x0184 => Some(Self::ClipboardWrite),
+            0x0185 => Some(Self::ClipboardRead),
+            0x0186 => Some(Self::BinderSendIntent),
+            0x0187 => Some(Self::HapticPlay),
             _ => None,
         }
     }
@@ -1178,4 +1238,124 @@ pub struct N7GfxCertStatus {
     pub allowed_backends_mask: u32,
     pub max_vram_mib: u16,
     pub cert_id: u16,
+}
+
+// === Stage-74: Physical Smartphone Hardware Buttons ABI (2× Volume, 1× Power, 1× Fully Custom!) ===
+
+pub const N7_BTN_MASK_VOL_UP: u32 = 1 << 0;
+pub const N7_BTN_MASK_VOL_DOWN: u32 = 1 << 1;
+pub const N7_BTN_MASK_POWER: u32 = 1 << 2;
+pub const N7_BTN_MASK_CUSTOM: u32 = 1 << 3;
+
+/// The 4 physical side buttons on a NitrogenOS / Orange Pi 5 smartphone chassis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7HwButton {
+    VolumeUp = 0,
+    VolumeDown = 1,
+    Power = 2,
+    ActionCustom = 3,
+}
+
+impl N7HwButton {
+    pub const fn from_raw(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::VolumeUp),
+            1 => Some(Self::VolumeDown),
+            2 => Some(Self::Power),
+            3 => Some(Self::ActionCustom),
+            _ => None,
+        }
+    }
+
+    pub const fn mask(self) -> u32 {
+        1u32 << (self as u8)
+    }
+}
+
+/// Hardware press gesture detected by the debounced EL1 button state machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7ButtonGesture {
+    ShortPress = 0,
+    DoublePress = 1,
+    LongPress = 2,
+    /// `Power + VolumeDown` hardware chord -> Instant Screenshot / Crash Snapshot!
+    ChordPowerVolDown = 3,
+    /// `VolumeUp + VolumeDown` hardware chord -> Accessibility / Emergency shortcut!
+    ChordVolUpVolDown = 4,
+}
+
+impl N7ButtonGesture {
+    pub const fn from_raw(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::ShortPress),
+            1 => Some(Self::DoublePress),
+            2 => Some(Self::LongPress),
+            3 => Some(Self::ChordPowerVolDown),
+            4 => Some(Self::ChordVolUpVolDown),
+            _ => None,
+        }
+    }
+}
+
+/// User-configurable binding for the **Fully Custom Hardware Action Button**!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7CustomButtonAction {
+    SilentModeToggle = 0,
+    FlashlightToggle = 1,
+    LaunchCamera = 2,
+    ToggleGameMode = 3,
+    OpenAppSearch = 4,
+    ToggleDesktopMode = 5,
+    TriggerQrScanner = 6,
+    /// Launches any user-selected installed `.app` slot (`custom_app_slot`)!
+    LaunchCustomApp = 7,
+    /// Forwards the Custom Button press directly to the active foreground `.app` via `NButtons`!
+    DispatchToForegroundApp = 8,
+}
+
+impl N7CustomButtonAction {
+    pub const fn from_raw(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::SilentModeToggle),
+            1 => Some(Self::FlashlightToggle),
+            2 => Some(Self::LaunchCamera),
+            3 => Some(Self::ToggleGameMode),
+            4 => Some(Self::OpenAppSearch),
+            5 => Some(Self::ToggleDesktopMode),
+            6 => Some(Self::TriggerQrScanner),
+            7 => Some(Self::LaunchCustomApp),
+            8 => Some(Self::DispatchToForegroundApp),
+            _ => None,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::SilentModeToggle => "Silent Mode",
+            Self::FlashlightToggle => "Flashlight",
+            Self::LaunchCamera => "Quick Camera",
+            Self::ToggleGameMode => "Game Mode 120Hz",
+            Self::OpenAppSearch => "App Search",
+            Self::ToggleDesktopMode => "Desktop Mode",
+            Self::TriggerQrScanner => "QR Scanner",
+            Self::LaunchCustomApp => "Launch Custom App",
+            Self::DispatchToForegroundApp => "Foreground App",
+        }
+    }
+}
+
+/// Standardized hardware button event delivered to foreground `.app`s via `BtnPollEvent` (`0x0175`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7ButtonEvent {
+    pub button: u8,
+    pub gesture: u8,
+    pub volume_pct: u8,
+    pub custom_action: u8,
+    pub custom_app_slot: u8,
+    pub reserved: [u8; 3],
+    pub timestamp_ms: u32,
 }

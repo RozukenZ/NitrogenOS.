@@ -14,6 +14,7 @@
  */
 
 pub mod asid_space;
+pub mod buddy;
 pub mod frame_allocator;
 pub mod paging;
 pub mod slab;

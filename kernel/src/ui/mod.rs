@@ -6315,3 +6315,92 @@ fn format_u32_label<'a>(buf: &'a mut [u8; 32], prefix: &'a str, mut value: u32) 
     }
     core::str::from_utf8(&buf[..out]).unwrap_or(prefix)
 }
+
+/// Stage-74: Renders the **Crystal Liquid Glass Open Graphics Capability Contract Consent Pop-Up**
+/// whenever a sideloaded/indie `.app` requests high-risk GPU capabilities (`Compute`, `Cross-DMA`,
+/// or `> 256 MiB VRAM`) so the user can explicitly inspect & tap `[ Sign & Allow ]` or `[ Deny ]`!
+pub fn render_gfx_contract_consent_popup(
+    canvas: &mut FramebufferCanvas<'_>,
+    app_name: &str,
+    contract: &n7_abi::N7GfxContract,
+) {
+    // Dim backdrop so the frosted Liquid Glass card pops cleanly above the active screen
+    canvas.fill_rect_alpha_fast(0, 0, canvas.width(), canvas.height(), Color::rgb(6, 10, 20), 148);
+
+    // Centered Crystal Liquid Glass Card (312 x 236 dp at x=24, y=196)
+    let cx = 24usize;
+    let cy = 196usize;
+    let cw = 312usize;
+    let ch = 236usize;
+    canvas.draw_glass_panel(cx, cy, cw, ch, 26, Color::rgb(28, 36, 56), 218, 2);
+
+    // Header badge & title
+    draw_modern_text(
+        canvas,
+        cx + 22,
+        cy + 18,
+        "GPU CONTRACT SIGNING",
+        Color::NITROGEN_ACCENT,
+    );
+    draw_modern_text(canvas, cx + 22, cy + 40, app_name, Color::rgb(248, 250, 252));
+
+    // Requested VRAM & Capabilities summary
+    let mut vbuf = [0u8; 32];
+    let vram_line = format_u32_label(&mut vbuf, "VRAM Cap (MiB): ", u32::from(contract.max_vram_mib));
+    draw_modern_text(canvas, cx + 22, cy + 72, vram_line, Color::rgb(203, 213, 225));
+
+    let risk_line = if contract.allow_cross_dma != 0 {
+        "HIGH RISK: Compute + Cross-DMA"
+    } else if contract.allow_compute != 0 {
+        "ELEVATED: GPU Compute Shaders"
+    } else if contract.max_vram_mib > 256 {
+        "ELEVATED: Extended VRAM (>256 MiB)"
+    } else {
+        "STANDARD: Sandboxed Vulkan/GLES"
+    };
+    let risk_col = if contract.is_high_risk() {
+        Color::rgb(251, 191, 36)
+    } else {
+        Color::SAFE_EMERALD
+    };
+    draw_modern_text(canvas, cx + 22, cy + 96, risk_line, risk_col);
+
+    draw_modern_text(
+        canvas,
+        cx + 22,
+        cy + 122,
+        "EL1 Kernel Security enforces limits 24/7.",
+        SUBTLE_TEXT,
+    );
+    draw_modern_text(
+        canvas,
+        cx + 22,
+        cy + 140,
+        "Any exploit revokes certificate instantly.",
+        SUBTLE_TEXT,
+    );
+
+    // Bottom Action Pills: [ Deny ] (left) & [ Sign & Allow ] (right)
+    canvas.fill_rounded_rect(cx + 18, cy + 174, 130, 44, 16, Color::rgb(220, 38, 38));
+    draw_modern_text(canvas, cx + 62, cy + 188, "Deny", Color::rgb(255, 255, 255));
+
+    canvas.fill_rounded_rect(cx + 164, cy + 174, 130, 44, 16, Color::SAFE_EMERALD);
+    draw_modern_text(canvas, cx + 180, cy + 188, "Sign & Allow", Color::rgb(10, 16, 26));
+}
+
+/// Stage-74: Touch hit-test for the Graphics Contract Consent Pop-Up (`Some(true)` = Allow,
+/// `Some(false)` = Deny, `None` = outside buttons).
+pub fn hit_test_gfx_contract_popup(x: u16, y: u16) -> Option<bool> {
+    let x = usize::from(x);
+    let y = usize::from(y);
+    if !(370..=414).contains(&y) {
+        return None;
+    }
+    if (42..=172).contains(&x) {
+        Some(false)
+    } else if (188..=318).contains(&x) {
+        Some(true)
+    } else {
+        None
+    }
+}

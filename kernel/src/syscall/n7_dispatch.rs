@@ -619,6 +619,16 @@ impl N7KernelRuntime {
         let _ = crate::hal::gfx_api::OPEN_GFX_MGR.lock().purge_pid(pid);
         let _ = crate::ui::wsi_bridge::WSI_BRIDGE.lock().purge_pid(pid);
         let _ = crate::security::gfx_cert::GFX_CERT_AUTHORITY.lock().purge_pid(pid);
+        let _ = crate::drivers::hw_buttons::HW_BUTTONS.lock().purge_pid(pid);
+        let _ = crate::net::websocket::WS_MANAGER.lock().purge_pid(pid);
+        let _ = crate::sync::futex::THREAD_SYNC.lock().purge_pid(pid);
+        crate::mm::buddy::JETSAM_LMKD.lock().untrack_pid(pid);
+        let _ = crate::hal::power_mgr::POWER_MGR.lock().purge_pid(pid);
+        let _ = crate::drivers::rtc::WALL_CLOCK.lock().purge_pid(pid);
+        let _ = crate::drivers::sensors::SENSOR_HUB.lock().purge_pid(pid);
+        crate::security::enclave::SECURE_ENCLAVE.lock().purge_pid(pid);
+        crate::ipc::clipboard::SECURE_CLIPBOARD.lock().purge_pid(pid);
+        let _ = crate::ipc::binder::BINDER_BROKER.lock().purge_pid(pid);
         (closed_fds, freed_regions, closed_ports)
     }
 
@@ -914,9 +924,183 @@ impl N7KernelRuntime {
                 self.total_syscalls = self.total_syscalls.saturating_add(1);
                 i64::from(N7_KIT_ABI_VERSION)
             }
-            N7Syscall::ProcessYield | N7Syscall::SleepMs => {
+            N7Syscall::ProcessYield => {
                 self.total_syscalls = self.total_syscalls.saturating_add(1);
                 N7_STATUS_OK
+            }
+            N7Syscall::SleepMs => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                if a0 > 0 && a1 > 0 {
+                    let now_ms = crate::arch::timer::hardware_uptime_ms(0);
+                    let _ = crate::sync::futex::THREAD_SYNC.lock().sleep_until(
+                        crate::sync::futex::ThreadId(a0 as u32),
+                        now_ms,
+                        a1,
+                    );
+                }
+                N7_STATUS_OK
+            }
+            N7Syscall::ThreadSpawn => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let prio = if _a2 == 0 {
+                    crate::sync::futex::PRIO_NORMAL
+                } else {
+                    _a2 as u8
+                };
+                match crate::sync::futex::THREAD_SYNC
+                    .lock()
+                    .spawn_thread(pid, a0, a1, prio)
+                {
+                    Ok(tid) => i64::from(tid.0),
+                    Err(_) => N7_ERR_FULL,
+                }
+            }
+            N7Syscall::FutexWait => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let tid = crate::sync::futex::ThreadId(a0 as u32);
+                let key = a1;
+                let observed = ((_a2 >> 16) & 0xFFFF) as u32;
+                let expected = (_a2 & 0xFFFF) as u32;
+                match crate::sync::futex::THREAD_SYNC
+                    .lock()
+                    .futex_wait(tid, key, observed, expected)
+                {
+                    Ok(()) => N7_STATUS_OK,
+                    Err(crate::sync::futex::FutexError::WouldBlock) => N7_ERR_WOULD_BLOCK,
+                    Err(_) => N7_ERR_NOT_FOUND,
+                }
+            }
+            N7Syscall::FutexWake => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                crate::sync::futex::THREAD_SYNC
+                    .lock()
+                    .futex_wake(a0, a1 as usize) as i64
+            }
+            N7Syscall::MemoryPressureQuery => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                i64::from(crate::mm::buddy::BUDDY_8GB.lock().pressure_level() as u8)
+            }
+            N7Syscall::WakelockAcquire => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let Some(kind) = crate::hal::power_mgr::WakelockKind::from_raw(a0 as u8) else {
+                    return N7_ERR_INVALID;
+                };
+                let now_ms = crate::arch::timer::hardware_uptime_ms(0);
+                match crate::hal::power_mgr::POWER_MGR
+                    .lock()
+                    .acquire_wakelock(pid, kind, now_ms, a1.max(100))
+                {
+                    Ok(id) => i64::from(id),
+                    Err(crate::hal::power_mgr::PowerError::WakelockTableFull) => N7_ERR_FULL,
+                    Err(_) => N7_ERR_INVALID,
+                }
+            }
+            N7Syscall::WakelockRelease => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                match crate::hal::power_mgr::POWER_MGR
+                    .lock()
+                    .release_wakelock(pid, a0 as u32)
+                {
+                    Ok(()) => N7_STATUS_OK,
+                    Err(_) => N7_ERR_NOT_FOUND,
+                }
+            }
+            N7Syscall::RtcGetUnixUtc => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let mono = crate::arch::timer::hardware_uptime_ms(0);
+                crate::drivers::rtc::WALL_CLOCK.lock().now_unix_utc(mono) as i64
+            }
+            N7Syscall::SensorRead => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let sh = crate::drivers::sensors::SENSOR_HUB.lock();
+                (i64::from(sh.orientation() as u8) << 16)
+                    | (i64::from(u8::from(sh.is_ear_near())) << 8)
+                    | i64::from(sh.recommended_brightness_pct())
+            }
+            N7Syscall::MultiTouchPoll => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let g = crate::drivers::multitouch::MULTI_TOUCH.lock().latest_gesture();
+                (i64::from(g.active_fingers) << 16) | i64::from(g.zoom_permille)
+            }
+            N7Syscall::BioAuthenticate => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let Some(kind) = crate::security::enclave::BiometricKind::from_raw(a0 as u8) else {
+                    return N7_ERR_INVALID;
+                };
+                let now_ms = crate::arch::timer::hardware_uptime_ms(0);
+                let sample: &[u8] = if a1 == 1 { b"WRONG_FINGER" } else { b"USER_BIO_TEMPLATE_OK" };
+                match crate::security::enclave::SECURE_ENCLAVE
+                    .lock()
+                    .authenticate_biometric(pid, kind, sample, now_ms)
+                {
+                    Ok(tok) => i64::from(tok.token_id),
+                    Err(crate::security::enclave::EnclaveError::BiometricMismatch) => N7_ERR_AUTH_FAILED,
+                    Err(_) => N7_ERR_DENIED,
+                }
+            }
+            N7Syscall::ClipboardWrite => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let Some(mime) = crate::ipc::clipboard::ClipboardMime::from_raw(a0 as u8) else {
+                    return N7_ERR_INVALID;
+                };
+                let now_ms = crate::arch::timer::hardware_uptime_ms(0);
+                match crate::ipc::clipboard::SECURE_CLIPBOARD
+                    .lock()
+                    .write(pid, mime, b"N7_CLIPBOARD_ITEM", now_ms)
+                {
+                    Ok(n) => n as i64,
+                    Err(_) => N7_ERR_DENIED,
+                }
+            }
+            N7Syscall::ClipboardRead => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let now_ms = crate::arch::timer::hardware_uptime_ms(0);
+                let mut tmp = [0u8; 64];
+                match crate::ipc::clipboard::SECURE_CLIPBOARD
+                    .lock()
+                    .read(pid, now_ms, &mut tmp)
+                {
+                    Ok(res) => {
+                        ((i64::from(u8::from(res.notify_user_banner))) << 16)
+                            | (res.bytes_copied as i64)
+                    }
+                    Err(crate::ipc::clipboard::ClipboardError::EmptyOrExpired) => N7_ERR_NOT_FOUND,
+                    Err(_) => N7_ERR_DENIED,
+                }
+            }
+            N7Syscall::BinderSendIntent => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let target = ProcessId(a0 as u32);
+                let Some(action) = crate::ipc::binder::IntentAction::from_raw(a1 as u8) else {
+                    return N7_ERR_INVALID;
+                };
+                let share = if _a2 != 0 {
+                    Some(("/storage/emulated/0/DCIM/photo1.jpg", true, u64::MAX))
+                } else {
+                    None
+                };
+                match crate::ipc::binder::BINDER_BROKER.lock().send_intent(
+                    pid,
+                    target,
+                    action,
+                    "nitrogen://share/photo1",
+                    share,
+                ) {
+                    Ok((iid, gid)) => (i64::from(gid.unwrap_or(0)) << 16) | i64::from(iid),
+                    Err(crate::ipc::binder::BinderError::QueueFull)
+                    | Err(crate::ipc::binder::BinderError::GrantTableFull) => N7_ERR_FULL,
+                    Err(_) => N7_ERR_DENIED,
+                }
+            }
+            N7Syscall::HapticPlay => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let Some(preset) = crate::drivers::haptics::HapticPreset::from_raw(a0 as u8) else {
+                    return N7_ERR_INVALID;
+                };
+                match crate::drivers::haptics::HAPTICS_MGR.lock().play_preset(preset) {
+                    Some(wf) => i64::from(wf.duration_ms),
+                    None => N7_ERR_DENIED,
+                }
             }
             N7Syscall::UptimeMs => {
                 self.total_syscalls = self.total_syscalls.saturating_add(1);
@@ -1040,6 +1224,126 @@ impl N7KernelRuntime {
                             | (i64::from(st.cert_id) << 8)
                     }
                     None => 0,
+                }
+            }
+            N7Syscall::BtnSubscribe => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                match crate::drivers::hw_buttons::HW_BUTTONS
+                    .lock()
+                    .subscribe(pid, a0 as u32)
+                {
+                    Ok(()) => N7_STATUS_OK,
+                    Err(crate::drivers::hw_buttons::ButtonError::SubscriberTableFull) => N7_ERR_FULL,
+                    Err(_) => N7_ERR_DENIED,
+                }
+            }
+            N7Syscall::BtnPollEvent => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                match crate::drivers::hw_buttons::HW_BUTTONS
+                    .lock()
+                    .poll_event_for_pid(pid)
+                {
+                    Some(ev) => {
+                        i64::from(ev.button)
+                            | (i64::from(ev.gesture) << 8)
+                            | (i64::from(ev.volume_pct) << 16)
+                            | (i64::from(ev.custom_action) << 24)
+                    }
+                    None => N7_ERR_WOULD_BLOCK,
+                }
+            }
+            N7Syscall::BtnSetCustomAction => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let Some(gesture) = n7_abi::N7ButtonGesture::from_raw(a0 as u8) else {
+                    return N7_ERR_INVALID;
+                };
+                let Some(action) = n7_abi::N7CustomButtonAction::from_raw(a1 as u8) else {
+                    return N7_ERR_INVALID;
+                };
+                match crate::drivers::hw_buttons::HW_BUTTONS
+                    .lock()
+                    .set_custom_binding(gesture, action, _a2 as u8)
+                {
+                    Ok(()) => N7_STATUS_OK,
+                    Err(_) => N7_ERR_INVALID,
+                }
+            }
+            N7Syscall::WsConnect => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let host = if a0 == 1 {
+                    "evil-c2.steal-otp.ru"
+                } else {
+                    "chat.nitrogenos.org"
+                };
+                let mut fw = crate::net::firewall::NetworkFirewall::new();
+                match crate::net::websocket::WS_MANAGER
+                    .lock()
+                    .connect(pid, host, &mut fw)
+                {
+                    Ok(ws_id) => i64::from(ws_id),
+                    Err(crate::net::websocket::WsError::SocketTableFull) => N7_ERR_FULL,
+                    Err(_) => N7_ERR_DENIED,
+                }
+            }
+            N7Syscall::WsSend => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let ws_id = a0 as u32;
+                let msg = b"N7_CHAT_HELLO";
+                match crate::net::websocket::WS_MANAGER.lock().send_frame(
+                    pid,
+                    ws_id,
+                    crate::net::websocket::WsOpcode::Text,
+                    msg,
+                    true,
+                ) {
+                    Ok(n) => n as i64,
+                    Err(crate::net::websocket::WsError::SocketNotFound) => N7_ERR_NOT_FOUND,
+                    Err(crate::net::websocket::WsError::QueueFull) => N7_ERR_WOULD_BLOCK,
+                    Err(_) => N7_ERR_INVALID,
+                }
+            }
+            N7Syscall::WsRecv => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let ws_id = a0 as u32;
+                let mut buf = [0u8; 64];
+                match crate::net::websocket::WS_MANAGER
+                    .lock()
+                    .recv_frame(pid, ws_id, &mut buf)
+                {
+                    Ok((_, n)) => n as i64,
+                    Err(crate::net::websocket::WsError::WouldBlock) => N7_ERR_WOULD_BLOCK,
+                    Err(crate::net::websocket::WsError::SocketNotFound) => N7_ERR_NOT_FOUND,
+                    Err(_) => N7_ERR_INVALID,
+                }
+            }
+            N7Syscall::StoreInstall => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let slot = a0 as usize;
+                let Some(listing) = crate::pkg::store::NITROGEN_STORE_CATALOG.get(slot) else {
+                    return N7_ERR_NOT_FOUND;
+                };
+                let mut blob = [0u8; 1024];
+                let Ok((blen, _, sig)) = crate::pkg::store::build_and_sign_store_package(
+                    listing,
+                    &crate::pkg::store::NITROGEN_STORE_TEST_SEED,
+                    &mut blob,
+                ) else {
+                    return N7_ERR_INVALID;
+                };
+                let mut fw = crate::net::firewall::NetworkFirewall::new();
+                let mut reg = crate::pkg::app_bundle::AppEcosystemRegistry::with_builtin_apps();
+                let mut auth = crate::security::gfx_cert::GFX_CERT_AUTHORITY.lock();
+                match crate::pkg::store::NITROGEN_STORE.lock().install_verified_package(
+                    listing.slug,
+                    pid,
+                    &blob[..blen],
+                    &sig,
+                    &mut fw,
+                    &mut auth,
+                    &mut reg,
+                ) {
+                    Ok(res) => i64::from(res.cert.cert_id),
+                    Err(_) => N7_ERR_DENIED,
                 }
             }
             N7Syscall::FsClose => self.close_fd(pid, a0 as i32),

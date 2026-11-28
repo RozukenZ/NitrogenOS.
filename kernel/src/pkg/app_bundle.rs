@@ -585,13 +585,21 @@ impl AppEcosystemRegistry {
             .find(|b| b.manifest.bundle_id() == bid)
     }
 
-    /// Installs a verified `.app` bundle (supports free sideloading just like Android, protected by W^X + AI Guard!).
+    /// Installs a verified `.app` bundle (`NAPP v1` or `NAPP v2` — supports both Official Store & free sideloading!).
     pub fn install_app_bundle(
         &mut self,
         blob: &[u8],
         origin: BinaryOrigin,
     ) -> Result<InstalledAppBundle, AppBundleError> {
-        let (manifest, _elf) = AppBundleManifest::parse_and_verify(blob)?;
+        /*
+         KODE LAMA STAGE-53..74 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         // let (manifest, _elf) = AppBundleManifest::parse_and_verify(blob)?;
+         // KENAPA DIGANTI DI STAGE-75:
+         // `AppBundleManifest::parse_and_verify` hanya menerima `NAPP v1`. Dengan memakai
+         // `AppBundleV2::parse_and_verify(blob)?`, `AppEcosystemRegistry` kini mendukung instalasi
+         // langsung baik bundel lama `NAPP v1` maupun bundel multi-aset modern `NAPP v2` dari Store!
+         */
+        let manifest = AppBundleV2::parse_and_verify(blob)?.manifest;
         if self.find_by_bundle_id(manifest.bundle_id()).is_some() {
             return Err(AppBundleError::DuplicateBundleId);
         }

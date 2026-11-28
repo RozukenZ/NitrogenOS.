@@ -2212,6 +2212,484 @@ pub fn dispatch_command(cmd: &str, boot_info: &BootInfo, boot_counter: u64) -> S
             );
             ShellAction::Continue
         }
+        "btn-vol-up" => {
+            let mut ctrl = crate::drivers::hw_buttons::HW_BUTTONS.lock();
+            let t = (ctrl.total_events() as u32).saturating_mul(200).saturating_add(100);
+            let _ = ctrl.on_button_edge(n7_abi::N7HwButton::VolumeUp, true, t);
+            let out = ctrl.on_button_edge(n7_abi::N7HwButton::VolumeUp, false, t + 60);
+            kprintln!(
+                "[hw-btn] VolumeUp pressed -> {:?} (volume={}%)",
+                out,
+                ctrl.volume_pct()
+            );
+            ShellAction::Continue
+        }
+        "btn-vol-down" => {
+            let mut ctrl = crate::drivers::hw_buttons::HW_BUTTONS.lock();
+            let t = (ctrl.total_events() as u32).saturating_mul(200).saturating_add(100);
+            let _ = ctrl.on_button_edge(n7_abi::N7HwButton::VolumeDown, true, t);
+            let out = ctrl.on_button_edge(n7_abi::N7HwButton::VolumeDown, false, t + 60);
+            kprintln!(
+                "[hw-btn] VolumeDown pressed -> {:?} (volume={}%)",
+                out,
+                ctrl.volume_pct()
+            );
+            ShellAction::Continue
+        }
+        "btn-power" => {
+            let mut ctrl = crate::drivers::hw_buttons::HW_BUTTONS.lock();
+            let t = (ctrl.total_events() as u32).saturating_mul(200).saturating_add(100);
+            let _ = ctrl.on_button_edge(n7_abi::N7HwButton::Power, true, t);
+            let out = ctrl.on_button_edge(n7_abi::N7HwButton::Power, false, t + 80);
+            kprintln!(
+                "[hw-btn] Power (EL1-Locked) pressed -> {:?}",
+                out
+            );
+            ShellAction::Continue
+        }
+        "btn-custom" => {
+            let mut ctrl = crate::drivers::hw_buttons::HW_BUTTONS.lock();
+            let t = (ctrl.total_events() as u32).saturating_mul(500).saturating_add(500);
+            let _ = ctrl.on_button_edge(n7_abi::N7HwButton::ActionCustom, true, t);
+            let out = ctrl.on_button_edge(n7_abi::N7HwButton::ActionCustom, false, t + 80);
+            kprintln!(
+                "[hw-btn] Custom Action Button pressed -> {:?} (muted={})",
+                out,
+                ctrl.is_muted()
+            );
+            ShellAction::Continue
+        }
+        s if s.starts_with("btn-bind ") => {
+            let arg = s.strip_prefix("btn-bind ").unwrap_or("").trim();
+            let act = match arg {
+                "silent" => Some(n7_abi::N7CustomButtonAction::SilentModeToggle),
+                "flash" | "flashlight" => Some(n7_abi::N7CustomButtonAction::FlashlightToggle),
+                "camera" => Some(n7_abi::N7CustomButtonAction::LaunchCamera),
+                "game" => Some(n7_abi::N7CustomButtonAction::ToggleGameMode),
+                "search" => Some(n7_abi::N7CustomButtonAction::OpenAppSearch),
+                "desktop" => Some(n7_abi::N7CustomButtonAction::ToggleDesktopMode),
+                "qr" => Some(n7_abi::N7CustomButtonAction::TriggerQrScanner),
+                "app" => Some(n7_abi::N7CustomButtonAction::LaunchCustomApp),
+                "fg" | "foreground" => Some(n7_abi::N7CustomButtonAction::DispatchToForegroundApp),
+                _ => None,
+            };
+            if let Some(a) = act {
+                let _ = crate::drivers::hw_buttons::HW_BUTTONS
+                    .lock()
+                    .set_custom_binding(n7_abi::N7ButtonGesture::ShortPress, a, 0);
+                kprintln!(
+                    "[hw-btn] Custom Action Button (ShortPress) rebound -> '{}'!",
+                    a.label()
+                );
+            } else {
+                kprintln!(
+                    "[hw-btn] Penggunaan: btn-bind <silent|flash|camera|game|search|desktop|qr|app|fg>"
+                );
+            }
+            ShellAction::Continue
+        }
+        "cert-persist-demo" => {
+            use crate::security::gfx_cert::{compute_bundle_sha256_id, GfxCertAuthority};
+            use crate::security::policy::ProcessId;
+            let mut auth_a = GfxCertAuthority::new();
+            let h = compute_bundle_sha256_id(b"MALICIOUS_SHADER_EXPLOIT_V74");
+            let c = n7_abi::N7GfxContract::safe_default(n7_abi::N7_GFX_CAP_VULKAN_1_2);
+            let _ = auth_a.issue_local_contract(ProcessId(740), "org.bad.vk", h, c, false);
+            let _ = auth_a.revoke_pid(ProcessId(740));
+            let mut sector = auth_a.encode_revocation_sector();
+            let mut auth_b = GfxCertAuthority::new();
+            let loaded = auth_b.load_revocation_sector(&sector);
+            let still_banned = auth_b.is_hash_revoked(h);
+            sector[12] ^= 0x01;
+            let tamper_err = auth_b.load_revocation_sector(&sector).is_err();
+            kprintln!(
+                "[cert-persist] Stage-74 SHA-256 + AEAD-128 Revocation Persistence LIVE! loaded={:?} | still_banned={} | tamper_rejected={}",
+                loaded,
+                still_banned,
+                tamper_err
+            );
+            ShellAction::Continue
+        }
+        "ed25519-demo" => {
+            use crate::security::ed25519::{ed25519_public_key, ed25519_sign, ed25519_verify};
+            let seed = [0x42u8; 32];
+            let pk = ed25519_public_key(&seed);
+            let msg = b"NitrogenOS_Store_Root_Authority_RFC8032";
+            let mut sig = ed25519_sign(&seed, msg);
+            let valid_ok = ed25519_verify(&pk, msg, &sig);
+            sig[0] ^= 0x01;
+            let tamper_rejected = !ed25519_verify(&pk, msg, &sig);
+            kprintln!(
+                "[ed25519] Stage-75 RFC 8032 Pure #![no_std] Ed25519 LIVE! verify={} | 1bit_tamper_rejected={} | pk={:02x}{:02x}{:02x}{:02x}..",
+                valid_ok,
+                tamper_rejected,
+                pk[0],
+                pk[1],
+                pk[2],
+                pk[3]
+            );
+            ShellAction::Continue
+        }
+        "ws-demo" => {
+            use crate::net::firewall::NetworkFirewall;
+            use crate::net::websocket::{
+                compute_ws_accept_key, WebSocketManager, WsOpcode,
+            };
+            use crate::security::policy::ProcessId;
+            let accept = compute_ws_accept_key("dGhlIHNhbXBsZSBub25jZQ==").unwrap_or([0u8; 28]);
+            let mut fw = NetworkFirewall::new();
+            let mut mgr = WebSocketManager::new();
+            let pid = ProcessId(751);
+            let ws_id = mgr.connect(pid, "chat.nitrogenos.org", &mut fw).unwrap_or(0);
+            let _ = mgr.send_frame(pid, ws_id, WsOpcode::Text, b"Halo dari Nitrogen Chat!", true);
+            let mut rx = [0u8; 64];
+            let (_, n) = mgr.recv_frame(pid, ws_id, &mut rx).unwrap_or((WsOpcode::Text, 0));
+            let _ = mgr.purge_pid(pid);
+            kprintln!(
+                "[ws] Stage-75 RFC 6455 WebSocket LIVE! accept='{}' | echo='{}'",
+                core::str::from_utf8(&accept).unwrap_or(""),
+                core::str::from_utf8(&rx[..n]).unwrap_or("")
+            );
+            ShellAction::Continue
+        }
+        "https-demo" => {
+            use crate::net::firewall::NetworkFirewall;
+            use crate::net::https::HttpsTls13Channel;
+            use crate::net::tls13::{Sha256, Tls13ClientSession};
+            let mut fw = NetworkFirewall::new();
+            let mut ch_buf = [0u8; 256];
+            let (mut cli, ch_len) = HttpsTls13Channel::initiate(
+                "store.nitrogenos.org",
+                [0x11u8; 32],
+                &[0x22u8; 32],
+                &mut fw,
+                &mut ch_buf,
+            )
+            .expect("https init");
+            let mut srv = Tls13ClientSession::new([0x33u8; 32]);
+            let mut th = Sha256::new();
+            th.update(&ch_buf[..ch_len]);
+            let digest = th.finalize();
+            let _ = cli.complete_handshake(&srv.client_pub, &ch_buf[..ch_len]);
+            let _ = srv.complete_key_schedule(&cli.tls.client_pub, &digest, false);
+            let mut req_rec = [0u8; 320];
+            let rlen = cli
+                .seal_https_get("store.nitrogenos.org", "/v1/catalog", &mut req_rec)
+                .unwrap_or(0);
+            let mut srv_plain = [0u8; 320];
+            let req_ok = srv.open_record(&req_rec[..rlen], &mut srv_plain).is_ok();
+            let mut resp_rec = [0u8; 320];
+            let slen = srv
+                .seal_record(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"apps\":5}", &mut resp_rec)
+                .unwrap_or(0);
+            let mut cli_plain = [0u8; 320];
+            let parsed = cli.open_https_response(&resp_rec[..slen], &mut cli_plain);
+            kprintln!(
+                "[https] Stage-75 Live HTTPS TLS 1.3 LIVE! ClientHello={}B | req_auth={} | status={:?}",
+                ch_len,
+                req_ok,
+                parsed.map(|p| p.status_code)
+            );
+            ShellAction::Continue
+        }
+        "store-list" => {
+            kprintln!("[store] === Nitrogen App Store Catalog (Ed25519 Signed) ===");
+            for (i, app) in crate::pkg::store::NITROGEN_STORE_CATALOG.iter().enumerate() {
+                kprintln!(
+                    "  [{}] {} ({}) v{} | {} | {} KiB | slug='{}'",
+                    i + 1,
+                    app.app_name,
+                    app.bundle_id,
+                    app.version,
+                    app.category,
+                    app.size_kib,
+                    app.slug
+                );
+            }
+            ShellAction::Continue
+        }
+        s if s.starts_with("store-install ") => {
+            use crate::net::firewall::NetworkFirewall;
+            use crate::pkg::app_bundle::AppEcosystemRegistry;
+            use crate::pkg::store::{
+                build_and_sign_store_package, NitrogenStoreClient, NITROGEN_STORE_TEST_SEED,
+            };
+            use crate::security::gfx_cert::GFX_CERT_AUTHORITY;
+            use crate::security::policy::ProcessId;
+            let slug = s.strip_prefix("store-install ").unwrap_or("").trim();
+            if let Some((_, listing)) = NitrogenStoreClient::find_listing(slug) {
+                let mut blob = [0u8; 1024];
+                if let Ok((blen, _, sig)) =
+                    build_and_sign_store_package(&listing, &NITROGEN_STORE_TEST_SEED, &mut blob)
+                {
+                    let mut fw = NetworkFirewall::new();
+                    let mut reg = AppEcosystemRegistry::with_builtin_apps();
+                    let mut auth = GFX_CERT_AUTHORITY.lock();
+                    let res = crate::pkg::store::NITROGEN_STORE
+                        .lock()
+                        .install_verified_package(
+                            slug,
+                            ProcessId(755),
+                            &blob[..blen],
+                            &sig,
+                            &mut fw,
+                            &mut auth,
+                            &mut reg,
+                        );
+                    let _ = auth.purge_pid(ProcessId(755));
+                    match res {
+                        Ok(ok) => kprintln!(
+                            "[store] INSTALLED '{}' ({}) | Ed25519 VERIFIED | Cert #{} ({:?})!",
+                            ok.listing.app_name,
+                            ok.listing.bundle_id,
+                            ok.cert.cert_id,
+                            ok.cert.issuer
+                        ),
+                        Err(e) => kprintln!("[store] Gagal install '{}': {:?}", slug, e),
+                    }
+                }
+            } else {
+                kprintln!("[store] App '{}' tidak ada di katalog. Coba 'store-list'!", slug);
+            }
+            ShellAction::Continue
+        }
+        "buddy-demo" => {
+            use crate::mm::buddy::BuddyAllocator8GiB;
+            let mut b = BuddyAllocator8GiB::new_empty();
+            b.init_ram(0x4000_0000, 8u64 * 1024 * 1024 * 1024, 128 * 1024 * 1024);
+            let b4k = b.allocate_order(0).unwrap();
+            let b2m = b.allocate_order(9).unwrap();
+            let b4m = b.allocate_order(10).unwrap();
+            let st_mid = b.stats();
+            let _ = b.free_block(b4k);
+            let _ = b.free_block(b2m);
+            let _ = b.free_block(b4m);
+            let st_end = b.stats();
+            kprintln!(
+                "[buddy] Stage-76 Full-8 GiB Buddy Allocator LIVE! managed={} MiB | alloc(4K+2M+4M) -> free_end={} MiB | splits={} coalesces={}",
+                st_end.managed_bytes / (1024 * 1024),
+                st_end.free_bytes / (1024 * 1024),
+                st_mid.total_splits,
+                st_end.total_coalesces
+            );
+            ShellAction::Continue
+        }
+        "jetsam-demo" => {
+            use crate::mm::buddy::{JetsamPriority, JetsamReclaimer, MemoryPressureLevel};
+            use crate::security::policy::ProcessId;
+            let mut j = JetsamReclaimer::new();
+            j.track_process(ProcessId(1), JetsamPriority::SystemCore, 64_000);
+            j.track_process(ProcessId(10), JetsamPriority::ForegroundApp, 256_000);
+            j.track_process(ProcessId(20), JetsamPriority::FrozenBackground, 120_000);
+            j.track_process(ProcessId(30), JetsamPriority::IdleCached, 90_000);
+            let rep = j.reclaim_for_pressure(MemoryPressureLevel::Critical, 180_000);
+            kprintln!(
+                "[jetsam] Stage-76 iOS Jetsam / Android LMKD LIVE! evicted={} procs | reclaimed={} MiB (SystemCore & Foreground 100% PROTECTED!)",
+                rep.evicted_count,
+                rep.reclaimed_kib / 1024
+            );
+            ShellAction::Continue
+        }
+        "futex-demo" => {
+            use crate::security::policy::ProcessId;
+            use crate::sync::futex::{ThreadSyncKernel, PRIO_BACKGROUND, PRIO_UI_REALTIME};
+            let mut ts = ThreadSyncKernel::new();
+            let t_bg = ts.spawn_thread(ProcessId(76), 0x4000, 0xF000, PRIO_BACKGROUND).unwrap();
+            let t_ui = ts.spawn_thread(ProcessId(76), 0x5000, 0xE000, PRIO_UI_REALTIME).unwrap();
+            let mtx = ts.create_pi_mutex().unwrap();
+            let _ = ts.pi_mutex_lock(t_bg, mtx);
+            let _ = ts.pi_mutex_lock(t_ui, mtx);
+            let boosted = ts.thread_info(t_bg).map(|t| t.effective_prio).unwrap_or(0);
+            let handed = ts.pi_mutex_unlock(t_bg, mtx).unwrap();
+            let restored = ts.thread_info(t_bg).map(|t| t.effective_prio).unwrap_or(0);
+            kprintln!(
+                "[futex] Stage-76 Blocking Futex + PI-Mutex LIVE! BG prio 50 -> boosted {} -> restored {} | handoff={:?}",
+                boosted,
+                restored,
+                handed
+            );
+            ShellAction::Continue
+        }
+        "aslr-demo" => {
+            use crate::security::aslr::AslrEngine;
+            use crate::security::policy::ProcessId;
+            let mut aslr = AslrEngine::new(0x7600_1234);
+            let l1 = aslr.generate_layout(ProcessId(101), 1);
+            let l2 = aslr.generate_layout(ProcessId(102), 2);
+            kprintln!(
+                "[aslr] Stage-76 Per-PID ASLR + Stack Canary LIVE! P1(elf={:#x}, stack={:#x}, canary={:#018x}) != P2(elf={:#x}, stack={:#x})",
+                l1.elf_load_base,
+                l1.stack_top,
+                l1.stack_canary,
+                l2.elf_load_base,
+                l2.stack_top
+            );
+            ShellAction::Continue
+        }
+        "power-sleep" => {
+            use crate::hal::power_mgr::{MobilePowerManager, WakelockKind, WakeupReason};
+            use crate::security::policy::ProcessId;
+            let mut pm = MobilePowerManager::new();
+            pm.set_screen_on(false);
+            let wl = pm.acquire_wakelock(ProcessId(106), WakelockKind::AudioPlayback, 1000, 5000).unwrap();
+            let doze = pm.evaluate_tickless_plan(1000, Some(60_000), None);
+            let _ = pm.release_wakelock(ProcessId(106), wl);
+            let deep = pm.evaluate_tickless_plan(2000, Some(60_000), None);
+            pm.wake_device(WakeupReason::PowerButton, true);
+            kprintln!(
+                "[power-mgr] Stage-77 Tickless NO_HZ + Wakelocks LIVE! with_audio={:?} (wake={}ms) | idle={:?} (250Hz_off={}, ticks_saved={})",
+                doze.target_state,
+                doze.next_wakeup_ms,
+                deep.target_state,
+                deep.disable_periodic_250hz,
+                deep.ticks_saved
+            );
+            ShellAction::Continue
+        }
+        "rtc-now" => {
+            use crate::drivers::rtc::{Pl031RtcHal, RtcHal, WALL_CLOCK};
+            let mono = crate::arch::timer::hardware_uptime_ms(0);
+            let mut wc = WALL_CLOCK.lock();
+            let _ = wc.init_from_hal(&Pl031RtcHal, mono);
+            let utc = wc.now_unix_utc(mono);
+            let dt = wc.now_local_datetime(mono);
+            kprintln!(
+                "[rtc] Stage-77 Real RTC ({}) LIVE! UnixUTC={} | Local(WIB UTC+7) {:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                Pl031RtcHal.driver_name(),
+                utc,
+                dt.year,
+                dt.month,
+                dt.day,
+                dt.hour,
+                dt.minute,
+                dt.second
+            );
+            ShellAction::Continue
+        }
+        "sensor-demo" => {
+            use crate::drivers::sensors::{SensorHub, SensorSample};
+            let mut sh = SensorHub::new();
+            let o1 = sh.push_sample(SensorSample {
+                accel_mg: [980, 50, 0],
+                gyro_mdps: [0, 0, 1200],
+                light_lux: 900,
+                proximity_mm: 12,
+                timestamp_ms: 100,
+            });
+            kprintln!(
+                "[sensors] Stage-77 Kernel Sensor Hub LIVE! orientation={:?} | auto_brightness={}% (900 lux) | ear_near={}",
+                o1,
+                sh.recommended_brightness_pct(),
+                sh.is_ear_near()
+            );
+            ShellAction::Continue
+        }
+        "mt-zoom-demo" => {
+            use crate::drivers::multitouch::{
+                MultiTouchController, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_SLOT,
+                ABS_MT_TRACKING_ID, EV_ABS, EV_SYN, SYN_REPORT,
+            };
+            let mut mt = MultiTouchController::new();
+            // Frame 1: 2 fingers 100px apart
+            let _ = mt.push_event(EV_ABS, ABS_MT_SLOT, 0);
+            let _ = mt.push_event(EV_ABS, ABS_MT_TRACKING_ID, 1);
+            let _ = mt.push_event(EV_ABS, ABS_MT_POSITION_X, 130);
+            let _ = mt.push_event(EV_ABS, ABS_MT_POSITION_Y, 320);
+            let _ = mt.push_event(EV_ABS, ABS_MT_SLOT, 1);
+            let _ = mt.push_event(EV_ABS, ABS_MT_TRACKING_ID, 2);
+            let _ = mt.push_event(EV_ABS, ABS_MT_POSITION_X, 230);
+            let _ = mt.push_event(EV_ABS, ABS_MT_POSITION_Y, 320);
+            let _ = mt.push_event(EV_SYN, SYN_REPORT, 0);
+            // Frame 2: spread to 200px apart -> 2.00x Pinch-to-Zoom!
+            let _ = mt.push_event(EV_ABS, ABS_MT_SLOT, 0);
+            let _ = mt.push_event(EV_ABS, ABS_MT_POSITION_X, 80);
+            let _ = mt.push_event(EV_ABS, ABS_MT_SLOT, 1);
+            let _ = mt.push_event(EV_ABS, ABS_MT_POSITION_X, 280);
+            let g = mt.push_event(EV_SYN, SYN_REPORT, 0).unwrap();
+            kprintln!(
+                "[mt-b] Stage-77 Multi-Touch MT-B LIVE! fingers={} | pinch={} | zoom={}.{:02}x @ ({},{})",
+                g.active_fingers,
+                g.pinch_active,
+                g.zoom_permille / 1000,
+                (g.zoom_permille % 1000) / 10,
+                g.center_x,
+                g.center_y
+            );
+            ShellAction::Continue
+        }
+        "enclave-demo" => {
+            use crate::security::enclave::{BiometricKind, SecureEnclaveKeymaster};
+            use crate::security::policy::ProcessId;
+            let mut enc = SecureEnclaveKeymaster::new_unprovisioned();
+            let fp = enc.provision_unique_device_key(0x05_3588_7801);
+            let _ = enc.enroll_biometric(BiometricKind::Fingerprint, b"RIGHT_THUMB_RIDGE_MAP", 1);
+            let tok = enc
+                .authenticate_biometric(ProcessId(781), BiometricKind::Fingerprint, b"RIGHT_THUMB_RIDGE_MAP", 1000)
+                .ok();
+            let k1 = enc.derive_app_subkey(ProcessId(101), b"vault").unwrap();
+            let k2 = enc.derive_app_subkey(ProcessId(102), b"vault").unwrap();
+            kprintln!(
+                "[enclave] Stage-78 Secure Enclave + Biometrics LIVE! fp={:02x}{:02x}{:02x}{:02x} | bio_tok={:?} | isolated_app_keys={}",
+                fp[0],
+                fp[1],
+                fp[2],
+                fp[3],
+                tok.map(|t| t.token_id),
+                k1 != k2
+            );
+            ShellAction::Continue
+        }
+        "clip-demo" => {
+            use crate::ipc::clipboard::{ClipboardMime, SecureClipboard};
+            use crate::security::policy::ProcessId;
+            let mut cb = SecureClipboard::new();
+            cb.set_foreground_pid(Some(ProcessId(101)));
+            let _ = cb.write(ProcessId(101), ClipboardMime::SensitivePassword, b"OTP-984210", 1000);
+            let mut out = [0u8; 32];
+            let bg_snoop = cb.read(ProcessId(666), 1005, &mut out).err();
+            cb.set_foreground_pid(Some(ProcessId(102)));
+            let fg_res = cb.read(ProcessId(102), 2000, &mut out).ok();
+            kprintln!(
+                "[clipboard] Stage-78 Anti-Snoop Pasteboard LIVE! bg_snoop={:?} | fg_paste_banner={:?} | blocks={}",
+                bg_snoop,
+                fg_res.map(|r| r.notify_user_banner),
+                cb.snoop_blocks()
+            );
+            ShellAction::Continue
+        }
+        "binder-demo" => {
+            use crate::ipc::binder::{BinderIntentBroker, IntentAction};
+            use crate::security::policy::ProcessId;
+            let mut b = BinderIntentBroker::new();
+            let (iid, gid) = b
+                .send_intent(
+                    ProcessId(103),
+                    ProcessId(104),
+                    IntentAction::ShareFile,
+                    "nitrogen://share/photo",
+                    Some(("/storage/emulated/0/DCIM/pic.jpg", true, 50_000)),
+                )
+                .unwrap();
+            let ro_ok = b.verify_fd_grant(ProcessId(104), gid.unwrap(), false, 10_000).is_ok();
+            let wr_denied = b.verify_fd_grant(ProcessId(104), gid.unwrap(), true, 10_000).is_err();
+            kprintln!(
+                "[binder] Stage-78 Zero-Trust Binder/XPC FD-Passing LIVE! intent=#{} grant={:?} | read_ok={} write_blocked={}",
+                iid,
+                gid,
+                ro_ok,
+                wr_denied
+            );
+            ShellAction::Continue
+        }
+        "haptic-demo" => {
+            use crate::drivers::haptics::{HapticPreset, HAPTICS_MGR};
+            let wf = HAPTICS_MGR.lock().play_preset(HapticPreset::SuccessDoublePulse);
+            kprintln!(
+                "[haptics] Stage-78 LRA Taptic Waveform Engine LIVE! played={:?}",
+                wf
+            );
+            ShellAction::Continue
+        }
         "desktop-mode" => {
             use crate::security::policy::ProcessId;
             use crate::ui::desktop_mode::DesktopSnapPreset;
@@ -4723,6 +5201,15 @@ fn handle_settings_action(action: crate::ui::settings::SettingsAction) -> bool {
                     }
                     (SettingsCategory::SoundsAndHaptics, 1) => {
                         mgr.snap.settings.haptics_on = !mgr.snap.settings.haptics_on;
+                    }
+                    (SettingsCategory::SoundsAndHaptics, 4) => {
+                        let next = crate::drivers::hw_buttons::HW_BUTTONS
+                            .lock()
+                            .cycle_short_custom_action();
+                        kprintln!(
+                            "[settings] Custom Action Button (ShortPress) -> {}",
+                            next.label()
+                        );
                     }
                     (SettingsCategory::DisplayAndBrightness, 0) => {
                         mgr.snap.quick.brightness_pct = match mgr.snap.quick.brightness_pct {

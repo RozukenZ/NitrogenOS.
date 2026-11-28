@@ -1120,6 +1120,17 @@ fn render_category_subpage(
             draw_subpage_toggle_row(canvas, 1, "System Haptics", "Tactile spring feedback on touch", Some(state.haptics_on), Color::SAFE_EMERALD, theme);
             draw_subpage_info_row(canvas, 2, "Ringtone Asset", "Nitrogen_Zenith.mp3 (Ready)", theme.accent, theme);
             draw_subpage_info_row(canvas, 3, "Keyboard & Boot Audio", "Keyboard1Sounds / BootUpSounds", theme.subtle, theme);
+            let (custom_act, _) = crate::drivers::hw_buttons::HW_BUTTONS
+                .lock()
+                .custom_binding(n7_abi::N7ButtonGesture::ShortPress);
+            draw_subpage_info_row(
+                canvas,
+                4,
+                "Custom Action Button",
+                custom_act.label(),
+                theme.accent,
+                theme,
+            );
         }
         SettingsCategory::DisplayAndBrightness => {
             let br_txt = format_pct_str(&mut b1, "Brightness: ", quick.brightness_pct);

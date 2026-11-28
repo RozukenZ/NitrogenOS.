@@ -2,8 +2,10 @@
 
 pub mod dns;
 pub mod firewall;
+pub mod https;
 pub mod tcp;
 pub mod tls13;
+pub mod websocket;
 pub mod wifi;
 
 /*

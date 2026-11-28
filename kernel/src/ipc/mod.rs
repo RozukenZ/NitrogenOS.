@@ -1,6 +1,8 @@
 //! Stage-3 bounded, security-aware kernel IPC (Inter-Process Communication) ring channel
 //! & Stage-57 Zero-Copy Shared Memory IPC (`shm`).
 
+pub mod binder;
+pub mod clipboard;
 pub mod shm;
 
 use crate::pkg::PackageId;

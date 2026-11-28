@@ -9,11 +9,12 @@
 
 pub use n7_abi as abi;
 use n7_abi::{
-    AuraDisplayList, AuraInputEvent, AuraSurfaceDesc, N7DisplayTopology, N7GameProfile,
-    N7GfxBackend, N7GfxCaps, N7GfxCertIssuer, N7GfxCertStatus, N7GfxCommandPacket, N7GfxContract,
-    N7GpsFix, N7GpsPrecision, N7IoCqe, N7IoSqe, N7LiveActivityActionEvent, N7LiveActivityPayload,
-    N7NpuInfo, N7SpotlightItem, N7Syscall, N7ThermalBudget, N7WifiStatus, NPermissionKind,
-    NPowerStatus, NStorageStats, N7_ERR_INVALID, N7_ERR_PROMPT_REQUIRED, N7_STATUS_OK,
+    AuraDisplayList, AuraInputEvent, AuraSurfaceDesc, N7ButtonEvent, N7ButtonGesture,
+    N7CustomButtonAction, N7DisplayTopology, N7GameProfile, N7GfxBackend, N7GfxCaps,
+    N7GfxCertIssuer, N7GfxCertStatus, N7GfxCommandPacket, N7GfxContract, N7GpsFix, N7GpsPrecision,
+    N7IoCqe, N7IoSqe, N7LiveActivityActionEvent, N7LiveActivityPayload, N7NpuInfo, N7SpotlightItem,
+    N7Syscall, N7ThermalBudget, N7WifiStatus, NPermissionKind, NPowerStatus, NStorageStats,
+    N7_ERR_INVALID, N7_ERR_PROMPT_REQUIRED, N7_STATUS_OK,
 };
 
 /// Raw EL0 -> EL1 system call bridge (`svc #0` on ARM64 bare-metal, deterministic stub on host tests).
@@ -1138,4 +1139,279 @@ pub mod gfx_cert {
 #[no_mangle]
 pub extern "C" fn n7_gfx_cert_status() -> i64 {
     syscall::raw4(N7Syscall::GfxCertStatus, 0, 0, 0, 0)
+}
+
+/// Stage-74: **N-Core Physical Hardware Buttons API (`n_core::buttons`)**!
+///
+/// Lets foreground apps subscribe to `VolumeUp`, `VolumeDown`, & the user's **Fully Custom Action Button**
+/// (e.g. Camera shutter, game trigger, push-to-talk), while keeping the `Power` button strictly EL1-locked!
+pub mod buttons {
+    use super::*;
+
+    pub struct NButtons;
+    impl NButtons {
+        pub fn subscribe(button_mask: u32) -> i64 {
+            syscall::raw4(N7Syscall::BtnSubscribe, button_mask as usize, 0, 0, 0)
+        }
+
+        pub fn poll_event() -> Option<N7ButtonEvent> {
+            let packed = syscall::raw4(N7Syscall::BtnPollEvent, 0, 0, 0, 0);
+            if packed <= 0 {
+                return None;
+            }
+            Some(N7ButtonEvent {
+                button: (packed & 0xFF) as u8,
+                gesture: ((packed >> 8) & 0xFF) as u8,
+                volume_pct: ((packed >> 16) & 0xFF) as u8,
+                custom_action: ((packed >> 24) & 0xFF) as u8,
+                custom_app_slot: ((packed >> 32) & 0xFF) as u8,
+                reserved: [0; 3],
+                timestamp_ms: 0,
+            })
+        }
+
+        pub fn set_custom_action(
+            gesture: N7ButtonGesture,
+            action: N7CustomButtonAction,
+            custom_app_slot: u8,
+        ) -> i64 {
+            syscall::raw4(
+                N7Syscall::BtnSetCustomAction,
+                gesture as u8 as usize,
+                action as u8 as usize,
+                usize::from(custom_app_slot),
+                0,
+            )
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn n7_btn_subscribe(mask: u32) -> i64 {
+    buttons::NButtons::subscribe(mask)
+}
+
+#[no_mangle]
+pub extern "C" fn n7_btn_poll_raw() -> i64 {
+    syscall::raw4(N7Syscall::BtnPollEvent, 0, 0, 0, 0)
+}
+
+/// Stage-75: **N-Core Real-Time WebSocket Client (`n_core::ws`)** — RFC 6455 for Nitrogen Chat & Live Apps!
+pub mod ws {
+    use super::*;
+
+    pub struct NWebSocket;
+    impl NWebSocket {
+        pub fn connect(host: &str) -> i64 {
+            syscall::raw4(N7Syscall::WsConnect, host.as_ptr() as usize, host.len(), 0, 0)
+        }
+
+        pub fn send_text(ws_id: u32, text: &[u8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::WsSend,
+                ws_id as usize,
+                text.as_ptr() as usize,
+                text.len(),
+                1,
+            )
+        }
+
+        pub fn recv(ws_id: u32, out: &mut [u8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::WsRecv,
+                ws_id as usize,
+                out.as_mut_ptr() as usize,
+                out.len(),
+                0,
+            )
+        }
+    }
+}
+
+/// Stage-75: **N-Core Nitrogen App Store Client (`n_core::store`)** — Ed25519 Verified Store Installs!
+pub mod store {
+    use super::*;
+
+    pub struct NStore;
+    impl NStore {
+        /// Triggers an Ed25519-verified Nitrogen Store install for catalog index `0..5`!
+        pub fn install_catalog_slot(catalog_idx: u8) -> i64 {
+            syscall::raw4(N7Syscall::StoreInstall, usize::from(catalog_idx), 0, 0, 0)
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn n7_ws_connect_default() -> i64 {
+    syscall::raw4(N7Syscall::WsConnect, 0, 0, 0, 0)
+}
+
+#[no_mangle]
+pub extern "C" fn n7_store_install_slot(catalog_idx: u8) -> i64 {
+    store::NStore::install_catalog_slot(catalog_idx)
+}
+
+/// Stage-76: **N-Core Real Blocking Threads, Futex & Memory Pressure (`n_core::sync`)**!
+pub mod sync {
+    use super::*;
+
+    pub struct NFutex;
+    impl NFutex {
+        pub fn wait(tid: u32, key: usize, observed_val: u32, expected_val: u32) -> i64 {
+            let packed_vals = (usize::from(observed_val as u16) << 16) | usize::from(expected_val as u16);
+            syscall::raw4(N7Syscall::FutexWait, tid as usize, key, packed_vals, 0)
+        }
+
+        pub fn wake(key: usize, max_wake: usize) -> i64 {
+            syscall::raw4(N7Syscall::FutexWake, key, max_wake, 0, 0)
+        }
+    }
+
+    pub struct NThread;
+    impl NThread {
+        pub fn spawn(entry_ip: usize, stack_top: usize, priority: u8) -> i64 {
+            syscall::raw4(
+                N7Syscall::ThreadSpawn,
+                entry_ip,
+                stack_top,
+                usize::from(priority),
+                0,
+            )
+        }
+
+        pub fn memory_pressure_level() -> u8 {
+            syscall::raw4(N7Syscall::MemoryPressureQuery, 0, 0, 0, 0).clamp(0, 3) as u8
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn n7_futex_wake(key: usize, max_wake: usize) -> i64 {
+    sync::NFutex::wake(key, max_wake)
+}
+
+#[no_mangle]
+pub extern "C" fn n7_memory_pressure_level() -> u8 {
+    sync::NThread::memory_pressure_level()
+}
+
+/// Stage-77: **N-Core Mobile Power, Real RTC UTC, Sensor Hub & Multi-Touch (`n_core::mobile_hw`)**!
+pub mod mobile_hw {
+    use super::*;
+
+    pub struct NWakelock;
+    impl NWakelock {
+        pub fn acquire(kind: u8, lease_ms: u64) -> i64 {
+            syscall::raw4(
+                N7Syscall::WakelockAcquire,
+                usize::from(kind),
+                lease_ms as usize,
+                0,
+                0,
+            )
+        }
+
+        pub fn release(wl_id: u32) -> i64 {
+            syscall::raw4(N7Syscall::WakelockRelease, wl_id as usize, 0, 0, 0)
+        }
+    }
+
+    pub struct NRtc;
+    impl NRtc {
+        pub fn unix_utc_secs() -> u64 {
+            syscall::raw4(N7Syscall::RtcGetUnixUtc, 0, 0, 0, 0).max(0) as u64
+        }
+    }
+
+    pub struct NSensors;
+    impl NSensors {
+        /// Returns packed `(orientation << 16) | (ear_near << 8) | auto_brightness_pct`.
+        pub fn read_packed() -> i64 {
+            syscall::raw4(N7Syscall::SensorRead, 0, 0, 0, 0)
+        }
+    }
+
+    pub struct NMultiTouch;
+    impl NMultiTouch {
+        /// Returns packed `(active_fingers << 16) | zoom_permille`.
+        pub fn poll_packed() -> i64 {
+            syscall::raw4(N7Syscall::MultiTouchPoll, 0, 0, 0, 0)
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn n7_rtc_unix_utc() -> u64 {
+    mobile_hw::NRtc::unix_utc_secs()
+}
+
+#[no_mangle]
+pub extern "C" fn n7_sensor_read_packed() -> i64 {
+    mobile_hw::NSensors::read_packed()
+}
+
+#[no_mangle]
+pub extern "C" fn n7_multitouch_poll_packed() -> i64 {
+    mobile_hw::NMultiTouch::poll_packed()
+}
+
+/// Stage-78: **N-Core Secure Enclave Biometrics, Anti-Snoop Clipboard, Binder/XPC & Haptics (`n_core::trust`)**!
+pub mod trust {
+    use super::*;
+
+    pub struct NBiometrics;
+    impl NBiometrics {
+        /// Authenticates via `Fingerprint (0)` or `FaceID (1)`, returning a short-lived `token_id > 0`!
+        pub fn authenticate(kind: u8) -> i64 {
+            syscall::raw4(N7Syscall::BioAuthenticate, usize::from(kind), 0, 0, 0)
+        }
+    }
+
+    pub struct NClipboard;
+    impl NClipboard {
+        pub fn write(mime: u8, data: &[u8]) -> i64 {
+            syscall::raw4(
+                N7Syscall::ClipboardWrite,
+                usize::from(mime),
+                data.as_ptr() as usize,
+                data.len(),
+                0,
+            )
+        }
+
+        pub fn read(out: &mut [u8]) -> i64 {
+            syscall::raw4(N7Syscall::ClipboardRead, out.as_mut_ptr() as usize, out.len(), 0, 0)
+        }
+    }
+
+    pub struct NBinder;
+    impl NBinder {
+        /// Sends a Zero-Trust Intent (`action: 0..=3`) to `target_pid` with optional scoped FD share!
+        pub fn send_intent(target_pid: u32, action: u8, share_read_only: bool) -> i64 {
+            syscall::raw4(
+                N7Syscall::BinderSendIntent,
+                target_pid as usize,
+                usize::from(action),
+                usize::from(share_read_only),
+                0,
+            )
+        }
+    }
+
+    pub struct NHaptics;
+    impl NHaptics {
+        pub fn play_preset(preset: u8) -> i64 {
+            syscall::raw4(N7Syscall::HapticPlay, usize::from(preset), 0, 0, 0)
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn n7_bio_authenticate(kind: u8) -> i64 {
+    trust::NBiometrics::authenticate(kind)
+}
+
+#[no_mangle]
+pub extern "C" fn n7_haptic_play(preset: u8) -> i64 {
+    trust::NHaptics::play_preset(preset)
 }

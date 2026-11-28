@@ -5,7 +5,10 @@
 //! data vault write-protection, and force purge on detected malware or ransomware.
 
 pub mod ai_engine;
+pub mod aslr;
 pub mod containment;
+pub mod ed25519;
+pub mod enclave;
 pub mod gfx_cert;
 pub mod keystore;
 pub mod permissions;

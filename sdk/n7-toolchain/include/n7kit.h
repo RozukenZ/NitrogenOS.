@@ -124,8 +124,38 @@ enum N7Syscall {
     /* Open Graphics Security Contracts & Certificates (Stage-73) */
     N7_SYS_GFX_CERT_ENROLL       = 0x0171,
     N7_SYS_GFX_CERT_VERIFY       = 0x0172,
-    N7_SYS_GFX_CERT_STATUS       = 0x0173
+    N7_SYS_GFX_CERT_STATUS       = 0x0173,
+    /* Physical Hardware Buttons API (2x Volume, 1x Power, 1x Fully Custom!) */
+    N7_SYS_BTN_SUBSCRIBE         = 0x0174,
+    N7_SYS_BTN_POLL_EVENT        = 0x0175,
+    N7_SYS_BTN_SET_CUSTOM_ACTION = 0x0176,
+    /* Live WebSocket (RFC 6455) & Ed25519 Nitrogen App Store (Stage-75) */
+    N7_SYS_WS_CONNECT            = 0x0177,
+    N7_SYS_WS_SEND               = 0x0178,
+    N7_SYS_WS_RECV               = 0x0179,
+    N7_SYS_STORE_INSTALL         = 0x017A,
+    /* Core Kernel Blocking Futex, Threads & 8 GiB Memory Pressure (Stage-76) */
+    N7_SYS_FUTEX_WAIT            = 0x017B,
+    N7_SYS_FUTEX_WAKE            = 0x017C,
+    N7_SYS_MEM_PRESSURE_QUERY    = 0x017D,
+    /* Mobile Power Wakelocks, Real RTC UTC, Sensor Hub & Multi-Touch MT-B (Stage-77) */
+    N7_SYS_WAKELOCK_ACQUIRE      = 0x017E,
+    N7_SYS_WAKELOCK_RELEASE      = 0x017F,
+    N7_SYS_RTC_GET_UNIX_UTC      = 0x0180,
+    N7_SYS_SENSOR_READ           = 0x0181,
+    N7_SYS_MULTITOUCH_POLL       = 0x0182,
+    /* Secure Enclave Biometrics, Anti-Snoop Clipboard, Binder/XPC & Haptics (Stage-78) */
+    N7_SYS_BIO_AUTHENTICATE      = 0x0183,
+    N7_SYS_CLIPBOARD_WRITE       = 0x0184,
+    N7_SYS_CLIPBOARD_READ        = 0x0185,
+    N7_SYS_BINDER_SEND_INTENT    = 0x0186,
+    N7_SYS_HAPTIC_PLAY           = 0x0187
 };
+
+#define N7_BTN_MASK_VOL_UP   (1u << 0)
+#define N7_BTN_MASK_VOL_DOWN (1u << 1)
+#define N7_BTN_MASK_POWER    (1u << 2)
+#define N7_BTN_MASK_CUSTOM   (1u << 3)
 
 #define N7_GFX_CAP_AURA_2D         (1u << 0)
 #define N7_GFX_CAP_VULKAN_1_2      (1u << 1)
@@ -235,6 +265,17 @@ uint32_t n7_gfx_supported_mask(void);
 int64_t  n7_gfx_create_context(uint8_t backend, uint16_t vram_budget_mib);
 int64_t  n7_gfx_wait_fence(uint32_t fence_id);
 int64_t  n7_gfx_cert_status(void);
+int64_t  n7_btn_subscribe(uint32_t mask);
+int64_t  n7_btn_poll_raw(void);
+int64_t  n7_ws_connect_default(void);
+int64_t  n7_store_install_slot(uint8_t catalog_idx);
+int64_t  n7_futex_wake(uintptr_t key, size_t max_wake);
+uint8_t  n7_memory_pressure_level(void);
+uint64_t n7_rtc_unix_utc(void);
+int64_t  n7_sensor_read_packed(void);
+int64_t  n7_multitouch_poll_packed(void);
+int64_t  n7_bio_authenticate(uint8_t kind);
+int64_t  n7_haptic_play(uint8_t preset);
 
 #ifdef __cplusplus
 }

@@ -1,6 +1,7 @@
 //! Stage-3 Open-Ecosystem Package Registry, Stage-53 `.app` Bundles, & Real Force-Purge Executor.
 
 pub mod app_bundle;
+pub mod store;
 
 use crate::security::policy::{BinaryOrigin, ProcessId};
 

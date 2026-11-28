@@ -148,3 +148,87 @@ pub unsafe fn switch_context(old: *mut TaskContext, new: *const TaskContext) {
 pub fn host_context_switch_count() -> u64 {
     HOST_CONTEXT_SWITCHES.load(core::sync::atomic::Ordering::Relaxed)
 }
+
+/// Stage-76: **Full Hardware Thread Context (`GPR + Full 32×128-bit FP/NEON + TTBR0_EL1/ASID + TLS + Stack Canary`)**!
+///
+/// Solves Audit Gap #3 (part A):
+/// - Preserves 100% backwards-compatibility with the 128-byte `TaskContext` at offset `0..128`.
+/// - Adds `neon_v: [[u64; 2]; 32]` (`v0..v31`, offsets `128..640`), `fpcr` (`640`), `fpsr` (`648`),
+///   `ttbr0_el1` (`656` for hardware per-PID ASID switching!), `tpidr_el0` (`664` thread-local storage),
+///   and `stack_canary` (`672` from `security::aslr`)!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, align(16))]
+pub struct FullHardwareContext {
+    pub gpr: TaskContext,
+    pub neon_v: [[u64; 2]; 32],
+    pub fpcr: u64,
+    pub fpsr: u64,
+    pub ttbr0_el1: u64,
+    pub tpidr_el0: u64,
+    pub stack_canary: u64,
+    pub simd_dirty: u8,
+    pub _pad: [u8; 7],
+}
+
+const _: () = assert!(core::mem::size_of::<FullHardwareContext>() == 688);
+
+impl FullHardwareContext {
+    pub fn new_user(
+        entry_point: VirtAddr,
+        stack_top: VirtAddr,
+        flags_or_spsr: u64,
+        ttbr0_el1: u64,
+        tpidr_el0: u64,
+        stack_canary: u64,
+    ) -> Result<Self, ContextError> {
+        let gpr = TaskContext::new_user_entry(entry_point, stack_top, flags_or_spsr)?;
+        Ok(Self {
+            gpr,
+            neon_v: [[0u64; 2]; 32],
+            fpcr: 0,
+            fpsr: 0,
+            ttbr0_el1,
+            tpidr_el0,
+            stack_canary,
+            simd_dirty: 0,
+            _pad: [0u8; 7],
+        })
+    }
+
+    /// Zero-scrubs all GPR, FP/NEON, TLS, and canary state on Force Purge (0 info leak!).
+    pub fn scrub_all(&mut self) {
+        self.gpr.scrub_registers();
+        self.neon_v = [[0u64; 2]; 32];
+        self.fpcr = 0;
+        self.fpsr = 0;
+        self.ttbr0_el1 = 0;
+        self.tpidr_el0 = 0;
+        self.stack_canary = 0;
+        self.simd_dirty = 0;
+    }
+}
+
+/// Dispatches full hardware context switch (`GPR + FP/NEON + TTBR0_EL1/ASID + TPIDR_EL0`)!
+///
+/// # Safety
+/// Both `old` and `new` must be valid aligned `FullHardwareContext` pointers.
+pub unsafe fn switch_full_context(old: *mut FullHardwareContext, new: *const FullHardwareContext) {
+    #[cfg(all(target_arch = "aarch64", target_os = "none"))]
+    {
+        crate::arch::aarch64::switch::switch_full_context_aarch64(old, new);
+    }
+
+    #[cfg(all(target_arch = "x86_64", target_os = "none"))]
+    {
+        crate::arch::x86_64::switch::switch_context_x86_64(
+            core::ptr::addr_of_mut!((*old).gpr),
+            core::ptr::addr_of!((*new).gpr),
+        );
+    }
+
+    #[cfg(not(target_os = "none"))]
+    {
+        let _ = (old, new);
+        HOST_CONTEXT_SWITCHES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
+}

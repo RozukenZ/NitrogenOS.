@@ -1,5 +1,7 @@
 //! Bare-metal synchronization primitives for `nitrogen-kernel`.
 
+pub mod futex;
+
 use core::cell::UnsafeCell;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicBool, Ordering};
