@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/f4bef247cf7b50c7\out\stage79_mp3_id3_cover_and_island_marquee-f4bef247cf7b50c7.d: tests\tests\stage79_mp3_id3_cover_and_island_marquee.rs
+
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/f4bef247cf7b50c7\out\stage79_mp3_id3_cover_and_island_marquee-f4bef247cf7b50c7.exe: tests\tests\stage79_mp3_id3_cover_and_island_marquee.rs
+
+tests\tests\stage79_mp3_id3_cover_and_island_marquee.rs:

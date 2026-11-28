@@ -3046,12 +3046,13 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
         // Stage-15: Auto-refresh the live hardware clock whenever a new minute ticks!
         ramfb::tick_live_clock(85, security::is_active());
 
-        // Stage-38/39/49: Non-blocking 4-period VirtIO-Sound PCM pump (Real Video NVID Audio OR Music!)
+        // Stage-38/39/49/79: Non-blocking 4-period VirtIO-Sound PCM pump + Live Marquee Ticker!
         {
-            let (is_playing, cur_idx, cur_track, vid_playing, vid_muted, vid_idx) = {
+            let (is_playing, island_expanded, cur_idx, cur_track, vid_playing, vid_muted, vid_idx) = {
                 let mgr = LIVE_APP_MGR.lock();
                 (
                     mgr.snap.music.playing,
+                    mgr.snap.music.island_expanded,
                     mgr.snap.music.current_track,
                     *mgr.snap.music.current(),
                     mgr.snap.photos.video.playing,
@@ -3070,7 +3071,12 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
             } else {
                 virtio_snd::pump_pcm_if_ready(cur_idx, &cur_track, is_playing)
             };
-            if is_playing {
+            let on_home = ramfb::active_app().is_none()
+                && !ramfb::is_modal_open()
+                && ramfb::active_permission_prompt().is_none();
+            let in_music_app = ramfb::active_app() == Some(ActiveApp::Music);
+            let marquee_live = (on_home && island_expanded) || in_music_app;
+            if is_playing || marquee_live {
                 /*
                  KODE LAMA STAGE-38..66 (DYNAMIC ISLAND BEKU SAAT SENTUH/GESER + HANYA 4 FPS — DIKOMEN BUAT BELAJAR!):
                  // if dt_ms >= 240 && !gesture.is_pressed() {
@@ -3078,32 +3084,34 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                  //     if let Some(bars) = real_spectrum { mgr.snap.music.spectrum_bars = bars; }
                  // }
                  //
-                 // KENAPA DIGANTI DI STAGE-67:
+                 // KENAPA DIGANTI DI STAGE-67 & STAGE-79:
                  // 1. `!gesture.is_pressed()` menghentikan animasi Dynamic Island total saat jari menyentuh/menggeser!
                  // 2. Interval `240 ms` (~4 FPS) membuat animasi bar kecil patah-patah! Kini memakai `33 ms` (~30 FPS)
-                 //    untuk Dynamic Island kecil + smooth `blend_real_spectrum()`, sementara layar penuh Music cukup `120 ms`!
+                 //    untuk Dynamic Island (termasuk looping marquee judul lagu!) & `50 ms` (~20 FPS) di Music App!
                  */
-                let on_home = ramfb::active_app().is_none()
-                    && !ramfb::is_modal_open()
-                    && ramfb::active_permission_prompt().is_none();
-                let target_tick_ms = if on_home { 33 } else { 120 };
+                let target_tick_ms = if on_home { 33 } else { 50 };
                 let dt_ms = hardware_uptime_ms(last_music_tick_counter);
                 if dt_ms >= target_tick_ms {
                     last_music_tick_counter = read_hardware_counter();
                     LAST_LIVE_MUSIC_CTR.store(last_music_tick_counter, core::sync::atomic::Ordering::Relaxed);
                     let snap = {
                         let mut mgr = LIVE_APP_MGR.lock();
-                        let prev_idx = mgr.snap.music.current_track;
-                        mgr.snap.music.advance_ms(dt_ms.min(1000) as u32);
-                        if mgr.snap.music.current_track != prev_idx {
-                            virtio_snd::reset_track_decoder(mgr.snap.music.current_track, 0);
-                        }
-                        if let Some(bars) = real_spectrum {
-                            mgr.snap.music.blend_real_spectrum(bars);
+                        if is_playing {
+                            let prev_idx = mgr.snap.music.current_track;
+                            mgr.snap.music.advance_ms(dt_ms.min(1000) as u32);
+                            if mgr.snap.music.current_track != prev_idx {
+                                virtio_snd::reset_track_decoder(mgr.snap.music.current_track, 0);
+                            }
+                            if let Some(bars) = real_spectrum {
+                                mgr.snap.music.blend_real_spectrum(bars);
+                            }
+                        } else {
+                            // Keep looping marquee smooth even while paused in Expanded Dynamic Island / Now Playing!
+                            mgr.snap.music.tick_marquee_ms(dt_ms.min(1000) as u32);
                         }
                         mgr.sync_status_snapshot()
                     };
-                    if ramfb::active_app() == Some(ActiveApp::Music) {
+                    if in_music_app {
                         ramfb::render_app_screen(
                             ActiveApp::Music,
                             snap.quick.battery_pct,

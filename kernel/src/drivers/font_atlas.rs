@@ -188,6 +188,350 @@ impl AtlasFont {
             cursor_x += isize::from(g.advance as i16);
         }
     }
+
+    /// Stage-79: Signed-x physical text renderer with STRICT horizontal clip window `[clip_min_x..clip_max_x)`.
+    /// Guarantees ZERO pixels ever escape outside cards, list rows, or the Expanded Dynamic Island!
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text_clipped_x(
+        &self,
+        canvas: &mut FramebufferCanvas<'_>,
+        x: isize,
+        y: usize,
+        clip_min_x: usize,
+        clip_max_x: usize,
+        text: &str,
+        color: Color,
+        alpha: u8,
+        shadow: bool,
+    ) {
+        if alpha == 0 {
+            return;
+        }
+        let cw = canvas.width();
+        let ch_h = canvas.height();
+        let cx_min = clip_min_x.min(cw) as isize;
+        let cx_max = clip_max_x.min(cw) as isize;
+        if cx_min >= cx_max {
+            return;
+        }
+        let shadow_col = Color::rgb(4, 8, 18);
+        let shadow_off = if self.line_height >= 120 { 4 } else { 2 };
+
+        let mut cursor_x = x;
+        for ch in text.chars() {
+            let Some(g) = self.find_glyph(ch) else {
+                cursor_x += (self.line_height / 3) as isize;
+                continue;
+            };
+            let gw = usize::from(g.w);
+            let gh = usize::from(g.h);
+            let base_off = g.offset as usize;
+            let gx0 = cursor_x + isize::from(g.x_off);
+            let gy0 = (y as isize) + isize::from(g.y_off);
+
+            // Fast horizontal reject when glyph lies completely outside [cx_min..cx_max)
+            let glyph_right = gx0 + (gw as isize) + shadow_off;
+            if glyph_right <= cx_min {
+                cursor_x += isize::from(g.advance as i16);
+                continue;
+            }
+            if gx0 >= cx_max {
+                break;
+            }
+
+            if gw > 0 && gh > 0 && base_off + gw * gh <= self.alpha_data.len() {
+                if shadow {
+                    for gy in 0..gh {
+                        let py = gy0 + (gy as isize) + shadow_off;
+                        if py < 0 || (py as usize) >= ch_h {
+                            continue;
+                        }
+                        let row_off = base_off + gy * gw;
+                        for gx in 0..gw {
+                            let px = gx0 + (gx as isize) + (shadow_off / 2);
+                            if px < cx_min || px >= cx_max {
+                                continue;
+                            }
+                            let a = self.alpha_data[row_off + gx];
+                            if a > 4 {
+                                let sa = ((u32::from(a) * u32::from(alpha) * 115) / 65025) as u8;
+                                if sa > 0 {
+                                    canvas.blend_pixel(px as usize, py as usize, shadow_col, sa);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                for gy in 0..gh {
+                    let py = gy0 + (gy as isize);
+                    if py < 0 || (py as usize) >= ch_h {
+                        continue;
+                    }
+                    let row_off = base_off + gy * gw;
+                    for gx in 0..gw {
+                        let px = gx0 + (gx as isize);
+                        if px < cx_min || px >= cx_max {
+                            continue;
+                        }
+                        let a = self.alpha_data[row_off + gx];
+                        if a == 0 {
+                            continue;
+                        }
+                        let eff_a = if alpha == 255 {
+                            a
+                        } else {
+                            ((u16::from(a) * u16::from(alpha)) / 255) as u8
+                        };
+                        if eff_a == 255 {
+                            canvas.put_pixel(px as usize, py as usize, color);
+                        } else if eff_a > 0 {
+                            canvas.blend_pixel(px as usize, py as usize, color, eff_a);
+                        }
+                    }
+                }
+            }
+            cursor_x += isize::from(g.advance as i16);
+        }
+    }
+}
+
+/// Stage-79: Pixel-exact horizontally clipped bitmap text renderer for `dpi_scale == 1` (`360x640`).
+#[allow(clippy::too_many_arguments)]
+fn draw_modern_text_clipped_x_px(
+    canvas: &mut FramebufferCanvas<'_>,
+    x: isize,
+    y: usize,
+    scale: usize,
+    clip_min_x: usize,
+    clip_max_x: usize,
+    text: &str,
+    color: Color,
+    alpha: u8,
+) {
+    if alpha == 0 {
+        return;
+    }
+    let scale = scale.max(1);
+    let cw = canvas.width();
+    let ch_h = canvas.height();
+    let cx_min = clip_min_x.min(cw) as isize;
+    let cx_max = clip_max_x.min(cw) as isize;
+    if cx_min >= cx_max {
+        return;
+    }
+    let mut cursor_x = x;
+    for ch in text.chars() {
+        let (adv, rows) = crate::drivers::font_modern::modern_glyph(ch);
+        let glyph_w = (adv * scale) as isize;
+        if cursor_x + glyph_w <= cx_min {
+            cursor_x += ((adv + 1) * scale) as isize;
+            continue;
+        }
+        if cursor_x >= cx_max {
+            break;
+        }
+        let left_bit: u8 = if adv >= 7 { 6 } else { 5 };
+        for (ry, &bits) in rows.iter().enumerate() {
+            if bits == 0 {
+                continue;
+            }
+            for col in 0..adv {
+                if col > usize::from(left_bit) {
+                    continue;
+                }
+                let mask = 1u8 << (left_bit - (col as u8));
+                if (bits & mask) == 0 {
+                    continue;
+                }
+                for sy in 0..scale {
+                    let py = y + ry * scale + sy;
+                    if py >= ch_h {
+                        continue;
+                    }
+                    for sx in 0..scale {
+                        let px = cursor_x + ((col * scale + sx) as isize);
+                        if px < cx_min || px >= cx_max {
+                            continue;
+                        }
+                        if alpha == 255 {
+                            canvas.put_pixel(px as usize, py, color);
+                        } else {
+                            canvas.blend_pixel(px as usize, py, color, alpha);
+                        }
+                    }
+                }
+            }
+        }
+        cursor_x += ((adv + 1) * scale) as isize;
+    }
+}
+
+/// Stage-79: Measures rendered width of `text` in physical pixels for the active canvas DPI & font tier.
+pub fn measure_ui_text_px(canvas: &FramebufferCanvas<'_>, text: &str, tier: UiFontSize) -> usize {
+    let s = canvas.dpi_scale();
+    if s >= 2 {
+        return font_for_tier(tier).measure_width(text);
+    }
+    let scale = match tier {
+        UiFontSize::Small => 1,
+        UiFontSize::Medium => 2,
+        UiFontSize::Large | UiFontSize::HeroClock => 3,
+    };
+    crate::drivers::font_modern::measure_modern_text(text).saturating_mul(scale)
+}
+
+/// Stage-79: DPI-aware horizontally clipped text renderer — strictly clips to `[clip_min_dp..clip_max_dp)`.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_ui_text_clipped_x(
+    canvas: &mut FramebufferCanvas<'_>,
+    logical_x: i32,
+    logical_y: usize,
+    clip_min_dp: usize,
+    clip_max_dp: usize,
+    text: &str,
+    tier: UiFontSize,
+    color: Color,
+    alpha: u8,
+    shadow: bool,
+) {
+    let s = canvas.dpi_scale();
+    let phys_min = clip_min_dp.saturating_mul(s);
+    let phys_max = clip_max_dp.saturating_mul(s);
+    if s >= 2 {
+        let font = font_for_tier(tier);
+        font.draw_text_clipped_x(
+            canvas,
+            (logical_x as isize) * (s as isize),
+            logical_y * s,
+            phys_min,
+            phys_max,
+            text,
+            color,
+            alpha,
+            shadow,
+        );
+        return;
+    }
+    let scale = match tier {
+        UiFontSize::Small => 1,
+        UiFontSize::Medium => 2,
+        UiFontSize::Large | UiFontSize::HeroClock => 3,
+    };
+    if shadow {
+        draw_modern_text_clipped_x_px(
+            canvas,
+            (logical_x as isize) + 1,
+            logical_y + 1,
+            scale,
+            phys_min,
+            phys_max,
+            text,
+            Color::rgb(6, 9, 16),
+            alpha / 2,
+        );
+    }
+    draw_modern_text_clipped_x_px(
+        canvas,
+        logical_x as isize,
+        logical_y,
+        scale,
+        phys_min,
+        phys_max,
+        text,
+        color,
+        alpha,
+    );
+}
+
+/// Stage-79: DPI-aware **Strict-Clipped Right-to-Left Looping Marquee** text renderer!
+/// - If `text` fits inside `box_w_dp`: renders centered cleanly inside `[box_x_dp .. box_x_dp + box_w_dp)`.
+/// - If `text` overflows `box_w_dp`: glides smoothly right-to-left (exits left edge, re-enters from right edge,
+///   looping continuously at `34 dp/sec`) while strictly clipping every single pixel to `[box_x_dp .. box_x_dp + box_w_dp)`.
+/// - Returns the computed physical `draw_x` coordinate (useful for deterministic unit tests!).
+#[allow(clippy::too_many_arguments)]
+pub fn draw_ui_text_marquee(
+    canvas: &mut FramebufferCanvas<'_>,
+    box_x_dp: usize,
+    box_w_dp: usize,
+    logical_y: usize,
+    text: &str,
+    tier: UiFontSize,
+    color: Color,
+    alpha: u8,
+    shadow: bool,
+    anim_ms: u32,
+) -> i32 {
+    if box_w_dp == 0 || text.is_empty() {
+        return (box_x_dp * canvas.dpi_scale()) as i32;
+    }
+    let s = canvas.dpi_scale();
+    let box_x_px = box_x_dp.saturating_mul(s);
+    let box_w_px = box_w_dp.saturating_mul(s);
+    let clip_min = box_x_px;
+    let clip_max = box_x_px.saturating_add(box_w_px);
+    let text_w_px = measure_ui_text_px(canvas, text, tier);
+
+    let draw_x_px: isize = if text_w_px <= box_w_px {
+        (box_x_px + (box_w_px - text_w_px) / 2) as isize
+    } else {
+        // Smooth right-to-left continuous loop:
+        // At `anim_ms == 0`, starts readable at `box_x_px`, glides left until fully exited,
+        // then re-enters seamlessly from the right edge (`box_x_px + box_w_px`) and loops forever!
+        let gap_px = 16usize.saturating_mul(s);
+        let cycle_px = box_w_px.saturating_add(text_w_px).saturating_add(gap_px).max(1);
+        let speed_px_per_sec = 34usize.saturating_mul(s);
+        let travel_px = ((u64::from(anim_ms) * (speed_px_per_sec as u64)) / 1000) as usize;
+        let phase_px = (box_w_px.saturating_add(travel_px)) % cycle_px;
+        (box_x_px as isize) + (box_w_px as isize) - (phase_px as isize)
+    };
+
+    if s >= 2 {
+        let font = font_for_tier(tier);
+        font.draw_text_clipped_x(
+            canvas,
+            draw_x_px,
+            logical_y * s,
+            clip_min,
+            clip_max,
+            text,
+            color,
+            alpha,
+            shadow,
+        );
+    } else {
+        let scale = match tier {
+            UiFontSize::Small => 1,
+            UiFontSize::Medium => 2,
+            UiFontSize::Large | UiFontSize::HeroClock => 3,
+        };
+        if shadow {
+            draw_modern_text_clipped_x_px(
+                canvas,
+                draw_x_px + 1,
+                logical_y + 1,
+                scale,
+                clip_min,
+                clip_max,
+                text,
+                Color::rgb(6, 9, 16),
+                alpha / 2,
+            );
+        }
+        draw_modern_text_clipped_x_px(
+            canvas,
+            draw_x_px,
+            logical_y,
+            scale,
+            clip_min,
+            clip_max,
+            text,
+            color,
+            alpha,
+        );
+    }
+
+    draw_x_px as i32
 }
 
 pub const fn font_for_tier(tier: UiFontSize) -> &'static AtlasFont {

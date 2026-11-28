@@ -4,10 +4,13 @@
 //! - Gambar 2 (`MusicViewMode::Library`): Pop-Up Sheet with `[ Playlist | Music ]` Segmented Pills,
 //!   Smooth Vertical Scroll List, Spotify-Style `+ Create Playlist` (Touch QWERTY), & Add-to-Playlist!
 
+use crate::audio::assets_audio::{packed_cover_for_track, PackedCoverArt};
 use crate::audio::{
     format_mm_ss, LibraryTab, MusicState, MusicViewMode, MAX_PLAYLISTS, MAX_TRACKS_PER_PLAYLIST,
 };
-use crate::drivers::font_atlas::{draw_ui_text, draw_ui_text_centered, UiFontSize};
+use crate::drivers::font_atlas::{
+    draw_ui_text, draw_ui_text_centered, draw_ui_text_clipped_x, draw_ui_text_marquee, UiFontSize,
+};
 use crate::drivers::framebuffer::{Color, FramebufferCanvas};
 use crate::ui::{assets, SystemQuickState};
 
@@ -70,6 +73,81 @@ pub fn music_island_scrub_ratio_for_x(x: u16) -> u32 {
     (((ux - MUSIC_ISLAND_TRACK_X) * 1000) / MUSIC_ISLAND_TRACK_W.max(1)).min(1000) as u32
 }
 
+/// Stage-79: Pure `#![no_std]` zero-division 16.16 DDA rounded-corner blitter for real MP3 ID3v2 `APIC`
+/// embedded cover art (`128x128 RGB565 LE` -> BGRA framebuffer pixels with crisp rounded corners)!
+pub fn blit_rgb565_cover_rounded(
+    canvas: &mut FramebufferCanvas<'_>,
+    x: usize,
+    y: usize,
+    w: usize,
+    h: usize,
+    radius: usize,
+    cover: PackedCoverArt,
+) {
+    let src_w = usize::from(cover.width);
+    let src_h = usize::from(cover.height);
+    if w == 0 || h == 0 || src_w == 0 || src_h == 0 || cover.rgb565_le.len() < src_w * src_h * 2 {
+        return;
+    }
+    let cw = canvas.width();
+    let ch = canvas.height();
+    let r = radius.min(w / 2).min(h / 2);
+    let r_sq = (r as i64) * (r as i64);
+
+    let step_x_fp = ((src_w as u64) << 16) / (w as u64);
+    let step_y_fp = ((src_h as u64) << 16) / (h as u64);
+
+    let max_dy = h.min(ch.saturating_sub(y));
+    let max_dx = w.min(cw.saturating_sub(x));
+
+    for dy in 0..max_dy {
+        let sy = ((((dy as u64) * step_y_fp) >> 16) as usize).min(src_h - 1);
+        let row_base = sy * src_w;
+        let py = y + dy;
+
+        let in_top_corner = r > 0 && dy < r;
+        let in_bot_corner = r > 0 && dy >= h - r;
+        let cy_off = if in_top_corner {
+            (r - 1 - dy) as i64
+        } else if in_bot_corner {
+            (dy - (h - r)) as i64
+        } else {
+            0
+        };
+        let cy_sq = cy_off * cy_off;
+
+        let mut sx_fp = 0u64;
+        for dx in 0..max_dx {
+            if in_top_corner || in_bot_corner {
+                if dx < r {
+                    let cx_off = (r - 1 - dx) as i64;
+                    if cx_off * cx_off + cy_sq > r_sq {
+                        sx_fp += step_x_fp;
+                        continue;
+                    }
+                } else if dx >= w - r {
+                    let cx_off = (dx - (w - r)) as i64;
+                    if cx_off * cx_off + cy_sq > r_sq {
+                        sx_fp += step_x_fp;
+                        continue;
+                    }
+                }
+            }
+            let sx = ((sx_fp >> 16) as usize).min(src_w - 1);
+            let off = (row_base + sx) * 2;
+            let px565 = u16::from_le_bytes([cover.rgb565_le[off], cover.rgb565_le[off + 1]]);
+            let r5 = ((px565 >> 11) & 0x1F) as u8;
+            let g6 = ((px565 >> 5) & 0x3F) as u8;
+            let b5 = (px565 & 0x1F) as u8;
+            let r8 = (r5 << 3) | (r5 >> 2);
+            let g8 = (g6 << 2) | (g6 >> 4);
+            let b8 = (b5 << 3) | (b5 >> 2);
+            canvas.put_pixel(x + dx, py, Color::rgb(r8, g8, b8));
+            sx_fp += step_x_fp;
+        }
+    }
+}
+
 /// Stage-52: Renders the **Double-Tap Expanded Full Music Dynamic Island** on the Home Screen!
 /// Matches user's mockup (`media_1795519408297_cd9a0d82.png`) with OLED Black Dynamic Island styling:
 /// - Top-left: Large rounded Album Art Thumbnail + live pulsing vinyl beat disc (`70..162, 18..112 dp`)
@@ -123,96 +201,108 @@ pub fn render_expanded_music_dynamic_island(
     let ty = 18usize;
     let tw = 92usize;
     let th = 94usize;
-    canvas.fill_rounded_rect(tx * s, ty * s, tw * s, th * s, 20 * s, tr.cover_primary);
-    canvas.fill_rounded_rect_alpha(
-        (tx + 4) * s,
-        (ty + th / 2) * s,
-        (tw - 8) * s,
-        (th / 2 - 4) * s,
-        16 * s,
-        tr.cover_secondary,
-        175,
-    );
-    canvas.fill_rounded_rect_alpha(
-        (tx + 8) * s,
-        (ty + 6) * s,
-        (tw - 16) * s,
-        26 * s,
-        12 * s,
-        Color::TEXT_PRIMARY,
-        36,
-    );
-    // Mini pulsing beat-reactive vinyl disc inside thumbnail (exact signature of Music app!)
-    let vcx = tx + tw / 2;
-    let vcy = ty + th / 2;
-    let beat_boost = if music.playing {
-        usize::from(music.spectrum_bars[0]) / 20
+    if let Some(cov) = tr.cover_asset_idx.and_then(packed_cover_for_track) {
+        // Stage-79: Real MP3 ID3v2 APIC embedded album cover art blitted with crisp rounded corners!
+        blit_rgb565_cover_rounded(canvas, tx * s, ty * s, tw * s, th * s, 20 * s, cov);
+        canvas.stroke_rounded_rect_glass(tx * s, ty * s, tw * s, th * s, 20 * s, 45, 95);
     } else {
-        0
-    };
-    let vr = 24 + beat_boost;
-    canvas.fill_rounded_rect_alpha(
-        (vcx - vr) * s,
-        (vcy - vr) * s,
-        (vr * 2) * s,
-        (vr * 2) * s,
-        vr * s,
-        Color::TEXT_PRIMARY,
-        46,
-    );
-    canvas.fill_rounded_rect_alpha(
-        (vcx - 19) * s,
-        (vcy - 19) * s,
-        38 * s,
-        38 * s,
-        19 * s,
-        Color::rgb(14, 18, 30),
-        205,
-    );
-    canvas.fill_rounded_rect(
-        (vcx - 8) * s,
-        (vcy - 8) * s,
-        16 * s,
-        16 * s,
-        8 * s,
-        tr.cover_secondary,
-    );
-    canvas.fill_rounded_rect((vcx - 3) * s, (vcy - 3) * s, 6 * s, 6 * s, 3 * s, Color::TEXT_PRIMARY);
+        // Graceful vinyl disc fallback ONLY when MP3 file has no embedded APIC image (e.g. Nitrogen_Zenith.mp3)
+        canvas.fill_rounded_rect(tx * s, ty * s, tw * s, th * s, 20 * s, tr.cover_primary);
+        canvas.fill_rounded_rect_alpha(
+            (tx + 4) * s,
+            (ty + th / 2) * s,
+            (tw - 8) * s,
+            (th / 2 - 4) * s,
+            16 * s,
+            tr.cover_secondary,
+            175,
+        );
+        canvas.fill_rounded_rect_alpha(
+            (tx + 8) * s,
+            (ty + 6) * s,
+            (tw - 16) * s,
+            26 * s,
+            12 * s,
+            Color::TEXT_PRIMARY,
+            36,
+        );
+        // Mini pulsing beat-reactive vinyl disc inside thumbnail (exact signature of Music app!)
+        let vcx = tx + tw / 2;
+        let vcy = ty + th / 2;
+        let beat_boost = if music.playing {
+            usize::from(music.spectrum_bars[0]) / 20
+        } else {
+            0
+        };
+        let vr = 24 + beat_boost;
+        canvas.fill_rounded_rect_alpha(
+            (vcx - vr) * s,
+            (vcy - vr) * s,
+            (vr * 2) * s,
+            (vr * 2) * s,
+            vr * s,
+            Color::TEXT_PRIMARY,
+            46,
+        );
+        canvas.fill_rounded_rect_alpha(
+            (vcx - 19) * s,
+            (vcy - 19) * s,
+            38 * s,
+            38 * s,
+            19 * s,
+            Color::rgb(14, 18, 30),
+            205,
+        );
+        canvas.fill_rounded_rect(
+            (vcx - 8) * s,
+            (vcy - 8) * s,
+            16 * s,
+            16 * s,
+            8 * s,
+            tr.cover_secondary,
+        );
+        canvas.fill_rounded_rect((vcx - 3) * s, (vcy - 3) * s, 6 * s, 6 * s, 3 * s, Color::TEXT_PRIMARY);
+    }
 
-    // 3. Top-Right: Track Title (`Judul Musik`) & Artist (`Nama Penyanyi`) (`x = 172..294`)
-    let title_full = tr.title_str();
-    let title_disp = if title_full.len() > 14 {
-        &title_full[..14]
-    } else {
-        title_full
-    };
-    let artist_full = tr.artist_str();
-    let artist_disp = if artist_full.len() > 16 {
-        &artist_full[..16]
-    } else {
-        artist_full
-    };
-    draw_ui_text_centered(
+    // 3. Top-Right: Track Title (`Judul Musik`) & Artist (`Nama Penyanyi`) (`x = 170..294`, `w = 124 dp`)
+    /*
+     KODE LAMA STAGE-52..78 (UNCLIPPED `draw_ui_text_centered` — JUDUL LAGU TEMBUS KELUAR KOTAK DYNAMIC ISLAND!):
+     // let title_full = tr.title_str();
+     // let title_disp = if title_full.len() > 14 { &title_full[..14] } else { title_full };
+     // let artist_full = tr.artist_str();
+     // let artist_disp = if artist_full.len() > 16 { &artist_full[..16] } else { artist_full };
+     // draw_ui_text_centered(canvas, 170, 124, 24, title_disp, UiFontSize::Medium, Color::TEXT_PRIMARY, 255, false);
+     // draw_ui_text_centered(canvas, 170, 124, 48, artist_disp, UiFontSize::Small, Color::rgb(174, 182, 198), 240, false);
+     //
+     // KENAPA DIGANTI DI STAGE-79:
+     // `UiFontSize::Medium` untuk 14 karakter lebarnya ~168 dp > kotak 124 dp, sehingga piksel huruf tembus keluar
+     // ke kanan melewati batas kartu Dynamic Island (`x = 302`)! Kini memakai `draw_ui_text_marquee()` dengan
+     // strict pixel-exact horizontal clipping `[170..294)` + animasi berjalan halus kanan -> kiri looping terus!
+     */
+    let anim_ms = music.marquee_anim_ms();
+    let _ = draw_ui_text_marquee(
         canvas,
         170,
         124,
         24,
-        title_disp,
+        tr.title_str(),
         UiFontSize::Medium,
         Color::TEXT_PRIMARY,
         255,
         false,
+        anim_ms,
     );
-    draw_ui_text_centered(
+    let _ = draw_ui_text_marquee(
         canvas,
         170,
         124,
         48,
-        artist_disp,
+        tr.artist_str(),
         UiFontSize::Small,
         Color::rgb(174, 182, 198),
         240,
         false,
+        anim_ms,
     );
 
     // 4. Top-Right Animated Pill (`"Animasi yang sama di musik"`, `x = 170..294, y = 72..110 dp`)
@@ -521,56 +611,72 @@ fn draw_now_playing_view(canvas: &mut FramebufferCanvas<'_>, music: &MusicState)
     let th = 290usize;
     // Soft ambient shadow
     canvas.fill_rounded_rect_alpha((tx + 2) * s, (ty + 5) * s, tw * s, th * s, 26 * s, Color::rgb(12, 16, 28), 48);
-    // Base cover gradient card
-    canvas.fill_rounded_rect(tx * s, ty * s, tw * s, th * s, 26 * s, tr.cover_primary);
-    canvas.fill_rounded_rect_alpha(
-        (tx + 8) * s,
-        (ty + th / 2) * s,
-        (tw - 16) * s,
-        (th / 2 - 8) * s,
-        22 * s,
-        tr.cover_secondary,
-        165,
-    );
-    // Subtle frosted highlight sheen on upper half
-    canvas.fill_rounded_rect_alpha((tx + 14) * s, (ty + 14) * s, (tw - 28) * s, 72 * s, 18 * s, Color::TEXT_PRIMARY, 32);
-
-    // Center stylized vinyl / reactive beat disc inside thumbnail!
     let cx = tx + tw / 2;
-    let cy = ty + th / 2 - 6;
-    let beat_boost = if music.playing {
-        usize::from(music.spectrum_bars[0]) / 10
+    if let Some(cov) = tr.cover_asset_idx.and_then(packed_cover_for_track) {
+        // Stage-79: Render REAL embedded MP3 ID3v2 APIC cover art directly in Now Playing!
+        blit_rgb565_cover_rounded(canvas, tx * s, ty * s, tw * s, th * s, 26 * s, cov);
+        // Subtle bottom dark glass scrim so live 5-bar beat visualizer pops cleanly over bright covers
+        canvas.fill_rounded_rect_alpha(
+            (tx + 8) * s,
+            (ty + th - 58) * s,
+            (tw - 16) * s,
+            50 * s,
+            18 * s,
+            Color::rgb(8, 10, 18),
+            125,
+        );
+        canvas.stroke_rounded_rect_glass(tx * s, ty * s, tw * s, th * s, 26 * s, 45, 95);
     } else {
-        0
-    };
-    let outer_r = 68 + beat_boost;
-    canvas.fill_rounded_rect_alpha(
-        (cx - outer_r) * s,
-        (cy - outer_r) * s,
-        (outer_r * 2) * s,
-        (outer_r * 2) * s,
-        outer_r * s,
-        Color::TEXT_PRIMARY,
-        42,
-    );
-    canvas.fill_rounded_rect_alpha(
-        (cx - 52) * s,
-        (cy - 52) * s,
-        104 * s,
-        104 * s,
-        52 * s,
-        Color::rgb(14, 18, 30),
-        195,
-    );
-    canvas.fill_rounded_rect(
-        (cx - 20) * s,
-        (cy - 20) * s,
-        40 * s,
-        40 * s,
-        20 * s,
-        tr.cover_secondary,
-    );
-    canvas.fill_rounded_rect((cx - 6) * s, (cy - 6) * s, 12 * s, 12 * s, 6 * s, Color::TEXT_PRIMARY);
+        // Base cover gradient card + stylized vinyl disc fallback ONLY when MP3 has no APIC cover
+        canvas.fill_rounded_rect(tx * s, ty * s, tw * s, th * s, 26 * s, tr.cover_primary);
+        canvas.fill_rounded_rect_alpha(
+            (tx + 8) * s,
+            (ty + th / 2) * s,
+            (tw - 16) * s,
+            (th / 2 - 8) * s,
+            22 * s,
+            tr.cover_secondary,
+            165,
+        );
+        // Subtle frosted highlight sheen on upper half
+        canvas.fill_rounded_rect_alpha((tx + 14) * s, (ty + 14) * s, (tw - 28) * s, 72 * s, 18 * s, Color::TEXT_PRIMARY, 32);
+
+        // Center stylized vinyl / reactive beat disc inside thumbnail!
+        let cy = ty + th / 2 - 6;
+        let beat_boost = if music.playing {
+            usize::from(music.spectrum_bars[0]) / 10
+        } else {
+            0
+        };
+        let outer_r = 68 + beat_boost;
+        canvas.fill_rounded_rect_alpha(
+            (cx - outer_r) * s,
+            (cy - outer_r) * s,
+            (outer_r * 2) * s,
+            (outer_r * 2) * s,
+            outer_r * s,
+            Color::TEXT_PRIMARY,
+            42,
+        );
+        canvas.fill_rounded_rect_alpha(
+            (cx - 52) * s,
+            (cy - 52) * s,
+            104 * s,
+            104 * s,
+            52 * s,
+            Color::rgb(14, 18, 30),
+            195,
+        );
+        canvas.fill_rounded_rect(
+            (cx - 20) * s,
+            (cy - 20) * s,
+            40 * s,
+            40 * s,
+            20 * s,
+            tr.cover_secondary,
+        );
+        canvas.fill_rounded_rect((cx - 6) * s, (cy - 6) * s, 12 * s, 12 * s, 6 * s, Color::TEXT_PRIMARY);
+    }
 
     // Mini 5-bar live beat visualizer at bottom of thumbnail
     let vis_base_y = ty + th - 26;
@@ -612,28 +718,38 @@ fn draw_now_playing_view(canvas: &mut FramebufferCanvas<'_>, music: &MusicState)
         }
     }
 
-    // 2. Centered Track Title (`Judul Musik`) & Artist (`Nama Penyanyi`) (`y = 406..472 dp`)
-    draw_ui_text_centered(
+    // 2. Centered / Clipped Looping Marquee Track Title (`Judul Musik`) & Artist (`Nama Penyanyi`) (`y = 406..472 dp`)
+    /*
+     KODE LAMA STAGE-38..78 (UNCLIPPED `draw_ui_text_centered` — JUDUL PANJANG KELUAR LAYAR!):
+     // draw_ui_text_centered(canvas, 16, lw - 32, 406, tr.title_str(), UiFontSize::Large, MUSIC_TEXT_DARK, 255, false);
+     // draw_ui_text_centered(canvas, 16, lw - 32, 444, tr.artist_str(), UiFontSize::Medium, MUSIC_TEXT_SUBTLE, 245, false);
+     // KENAPA DIGANTI DI STAGE-79:
+     // Judul MP3 asli hingga 64 karakter kini digulirkan halus kanan->kiri (marquee looping) & terpotong rapi!
+     */
+    let anim_ms = music.marquee_anim_ms();
+    let _ = draw_ui_text_marquee(
         canvas,
-        16,
-        lw - 32,
+        18,
+        lw.saturating_sub(36),
         406,
         tr.title_str(),
         UiFontSize::Large,
         MUSIC_TEXT_DARK,
         255,
         false,
+        anim_ms,
     );
-    draw_ui_text_centered(
+    let _ = draw_ui_text_marquee(
         canvas,
-        16,
-        lw - 32,
+        18,
+        lw.saturating_sub(36),
         444,
         tr.artist_str(),
         UiFontSize::Medium,
         MUSIC_TEXT_SUBTLE,
         245,
         false,
+        anim_ms,
     );
 
     // 3. Modern Frosted Duration & Seek Bar Pill (`x = 12..348, y = 486..534 dp`) — Red-Orange Glow!
@@ -840,22 +956,49 @@ fn draw_track_row(
     if is_current {
         canvas.stroke_rounded_rect_glass(x * s, y * s, w * s, 56 * s, 16 * s, 55, 110);
     }
-    // Mini album cover art square
-    canvas.fill_rounded_rect((x + 10) * s, (y + 8) * s, 40 * s, 40 * s, 10 * s, tr.cover_primary);
-    draw_ui_text_centered(
+    // Mini album cover art square (`40x40 dp`) — real embedded MP3 cover art when available!
+    if let Some(cov) = tr.cover_asset_idx.and_then(packed_cover_for_track) {
+        blit_rgb565_cover_rounded(canvas, (x + 10) * s, (y + 8) * s, 40 * s, 40 * s, 10 * s, cov);
+    } else {
+        canvas.fill_rounded_rect((x + 10) * s, (y + 8) * s, 40 * s, 40 * s, 10 * s, tr.cover_primary);
+        draw_ui_text_centered(
+            canvas,
+            x + 10,
+            40,
+            y + 21,
+            tr.format.badge(),
+            UiFontSize::Small,
+            Color::TEXT_PRIMARY,
+            255,
+            false,
+        );
+    }
+    // Track Title + Artist strictly clipped before duration (`x + w - 90`) so long titles never collide!
+    let text_clip_max = x + w.saturating_sub(90);
+    draw_ui_text_clipped_x(
         canvas,
-        x + 10,
-        40,
-        y + 21,
-        tr.format.badge(),
+        (x + 58) as i32,
+        y + 10,
+        x + 58,
+        text_clip_max,
+        tr.title_str(),
         UiFontSize::Small,
-        Color::TEXT_PRIMARY,
+        MUSIC_TEXT_DARK,
         255,
         false,
     );
-    // Track Title + Artist
-    draw_ui_text(canvas, x + 58, y + 10, tr.title_str(), UiFontSize::Small, MUSIC_TEXT_DARK, 255, false);
-    draw_ui_text(canvas, x + 58, y + 32, tr.artist_str(), UiFontSize::Small, MUSIC_TEXT_SUBTLE, 240, false);
+    draw_ui_text_clipped_x(
+        canvas,
+        (x + 58) as i32,
+        y + 32,
+        x + 58,
+        text_clip_max,
+        tr.artist_str(),
+        UiFontSize::Small,
+        MUSIC_TEXT_SUBTLE,
+        240,
+        false,
+    );
 
     // Duration + Action Circle (`+` Add to Playlist OR `-` Remove from Playlist)
     let mut dbuf = [0u8; 8];

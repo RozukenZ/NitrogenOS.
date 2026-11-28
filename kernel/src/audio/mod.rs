@@ -146,6 +146,266 @@ pub struct ParsedAudioHeader {
     pub bitrate_kbps: u16,
 }
 
+/// Stage-79: Pure `#![no_std]` zero-heap ID3v2.3 / ID3v2.4 metadata & embedded `APIC` cover-art descriptor!
+/// Reads real MP3 tags directly from raw file bytes:
+/// - `TIT2` (Song Title, ISO-8859-1 / UTF-8 / UTF-16 LE & BE)
+/// - `TPE1` (Lead Performer / Artist / Penyanyi)
+/// - `TALB` (Album Name)
+/// - `APIC` (Attached Picture — locates exact raw PNG/JPEG cover payload offset & length!)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParsedId3v2Metadata {
+    pub version_major: u8,
+    pub tag_total_bytes: usize,
+    pub title: [u8; 64],
+    pub title_len: u8,
+    pub artist: [u8; 32],
+    pub artist_len: u8,
+    pub album: [u8; 32],
+    pub album_len: u8,
+    pub has_apic: bool,
+    pub apic_image_offset: usize,
+    pub apic_image_len: usize,
+    pub apic_is_png: bool,
+    pub apic_is_jpeg: bool,
+}
+
+impl ParsedId3v2Metadata {
+    pub const fn empty() -> Self {
+        Self {
+            version_major: 0,
+            tag_total_bytes: 0,
+            title: [0u8; 64],
+            title_len: 0,
+            artist: [0u8; 32],
+            artist_len: 0,
+            album: [0u8; 32],
+            album_len: 0,
+            has_apic: false,
+            apic_image_offset: 0,
+            apic_image_len: 0,
+            apic_is_png: false,
+            apic_is_jpeg: false,
+        }
+    }
+
+    pub fn title_str(&self) -> &str {
+        core::str::from_utf8(&self.title[..usize::from(self.title_len).min(64)]).unwrap_or("")
+    }
+
+    pub fn artist_str(&self) -> &str {
+        core::str::from_utf8(&self.artist[..usize::from(self.artist_len).min(32)]).unwrap_or("")
+    }
+
+    pub fn album_str(&self) -> &str {
+        core::str::from_utf8(&self.album[..usize::from(self.album_len).min(32)]).unwrap_or("")
+    }
+}
+
+#[inline]
+fn decode_synchsafe_u32(b: &[u8]) -> usize {
+    if b.len() < 4 {
+        return 0;
+    }
+    ((usize::from(b[0] & 0x7F)) << 21)
+        | ((usize::from(b[1] & 0x7F)) << 14)
+        | ((usize::from(b[2] & 0x7F)) << 7)
+        | usize::from(b[3] & 0x7F)
+}
+
+/// Decodes an ID3v2 text frame payload (`encoding` byte + ISO-8859-1 / UTF-8 / UTF-16 LE or BE)
+/// into clean printable ASCII bytes inside `out` (returns written byte length).
+fn decode_id3_text_payload(payload: &[u8], out: &mut [u8]) -> usize {
+    if payload.len() < 2 || out.is_empty() {
+        return 0;
+    }
+    let enc = payload[0];
+    let body = &payload[1..];
+    let mut w = 0usize;
+
+    let push_ch = |buf: &mut [u8], len: &mut usize, cp: u32| {
+        if *len >= buf.len() {
+            return;
+        }
+        let b = match cp {
+            0x20..=0x7E => cp as u8,
+            0x2018 | 0x2019 => b'\'',
+            0x201C | 0x201D => b'"',
+            0x2013 | 0x2014 => b'-',
+            _ => return,
+        };
+        buf[*len] = b;
+        *len += 1;
+    };
+
+    match enc {
+        // 0 = ISO-8859-1, 3 = UTF-8
+        0 | 3 => {
+            if enc == 3 {
+                if let Ok(s) = core::str::from_utf8(body) {
+                    for ch in s.chars() {
+                        if ch == '\0' {
+                            break;
+                        }
+                        push_ch(out, &mut w, ch as u32);
+                    }
+                } else {
+                    for &b in body {
+                        if b == 0 {
+                            break;
+                        }
+                        push_ch(out, &mut w, u32::from(b));
+                    }
+                }
+            } else {
+                for &b in body {
+                    if b == 0 {
+                        break;
+                    }
+                    push_ch(out, &mut w, u32::from(b));
+                }
+            }
+        }
+        // 1 = UTF-16 with BOM, 2 = UTF-16BE without BOM
+        1 | 2 => {
+            let (little_endian, start) = if enc == 1 && body.len() >= 2 {
+                if body[0] == 0xFF && body[1] == 0xFE {
+                    (true, 2usize)
+                } else if body[0] == 0xFE && body[1] == 0xFF {
+                    (false, 2usize)
+                } else {
+                    (true, 0usize)
+                }
+            } else {
+                (false, 0usize)
+            };
+            let mut i = start;
+            while i + 1 < body.len() {
+                let u = if little_endian {
+                    u16::from_le_bytes([body[i], body[i + 1]])
+                } else {
+                    u16::from_be_bytes([body[i], body[i + 1]])
+                };
+                if u == 0 {
+                    break;
+                }
+                push_ch(out, &mut w, u32::from(u));
+                i += 2;
+            }
+        }
+        _ => {}
+    }
+
+    // Trim trailing spaces
+    while w > 0 && out[w - 1] == b' ' {
+        w -= 1;
+    }
+    w
+}
+
+/// Stage-79: Parses real ID3v2.3 & ID3v2.4 metadata (`TIT2`, `TPE1`, `TALB`, & `APIC` PNG/JPEG cover art)
+/// directly from raw `.mp3` bytes in pure `#![no_std]` with zero heap allocation!
+pub fn parse_mp3_id3v2(data: &[u8]) -> Option<ParsedId3v2Metadata> {
+    if data.len() < 10 || &data[0..3] != b"ID3" {
+        return None;
+    }
+    let ver_major = data[3];
+    if ver_major < 3 || ver_major > 4 {
+        return None;
+    }
+    let flags = data[5];
+    let tag_size = decode_synchsafe_u32(&data[6..10]);
+    let tag_end = (10usize.saturating_add(tag_size)).min(data.len());
+
+    let mut meta = ParsedId3v2Metadata::empty();
+    meta.version_major = ver_major;
+    meta.tag_total_bytes = tag_end;
+
+    let mut pos = 10usize;
+    // Skip optional Extended Header (flag bit 6 = 0x40)
+    if (flags & 0x40) != 0 && pos + 4 <= tag_end {
+        let ext_sz = if ver_major >= 4 {
+            decode_synchsafe_u32(&data[pos..pos + 4])
+        } else {
+            u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize + 4
+        };
+        pos = pos.saturating_add(ext_sz).min(tag_end);
+    }
+
+    while pos + 10 <= tag_end {
+        let fid = &data[pos..pos + 4];
+        if fid[0] == 0 {
+            break;
+        }
+        // Validate ASCII frame ID (`A-Z` / `0-9`)
+        let valid_id = fid
+            .iter()
+            .all(|&c| c.is_ascii_uppercase() || c.is_ascii_digit());
+        if !valid_id {
+            break;
+        }
+        let fsize = if ver_major >= 4 {
+            decode_synchsafe_u32(&data[pos + 4..pos + 8])
+        } else {
+            u32::from_be_bytes([data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]]) as usize
+        };
+        let body_start = pos + 10;
+        let body_end = body_start.saturating_add(fsize).min(tag_end);
+        if fsize == 0 || body_start >= body_end {
+            pos = body_end.max(pos + 10);
+            continue;
+        }
+        let payload = &data[body_start..body_end];
+
+        if fid == b"TIT2" && meta.title_len == 0 {
+            meta.title_len = decode_id3_text_payload(payload, &mut meta.title) as u8;
+        } else if fid == b"TPE1" && meta.artist_len == 0 {
+            meta.artist_len = decode_id3_text_payload(payload, &mut meta.artist) as u8;
+        } else if fid == b"TALB" && meta.album_len == 0 {
+            meta.album_len = decode_id3_text_payload(payload, &mut meta.album) as u8;
+        } else if fid == b"APIC" && !meta.has_apic && payload.len() > 8 {
+            let enc = payload[0];
+            // 1. Skip NUL-terminated MIME type
+            let mut p = 1usize;
+            while p < payload.len() && payload[p] != 0 {
+                p += 1;
+            }
+            p = p.saturating_add(1); // skip NUL
+            // 2. Skip 1-byte Picture Type
+            p = p.saturating_add(1);
+            // 3. Skip NUL-terminated Description (2-byte NUL for UTF-16 enc 1/2, 1-byte NUL for 0/3)
+            if enc == 1 || enc == 2 {
+                while p + 1 < payload.len() && !(payload[p] == 0 && payload[p + 1] == 0) {
+                    p += 2;
+                }
+                p = p.saturating_add(2);
+            } else {
+                while p < payload.len() && payload[p] != 0 {
+                    p += 1;
+                }
+                p = p.saturating_add(1);
+            }
+            if p + 4 <= payload.len() {
+                let img = &payload[p..];
+                let is_png = img.len() >= 8
+                    && img[0] == 0x89
+                    && img[1] == 0x50
+                    && img[2] == 0x4E
+                    && img[3] == 0x47;
+                let is_jpeg = img.len() >= 3 && img[0] == 0xFF && img[1] == 0xD8 && img[2] == 0xFF;
+                meta.has_apic = true;
+                meta.apic_image_offset = body_start + p;
+                meta.apic_image_len = img.len();
+                meta.apic_is_png = is_png;
+                meta.apic_is_jpeg = is_jpeg;
+            }
+        }
+
+        pos = body_end;
+    }
+
+    Some(meta)
+}
+
 /// Parses real binary headers of WAV (`RIFF`), FLAC (`fLaC`), MP4/M4A (`ftyp`/`mvhd`),
 /// OGG (`OggS`), and MP3 (`ID3` / sync frame) in pure `#![no_std]`!
 pub fn parse_audio_container(filename: &str, data: &[u8]) -> Option<ParsedAudioHeader> {
@@ -332,13 +592,33 @@ pub enum LibraryTab {
     Music = 1,
 }
 
+/*
+ KODE LAMA STAGE-38..78 (TITLE 24B / ARTIST 20B TANPA COVER ART ASSET — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+ // pub struct MusicTrack {
+ //     pub valid: bool,
+ //     pub title: [u8; 24],
+ //     pub title_len: u8,
+ //     pub artist: [u8; 20],
+ //     pub artist_len: u8,
+ //     ...
+ // }
+ //
+ // KENAPA DIGANTI DI STAGE-79:
+ // User melaporkan bug: judul MP3 panjang terpotong keras di 24 byte, penyanyi MP3 dari tag ID3v2
+ // (`TPE1`) tidak terbaca, & thumbnail lagu cuma foto vinyl manual (tidak membaca cover art `APIC`!).
+ // Kini `title` diperlebar jadi `[u8; 64]`, `artist` jadi `[u8; 32]`, dan ditambah `cover_asset_idx: Option<u8>`
+ // untuk merender thumbnail asli `128x128 RGB565` langsung dari MP3 ID3v2 `APIC`!
+ */
+pub const MAX_TRACK_TITLE_LEN: usize = 64;
+pub const MAX_TRACK_ARTIST_LEN: usize = 32;
+
 /// Single music track entry in the zero-heap library (supports MP3, MP4, M4A, WAV, FLAC, OGG!).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MusicTrack {
     pub valid: bool,
-    pub title: [u8; 24],
+    pub title: [u8; MAX_TRACK_TITLE_LEN],
     pub title_len: u8,
-    pub artist: [u8; 20],
+    pub artist: [u8; MAX_TRACK_ARTIST_LEN],
     pub artist_len: u8,
     pub format: AudioFormat,
     pub duration_sec: u32,
@@ -348,15 +628,17 @@ pub struct MusicTrack {
     pub key_root: u8,
     pub cover_primary: Color,
     pub cover_secondary: Color,
+    /// Stage-79: Index into `assets_audio::packed_cover_for_track()` when real embedded ID3v2 `APIC` art exists!
+    pub cover_asset_idx: Option<u8>,
 }
 
 impl MusicTrack {
     pub const fn empty() -> Self {
         Self {
             valid: false,
-            title: [0u8; 24],
+            title: [0u8; MAX_TRACK_TITLE_LEN],
             title_len: 0,
-            artist: [0u8; 20],
+            artist: [0u8; MAX_TRACK_ARTIST_LEN],
             artist_len: 0,
             format: AudioFormat::Mp3,
             duration_sec: 180,
@@ -365,6 +647,7 @@ impl MusicTrack {
             key_root: 0,
             cover_primary: Color::rgb(37, 99, 235),
             cover_secondary: Color::rgb(14, 165, 233),
+            cover_asset_idx: None,
         }
     }
 
@@ -380,17 +663,25 @@ impl MusicTrack {
         cover_primary: Color,
         cover_secondary: Color,
     ) -> Self {
-        let mut title = [0u8; 24];
+        let mut title = [0u8; MAX_TRACK_TITLE_LEN];
         let tb = title_s.as_bytes();
-        let tlen = if tb.len() > 24 { 24 } else { tb.len() };
+        let tlen = if tb.len() > MAX_TRACK_TITLE_LEN {
+            MAX_TRACK_TITLE_LEN
+        } else {
+            tb.len()
+        };
         let mut i = 0;
         while i < tlen {
             title[i] = tb[i];
             i += 1;
         }
-        let mut artist = [0u8; 20];
+        let mut artist = [0u8; MAX_TRACK_ARTIST_LEN];
         let ab = artist_s.as_bytes();
-        let alen = if ab.len() > 20 { 20 } else { ab.len() };
+        let alen = if ab.len() > MAX_TRACK_ARTIST_LEN {
+            MAX_TRACK_ARTIST_LEN
+        } else {
+            ab.len()
+        };
         let mut j = 0;
         while j < alen {
             artist[j] = ab[j];
@@ -409,15 +700,24 @@ impl MusicTrack {
             key_root,
             cover_primary,
             cover_secondary,
+            cover_asset_idx: None,
         }
     }
 
+    /// Stage-79: Attaches real embedded ID3v2 `APIC` packed cover art index (`assets_audio`).
+    pub const fn with_cover_asset(mut self, idx: Option<u8>) -> Self {
+        self.cover_asset_idx = idx;
+        self
+    }
+
     pub fn title_str(&self) -> &str {
-        core::str::from_utf8(&self.title[..usize::from(self.title_len).min(24)]).unwrap_or("Track")
+        core::str::from_utf8(&self.title[..usize::from(self.title_len).min(MAX_TRACK_TITLE_LEN)])
+            .unwrap_or("Track")
     }
 
     pub fn artist_str(&self) -> &str {
-        core::str::from_utf8(&self.artist[..usize::from(self.artist_len).min(20)]).unwrap_or("Artist")
+        core::str::from_utf8(&self.artist[..usize::from(self.artist_len).min(MAX_TRACK_ARTIST_LEN)])
+            .unwrap_or("Artist")
     }
 }
 
@@ -532,6 +832,9 @@ pub struct MusicState {
     pub island_expanded: bool,
     /// Elapsed playback position in milliseconds.
     pub elapsed_ms: u32,
+    /// Stage-79: Continuous looping marquee timer (keeps Expanded Dynamic Island & NowPlaying titles
+    /// scrolling smoothly right-to-left even while paused!).
+    pub marquee_ms: u32,
     pub repeat: RepeatMode,
     pub shuffle: bool,
     /// Live 5-band rhythm amplitude bars (`0..=100`) driving the reactive Dynamic Island visualizer!
@@ -581,7 +884,19 @@ impl MusicState {
         let mut count = 0usize;
         while count < scanned.len() && count < MAX_MUSIC_TRACKS {
             let s = scanned[count];
-            let (c1, c2) = palettes[count % palettes.len()];
+            let (c1, c2) = if s.cover_art.is_some() {
+                (
+                    Color::rgb(s.primary_rgb.0, s.primary_rgb.1, s.primary_rgb.2),
+                    Color::rgb(s.secondary_rgb.0, s.secondary_rgb.1, s.secondary_rgb.2),
+                )
+            } else {
+                palettes[count % palettes.len()]
+            };
+            let cover_idx = if s.cover_art.is_some() {
+                Some(count as u8)
+            } else {
+                None
+            };
             tracks[count] = MusicTrack::new(
                 s.title,
                 s.artist,
@@ -592,7 +907,8 @@ impl MusicState {
                 ((count * 3) % 12) as u8,
                 c1,
                 c2,
-            );
+            )
+            .with_cover_asset(cover_idx);
             count += 1;
         }
 
@@ -628,6 +944,7 @@ impl MusicState {
             session_active: false,
             island_expanded: false,
             elapsed_ms: 0,
+            marquee_ms: 0,
             repeat: RepeatMode::All,
             shuffle: false,
             spectrum_bars: [18, 24, 30, 22, 16],
@@ -801,9 +1118,24 @@ impl MusicState {
             (Color::rgb(168, 85, 247), Color::rgb(236, 72, 153)),
         ];
         let (c1, c2) = colors[count % colors.len()];
+        // Stage-79: Auto-extract real MP3 ID3v2 Title (`TIT2`) & Artist (`TPE1`) directly from raw bytes!
+        let id3 = if hdr.format == AudioFormat::Mp3 {
+            parse_mp3_id3v2(raw_bytes)
+        } else {
+            None
+        };
+        let final_title = match &id3 {
+            Some(m) if !m.title_str().is_empty() => m.title_str(),
+            _ => stem,
+        };
+        let final_artist = match &id3 {
+            Some(m) if !m.artist_str().is_empty() => m.artist_str(),
+            _ if !artist.is_empty() => artist,
+            _ => "Imported Audio",
+        };
         self.tracks[count] = MusicTrack::new(
-            stem,
-            if artist.is_empty() { "Imported Audio" } else { artist },
+            final_title,
+            final_artist,
             hdr.format,
             hdr.duration_sec,
             hdr.bitrate_kbps,
@@ -918,12 +1250,28 @@ impl MusicState {
         }
     }
 
+    /// Stage-79: Advances the UI marquee animation clock without modifying playback `elapsed_ms`.
+    pub fn tick_marquee_ms(&mut self, delta_ms: u32) {
+        self.marquee_ms = self.marquee_ms.wrapping_add(delta_ms);
+    }
+
+    /// Stage-79: Returns the active marquee clock in milliseconds (prefers `marquee_ms` when live,
+    /// falls back to `elapsed_ms` so tests setting `elapsed_ms` directly also animate deterministically!).
+    pub fn marquee_anim_ms(&self) -> u32 {
+        if self.marquee_ms > 0 {
+            self.marquee_ms
+        } else {
+            self.elapsed_ms
+        }
+    }
+
     /// Advances playback time by `delta_ms` and updates live beat-reactive `spectrum_bars`!
     /// Returns `true` when playback is active so UI / Dynamic Island refreshes cleanly.
     pub fn advance_ms(&mut self, delta_ms: u32) -> bool {
         if !self.playing {
             return false;
         }
+        self.marquee_ms = self.marquee_ms.wrapping_add(delta_ms);
         let dur_ms = self.current().duration_sec.saturating_mul(1000).max(1000);
         self.elapsed_ms = self.elapsed_ms.saturating_add(delta_ms);
         if self.elapsed_ms >= dur_ms {
