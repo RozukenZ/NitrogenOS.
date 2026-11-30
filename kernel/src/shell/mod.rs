@@ -442,51 +442,29 @@ impl LiveAppManager {
         if app.preview_slot().is_some() {
             self.push_recent_front(app);
         }
-        // Stage-50: Dynamic Island Arbitration & Auto-Close on entering ANY other app!
-        // 1. Always collapse PiP overlay controls when entering any screen.
-        // 2. Switching between Music & Photos pauses the other so audio & Dynamic Island never collide;
-        //    history (`recent_apps[0]`) decides which single Dynamic Island is shown on Home!
-        // 3. Entering ANY other app (Camera, Notes, Files, Settings, Guard, Perms, etc.)
-        //    automatically closes ALL Dynamic Islands cleanly!
+        /*
+         KODE LAMA STAGE-50..90 (MEMATIKAN MUSIC & VIDEO SETIAP BUKA APP NON-MEDIA — DIKOMEN BUAT BELAJAR!):
+         // match app {
+         //     ActiveApp::Music => { self.snap.photos.video.playing = false; ... }
+         //     ActiveApp::Photos => { self.snap.music.playing = false; ... }
+         //     _ => {
+         //         self.snap.music.playing = false;
+         //         self.snap.music.session_active = false;
+         //         self.snap.photos.video.stop_and_reset();
+         //         virtio_snd::stop_playback();
+         //     }
+         // }
+         // KENAPA DIPERBARUI DI STAGE-91 (REQUEST USER):
+         // 1. Video PiP & Music Dynamic Island HARUS tetap berjalan & tampil di aplikasi mana pun
+         //    (Settings, Notes, Files, Camera, Store, Chat, Calculator, Browser, dll.)!
+         // 2. Mutual Audio Exclusivity hanya memutus media sebelumnya saat user BENAR-BENAR memutar
+         //    media yang berlawanan (`claim_audio_focus_for_music` <-> `claim_audio_focus_for_video`)!
+         */
         self.snap.photos.video.island_controls_visible = false;
         self.snap.music.island_expanded = false;
-        if !app.is_system_overlay()
-            && app != ActiveApp::Switcher
-            && app != ActiveApp::LockScreen
-        {
-            match app {
-                ActiveApp::Music => {
-                    self.snap.photos.video.playing = false;
-                    let _ = self
-                        .sched
-                        .set_bg_keep_alive_tag(APP_PHOTOS_PID, crate::sched::BgKeepAliveTag::None);
-                    if !self.snap.music.playing {
-                        virtio_snd::stop_playback();
-                    }
-                }
-                ActiveApp::Photos => {
-                    self.snap.music.playing = false;
-                    let _ = self
-                        .sched
-                        .set_bg_keep_alive_tag(APP_MUSIC_PID, crate::sched::BgKeepAliveTag::None);
-                    if !self.snap.photos.video.playing {
-                        virtio_snd::stop_playback();
-                    }
-                }
-                _ => {
-                    self.snap.music.playing = false;
-                    self.snap.music.session_active = false;
-                    self.snap.music.spectrum_bars = [0; 5];
-                    self.snap.photos.video.stop_and_reset();
-                    let _ = self
-                        .sched
-                        .set_bg_keep_alive_tag(APP_MUSIC_PID, crate::sched::BgKeepAliveTag::None);
-                    let _ = self
-                        .sched
-                        .set_bg_keep_alive_tag(APP_PHOTOS_PID, crate::sched::BgKeepAliveTag::None);
-                    virtio_snd::stop_playback();
-                }
-            }
+        if app == ActiveApp::Chat {
+            let active_ch = self.snap.chat_ui.active_channel;
+            self.snap.chat_ui.select_channel(active_ch);
         }
         if resumed {
             match app {
@@ -870,6 +848,41 @@ impl LiveAppManager {
         self.sync_status_snapshot()
     }
 
+    /// Stage-91: Exclusive Mutual Audio Focus -> Music claims audio & Dynamic Island,
+    /// immediately stopping & dismissing any active background Video PiP!
+    fn claim_audio_focus_for_music(&mut self) {
+        self.snap.photos.video.stop_and_reset();
+        let _ = self
+            .sched
+            .set_bg_keep_alive_tag(APP_PHOTOS_PID, crate::sched::BgKeepAliveTag::None);
+        self.push_recent_front(ActiveApp::Music);
+        let _ = self
+            .sched
+            .grant_background_permission(APP_MUSIC_PID, DEFAULT_MAX_BG_FRAMES);
+        let _ = self
+            .sched
+            .set_bg_keep_alive_tag(APP_MUSIC_PID, crate::sched::BgKeepAliveTag::AudioPlayback);
+    }
+
+    /// Stage-91: Exclusive Mutual Audio Focus -> Video claims audio & Dynamic Island,
+    /// immediately stopping & dismissing any active background Music session!
+    fn claim_audio_focus_for_video(&mut self) {
+        self.snap.music.playing = false;
+        self.snap.music.session_active = false;
+        self.snap.music.island_expanded = false;
+        self.snap.music.spectrum_bars = [0; 5];
+        let _ = self
+            .sched
+            .set_bg_keep_alive_tag(APP_MUSIC_PID, crate::sched::BgKeepAliveTag::None);
+        self.push_recent_front(ActiveApp::Photos);
+        let _ = self
+            .sched
+            .grant_background_permission(APP_PHOTOS_PID, DEFAULT_MAX_BG_FRAMES);
+        let _ = self
+            .sched
+            .set_bg_keep_alive_tag(APP_PHOTOS_PID, crate::sched::BgKeepAliveTag::AudioPlayback);
+    }
+
     fn freeze_to_home(&mut self) -> u32 {
         self.ensure_init();
         if self.sched.get_task(APP_CALC_PID).map(|t| t.state == TaskState::Running).unwrap_or(false) {
@@ -978,6 +991,11 @@ pub fn dispatch_command(cmd: &str, boot_info: &BootInfo, boot_counter: u64) -> S
             kprintln!("  notifs           - Buka Notification Center (Notifikasi live AI Guard & sistem)");
             kprintln!("  about            - Buka About Phone & Live Hardware Diagnostics (v1.0-RC1)");
             kprintln!("  demo-sideload    - Buka Sideload APK Installer (Bebas Sideload vs AI Force Purge!)");
+            kprintln!("  store-ui         - Buka Nitrogen Store (Crystal Liquid Glass + Ed25519 Signed)");
+            kprintln!("  chat-ui          - Buka Nitrogen Chat (Channels + Quick Chips + QWERTY + WSS)");
+            kprintln!("  chat-notif [msg] - Tes NOTIFIKASI CHAT Dynamic Island LIVE (di Home / di dalam app!)");
+            kprintln!("  chat-notif-demo  - Demo interaktif notifikasi chat Dynamic Island + panduan tap!");
+            kprintln!("  hyp-demo         - Uji Nitrogen-Hyp EL2 SPTM + pKVM + 32 MiB Kernel Window");
             kprintln!("  screen-home      - Kembalikan tampilan layar HP potret ke Launcher utama");
             kprintln!("  halt             - Hentikan core CPU ke mode sleep aman");
             ShellAction::Continue
@@ -1518,29 +1536,23 @@ pub fn dispatch_command(cmd: &str, boot_info: &BootInfo, boot_counter: u64) -> S
             kprintln!("[chat] Meluncurkan Crystal Liquid Glass 'NitrogenChat.app' (TLS 1.3 + RFC 6455 WSS)!");
             ShellAction::Continue
         }
-        "chat-ping" => {
-            {
-                let mut mgr = LIVE_APP_MGR.lock();
-                mgr.snap.chat_ui.push_message_in_channel(
-                    0,
-                    "RozukenZ",
-                    "Bro, EL2 SPTM + 32 MiB Kernel + Store/Chat LIVE di QEMU!",
-                    false,
-                );
-                mgr.snap.chat_ui.quick_reply_open = true;
-            }
-            crate::ui::store_chat::show_chat_quick_reply(
-                0,
-                "RozukenZ (#general)",
-                "EL2 SPTM + 32 MiB Kernel LIVE!",
-            );
-            let bat = LIVE_APP_MGR.lock().snap.quick.battery_pct;
-            if ramfb::active_app().is_none() {
-                ramfb::render_home_dynamic_island_dirty(bat, security::is_active());
-            }
-            kprintln!(
-                "[chat] Dynamic Island Quick Reply AKTIF! Tap [Reply] di layar Home atau ketik `chat-ui`!"
-            );
+        "chat-ping" | "chat-notif" | "chat-notif-demo" => {
+            let demo_msg = if cmd == "chat-notif-demo" {
+                "Tes Notif Dynamic Island! Tap [Reply] / [X]!"
+            } else {
+                "Bro, NitrogenChat LIVE! Cek Dynamic Island!"
+            };
+            trigger_live_chat_dynamic_island_notif(0, "RozukenZ (#general)", demo_msg);
+            ShellAction::Continue
+        }
+        cmd_line if cmd_line.starts_with("chat-notif ") => {
+            let custom = cmd_line.trim_start_matches("chat-notif ").trim();
+            let msg = if custom.is_empty() {
+                "Pesan masuk baru di NitrogenChat!"
+            } else {
+                custom
+            };
+            trigger_live_chat_dynamic_island_notif(0, "RozukenZ (#general)", msg);
             ShellAction::Continue
         }
         "hyp-demo" => {
@@ -3203,6 +3215,16 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                         );
                     } else if on_home && last_drag_x_rendered == 0 && shade_pull_target.is_none() {
                         ramfb::render_home_dynamic_island_dirty(snap.quick.battery_pct, security::is_active());
+                    } else if ramfb::active_app().is_some()
+                        && last_app_swipe_up == 0
+                        && shade_pull_target.is_none()
+                    {
+                        // Stage-91: Keep Music Dynamic Island alive & animating on top of ANY open app!
+                        ramfb::render_global_dynamic_island_dirty(
+                            snap.quick.battery_pct,
+                            security::is_active(),
+                            snap,
+                        );
                     }
                 }
             } else {
@@ -3249,6 +3271,16 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                         && shade_pull_target.is_none()
                     {
                         ramfb::render_home_video_island_dirty(snap.quick.battery_pct, security::is_active());
+                    } else if ramfb::active_app().is_some()
+                        && last_app_swipe_up == 0
+                        && shade_pull_target.is_none()
+                    {
+                        // Stage-91: Keep Video Dynamic Island PiP playing LIVE on top of ANY open app!
+                        ramfb::render_global_dynamic_island_dirty(
+                            snap.quick.battery_pct,
+                            security::is_active(),
+                            snap,
+                        );
                     }
                 }
             } else {
@@ -3437,12 +3469,17 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                                     }
                                 }
                             }
-                            // Stage-33/34 Settings: bottom swipe-up live lift OR smooth vertical scrolling!
+                            // Stage-33/34/91 Settings: zero-freeze paced bottom swipe-up lift OR smooth vertical scrolling!
                             Some(ActiveApp::Settings) => {
                                 if sy >= 565 {
                                     let drag_up = gesture.live_drag_up_px().clamp(0, 220);
-                                    if (drag_up - last_app_swipe_up).abs() >= 10 {
+                                    if (drag_up - last_app_swipe_up).abs() >= 20
+                                        && !virtio_touch::has_pending_event()
+                                        && (last_drag_frame_counter == 0
+                                            || hardware_uptime_ms(last_drag_frame_counter) >= 28)
+                                    {
                                         last_app_swipe_up = drag_up;
+                                        last_drag_frame_counter = read_hardware_counter();
                                         ramfb::render_app_swipe_transition(ActiveApp::Settings, drag_up);
                                     }
                                 } else if (43..565).contains(&usize::from(sy)) {
@@ -3474,12 +3511,17 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                                     }
                                 }
                             }
-                            // Stage-38 Native Music App: bottom swipe-up lift, live seek bar scrubbing, OR smooth Library scroll!
+                            // Stage-38/91 Native Music App: zero-freeze bottom swipe-up lift, live seek bar, OR Library scroll!
                             Some(ActiveApp::Music) => {
                                 if sy >= 565 {
                                     let drag_up = gesture.live_drag_up_px().clamp(0, 220);
-                                    if (drag_up - last_app_swipe_up).abs() >= 14 {
+                                    if (drag_up - last_app_swipe_up).abs() >= 20
+                                        && !virtio_touch::has_pending_event()
+                                        && (last_drag_frame_counter == 0
+                                            || hardware_uptime_ms(last_drag_frame_counter) >= 28)
+                                    {
                                         last_app_swipe_up = drag_up;
+                                        last_drag_frame_counter = read_hardware_counter();
                                         ramfb::render_app_swipe_transition(ActiveApp::Music, drag_up);
                                     }
                                 } else if (482..538).contains(&usize::from(sy)) {
@@ -3551,13 +3593,17 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                                     snap,
                                 );
                             }
-                            // Stage-34/35 Any other Full-Screen App: bottom swipe-up live minimize preview ONLY for real apps
-                            // (SKIP ControlCenter & NotificationCenter so they close cleanly straight back to Home!)
+                            // Stage-34/35/91 Any other Full-Screen App: zero-freeze paced bottom swipe-up live minimize!
                             Some(other_app) => {
                                 if sy >= 565 && !other_app.is_system_overlay() {
                                     let drag_up = gesture.live_drag_up_px().clamp(0, 220);
-                                    if (drag_up - last_app_swipe_up).abs() >= 18 {
+                                    if (drag_up - last_app_swipe_up).abs() >= 20
+                                        && !virtio_touch::has_pending_event()
+                                        && (last_drag_frame_counter == 0
+                                            || hardware_uptime_ms(last_drag_frame_counter) >= 28)
+                                    {
                                         last_app_swipe_up = drag_up;
+                                        last_drag_frame_counter = read_hardware_counter();
                                         ramfb::render_app_swipe_transition(other_app, drag_up);
                                     }
                                 }
@@ -3790,7 +3836,8 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                     let had_drag_x = final_drag_x != 0;
                     let had_settings_scroll = last_settings_scroll_dy.abs() >= 6;
                     let had_music_scroll = last_music_scroll_dy.abs() >= 6;
-                    let had_app_swipe = last_app_swipe_up > 0;
+                    let final_app_swipe_up = last_app_swipe_up;
+                    let had_app_swipe = final_app_swipe_up > 0;
                     let active_shade_pull = shade_pull_target.take();
                     let final_shade_pull_y = last_shade_pull_y;
                     let active_edge_back = edge_back_app.take();
@@ -3895,7 +3942,7 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                         match gesture.on_up_for_screen(in_switcher || on_home_apps, can_edge_back) {
                             Some(GestureEvent::SwipeDownControlCenter) => handle_swipe_down_control_center(),
                             Some(GestureEvent::SwipeDownNotifications) => handle_swipe_down_notifications(),
-                            Some(GestureEvent::SwipeUpHome) => handle_swipe_up_home(),
+                            Some(GestureEvent::SwipeUpHome) => handle_swipe_up_home_from_drag(final_app_swipe_up),
                             Some(GestureEvent::SwipeUpToSwitcher) => handle_swipe_up_to_switcher(),
                             Some(GestureEvent::EdgeSwipeBack) => {
                                 handle_ios_edge_swipe_back(final_edge_back_dx > 0)
@@ -4376,18 +4423,18 @@ fn trigger_lock_screen() {
     );
 }
 
-/// Stage-34/47: Touch-interruptible snappy 3-frame iOS Spring Animation when exiting a real App via Swipe-Up!
-fn play_app_exit_to_home_animation(app: ActiveApp) {
-    if !ramfb::is_active() {
+/// Stage-34/47/91: Zero-Freeze Touch-Interruptible 2-Frame Snappy Minimize Animation!
+fn play_app_exit_to_home_animation(app: ActiveApp, start_drag_px: i32) {
+    if !ramfb::is_active() || start_drag_px >= 200 {
         return;
     }
-    let mut anim = Spring1D::ios_snappy(40, 255);
-    for _ in 0..3u32 {
+    let mut anim = Spring1D::ios_snappy(start_drag_px.clamp(60, 210), 255);
+    for _ in 0..2u32 {
         if virtio_touch::has_pending_event() {
             break;
         }
         let frame_start = read_hardware_counter();
-        anim.step(52);
+        anim.step(64);
         ramfb::render_app_swipe_transition(app, anim.pos.clamp(0, 260));
         if anim.is_settled() || pace_animation_frame(frame_start, 8) {
             break;
@@ -4515,10 +4562,19 @@ fn handle_ios_edge_swipe_back(had_pill_visual: bool) -> bool {
 }
 
 fn handle_swipe_up_home() -> bool {
+    handle_swipe_up_home_from_drag(60)
+}
+
+fn handle_swipe_up_home_from_drag(start_drag_px: i32) -> bool {
     if let Some(app) = ramfb::active_app() {
         if app == ActiveApp::LockScreen {
             let snap = LIVE_APP_MGR.lock().open_pin_keypad();
-            ramfb::render_app_screen(ActiveApp::LockScreen, 85, security::is_active(), snap);
+            ramfb::render_app_screen(
+                ActiveApp::LockScreen,
+                snap.quick.battery_pct,
+                security::is_active(),
+                snap,
+            );
             kprintln!("\n[lock] Masukkan PIN 4-digit di keypad (default: 2026) untuk membuka kunci!");
             return true;
         }
@@ -4529,23 +4585,24 @@ fn handle_swipe_up_home() -> bool {
          // } else {
          //     play_app_exit_to_home_animation(app); // <-- BUG: ControlCenter & NotificationCenter ikut kena animasi kartu!
          // }
-         // KENAPA DIPERBAIKI DI STAGE-35:
-         // Control Center & Notification Center (`app.is_system_overlay()`) adalah shade sistem, bukan
-         // aplikasi mandiri — sehingga saat ditutup via garis putih bawah langsung kembali instan ke Home
-         // tanpa memutar animasi kartu keluar aplikasi/PreviewScreen!
+         // KENAPA DIPERBAIKI DI STAGE-35 & STAGE-91:
+         // Control Center & Notification Center (`app.is_system_overlay()`) langsung kembali ke Home;
+         // dan minimize app asli kini meneruskan `start_drag_px` + `snap.quick.battery_pct` tanpa freeze!
          */
         let (frozen_cnt, snap) = {
             let mut mgr = LIVE_APP_MGR.lock();
             mgr.snap.settings.search_focused = false;
+            mgr.snap.chat_ui.keyboard_open = false;
             let cnt = mgr.freeze_to_home();
-            (cnt, mgr.snap)
+            let s = mgr.sync_status_snapshot();
+            (cnt, s)
         };
         if app == ActiveApp::Switcher {
             play_exit_switcher_animation(snap);
         } else if !app.is_system_overlay() {
-            play_app_exit_to_home_animation(app);
+            play_app_exit_to_home_animation(app, start_drag_px);
         }
-        ramfb::render_smartphone_home(85, security::is_active());
+        ramfb::render_smartphone_home(snap.quick.battery_pct, security::is_active());
         kprintln!(
             "\n[gesture] Swipe-Up Home! '{}' ditutup/dibekukan (total beku={}).",
             app.title(),
@@ -4554,7 +4611,8 @@ fn handle_swipe_up_home() -> bool {
         return true;
     }
     if ramfb::is_modal_open() {
-        ramfb::render_smartphone_home(85, security::is_active());
+        let bat = LIVE_APP_MGR.lock().snap.quick.battery_pct;
+        ramfb::render_smartphone_home(bat, security::is_active());
         kprintln!("\n[gesture] Swipe-Up menutup modal & kembali ke NitrogenOS Home.");
         return true;
     }
@@ -5419,17 +5477,8 @@ fn handle_music_action(action: crate::ui::music::MusicAction) -> bool {
             MusicAction::PlayPause => {
                 mgr.snap.music.toggle_play_pause();
                 if mgr.snap.music.playing {
-                    // Stage-50: Pause Video & promote Music to front of history so they NEVER collide!
-                    mgr.snap.photos.video.playing = false;
-                    mgr.snap.photos.video.island_controls_visible = false;
-                    let _ = mgr
-                        .sched
-                        .set_bg_keep_alive_tag(APP_PHOTOS_PID, crate::sched::BgKeepAliveTag::None);
-                    mgr.push_recent_front(ActiveApp::Music);
-                    let _ = mgr.sched.grant_background_permission(APP_MUSIC_PID, DEFAULT_MAX_BG_FRAMES);
-                    let _ = mgr
-                        .sched
-                        .set_bg_keep_alive_tag(APP_MUSIC_PID, crate::sched::BgKeepAliveTag::AudioPlayback);
+                    // Stage-91 Mutual Audio Focus: playing Music IMMEDIATELY stops Video PiP & takes Dynamic Island!
+                    mgr.claim_audio_focus_for_music();
                 } else {
                     // Stage-39/41: Immediately stop & release DirectSound stream + drop AudioPlayback tag so paused Music freezes at 0% CPU!
                     virtio_snd::stop_playback();
@@ -5467,50 +5516,23 @@ fn handle_music_action(action: crate::ui::music::MusicAction) -> bool {
                 let idx = usize::from(pi).min(crate::audio::MAX_PLAYLISTS - 1);
                 if mgr.snap.music.playlists[idx].track_count > 0 {
                     let first = mgr.snap.music.playlists[idx].tracks[0];
-                    mgr.snap.photos.video.playing = false;
-                    mgr.snap.photos.video.island_controls_visible = false;
-                    let _ = mgr
-                        .sched
-                        .set_bg_keep_alive_tag(APP_PHOTOS_PID, crate::sched::BgKeepAliveTag::None);
-                    mgr.push_recent_front(ActiveApp::Music);
                     mgr.snap.music.play_track(first, Some(pi));
+                    mgr.claim_audio_focus_for_music();
                     virtio_snd::reset_track_decoder(first, 0);
                     mgr.snap.music.view = MusicViewMode::NowPlaying;
-                    let _ = mgr.sched.grant_background_permission(APP_MUSIC_PID, DEFAULT_MAX_BG_FRAMES);
-                    let _ = mgr
-                        .sched
-                        .set_bg_keep_alive_tag(APP_MUSIC_PID, crate::sched::BgKeepAliveTag::AudioPlayback);
                 }
             }
             MusicAction::PlayTrackFromAll(tid) => {
-                mgr.snap.photos.video.playing = false;
-                mgr.snap.photos.video.island_controls_visible = false;
-                let _ = mgr
-                    .sched
-                    .set_bg_keep_alive_tag(APP_PHOTOS_PID, crate::sched::BgKeepAliveTag::None);
-                mgr.push_recent_front(ActiveApp::Music);
                 mgr.snap.music.play_track(tid, None);
+                mgr.claim_audio_focus_for_music();
                 virtio_snd::reset_track_decoder(tid, 0);
                 mgr.snap.music.view = MusicViewMode::NowPlaying;
-                let _ = mgr.sched.grant_background_permission(APP_MUSIC_PID, DEFAULT_MAX_BG_FRAMES);
-                let _ = mgr
-                    .sched
-                    .set_bg_keep_alive_tag(APP_MUSIC_PID, crate::sched::BgKeepAliveTag::AudioPlayback);
             }
             MusicAction::PlayTrackFromPlaylist(pi, tid) => {
-                mgr.snap.photos.video.playing = false;
-                mgr.snap.photos.video.island_controls_visible = false;
-                let _ = mgr
-                    .sched
-                    .set_bg_keep_alive_tag(APP_PHOTOS_PID, crate::sched::BgKeepAliveTag::None);
-                mgr.push_recent_front(ActiveApp::Music);
                 mgr.snap.music.play_track(tid, Some(pi));
+                mgr.claim_audio_focus_for_music();
                 virtio_snd::reset_track_decoder(tid, 0);
                 mgr.snap.music.view = MusicViewMode::NowPlaying;
-                let _ = mgr.sched.grant_background_permission(APP_MUSIC_PID, DEFAULT_MAX_BG_FRAMES);
-                let _ = mgr
-                    .sched
-                    .set_bg_keep_alive_tag(APP_MUSIC_PID, crate::sched::BgKeepAliveTag::AudioPlayback);
             }
             MusicAction::QuickAddTrackToPlaylist(tid) => {
                 mgr.snap.music.current_track = tid;
@@ -5723,16 +5745,8 @@ fn handle_photos_action(action: crate::ui::photos::PhotosAction) -> bool {
         let mut mgr = LIVE_APP_MGR.lock();
         mgr.snap.photos.apply_action(action);
         if mgr.snap.photos.video.playing {
-            // Stage-50: Pause Music & promote Photos to front of history so Video owns Dynamic Island exclusively!
-            mgr.snap.music.playing = false;
-            let _ = mgr
-                .sched
-                .set_bg_keep_alive_tag(APP_MUSIC_PID, crate::sched::BgKeepAliveTag::None);
-            mgr.push_recent_front(ActiveApp::Photos);
-            let _ = mgr.sched.grant_background_permission(APP_PHOTOS_PID, DEFAULT_MAX_BG_FRAMES);
-            let _ = mgr
-                .sched
-                .set_bg_keep_alive_tag(APP_PHOTOS_PID, crate::sched::BgKeepAliveTag::AudioPlayback);
+            // Stage-91 Mutual Audio Focus: playing Video IMMEDIATELY stops Music & takes Dynamic Island!
+            mgr.claim_audio_focus_for_video();
         } else {
             let _ = mgr
                 .sched
@@ -5794,15 +5808,7 @@ fn handle_video_island_action(action: crate::ui::video::VideoIslandAction) -> bo
             VideoIslandAction::PlayPause => {
                 mgr.snap.photos.video.toggle_play_pause();
                 if mgr.snap.photos.video.playing {
-                    mgr.snap.music.playing = false;
-                    let _ = mgr
-                        .sched
-                        .set_bg_keep_alive_tag(APP_MUSIC_PID, crate::sched::BgKeepAliveTag::None);
-                    mgr.push_recent_front(ActiveApp::Photos);
-                    let _ = mgr.sched.grant_background_permission(APP_PHOTOS_PID, DEFAULT_MAX_BG_FRAMES);
-                    let _ = mgr
-                        .sched
-                        .set_bg_keep_alive_tag(APP_PHOTOS_PID, crate::sched::BgKeepAliveTag::AudioPlayback);
+                    mgr.claim_audio_focus_for_video();
                 } else {
                     let _ = mgr
                         .sched
@@ -5836,10 +5842,18 @@ fn handle_video_island_action(action: crate::ui::video::VideoIslandAction) -> bo
     }
 
     if closed {
-        ramfb::render_smartphone_home(snap.quick.battery_pct, security::is_active());
+        if let Some(cur_app) = ramfb::active_app() {
+            ramfb::render_app_screen(cur_app, snap.quick.battery_pct, security::is_active(), snap);
+        } else {
+            ramfb::render_smartphone_home(snap.quick.battery_pct, security::is_active());
+        }
         kprintln!("\n[video-pip] Background Video ditutup & Dynamic Island kembali normal.");
     } else {
-        ramfb::render_home_video_island_dirty(snap.quick.battery_pct, security::is_active());
+        ramfb::render_global_dynamic_island_dirty(
+            snap.quick.battery_pct,
+            security::is_active(),
+            snap,
+        );
         kprintln!(
             "\n[video-pip] {:?} -> {} @ {}s (controls={})",
             action,
@@ -5849,6 +5863,29 @@ fn handle_video_island_action(action: crate::ui::video::VideoIslandAction) -> bo
         );
     }
     true
+}
+
+/// Stage-91: Triggers a live **System-Wide Dynamic Island Chat Notification** that pops up
+/// immediately on top of Home Screen OR ANY currently open foreground app!
+fn trigger_live_chat_dynamic_island_notif(channel: u8, sender: &str, message: &str) {
+    let snap = {
+        let mut mgr = LIVE_APP_MGR.lock();
+        mgr.snap.chat_ui.push_message_in_channel(channel, sender, message, false);
+        mgr.snap.chat_ui.quick_reply_open = true;
+        mgr.push_notification("NITROGEN CHAT", "Pesan baru masuk via WSS!", false);
+        mgr.sync_status_snapshot()
+    };
+    crate::ui::store_chat::show_chat_quick_reply(channel, sender, message);
+    ramfb::render_global_dynamic_island_dirty(snap.quick.battery_pct, security::is_active(), snap);
+    kprintln!(
+        "[chat-notif] Dynamic Island Chat Notification LIVE ({}) -> '{}': '{}'",
+        ramfb::active_app().map(|a| a.title()).unwrap_or("HOME"),
+        sender,
+        message
+    );
+    kprintln!(
+        "  -> Tap [Reply] di kanan Dynamic Island untuk balas cepat, [X] untuk tutup, atau ketik `chat-ui`!"
+    );
 }
 
 fn handle_screen_tap(x: u16, y: u16) -> bool {
@@ -5870,13 +5907,133 @@ fn handle_screen_tap(x: u16, y: u16) -> bool {
     // 2. If a Threat Modal is covering the screen, any tap dismisses back to Home cleanly.
     let modal_open = ramfb::is_modal_open();
     if modal_open {
-        ramfb::render_smartphone_home(85, security::is_active());
+        let bat = LIVE_APP_MGR.lock().snap.quick.battery_pct;
+        ramfb::render_smartphone_home(bat, security::is_active());
         kprintln!("\n[touch] Modal ditutup -> kembali ke NitrogenOS Home.");
         return true;
     }
 
+    // 2b. Stage-91 GLOBAL SYSTEM-WIDE DYNAMIC ISLAND INTERCEPTOR (Works on Home AND inside ANY open app!):
+    let cur_app = ramfb::active_app();
+    let allow_global_island = cur_app
+        .map(|a| !a.is_system_overlay() && a != ActiveApp::Switcher)
+        .unwrap_or(true);
+    if allow_global_island {
+        let qr_banner = crate::ui::store_chat::current_chat_quick_reply();
+        if qr_banner.active {
+            if let Some(qact) = crate::ui::store_chat::hit_test_quick_reply_island(x, y, 360) {
+                match qact {
+                    crate::ui::store_chat::QuickReplyIslandAction::Dismiss => {
+                        crate::ui::store_chat::dismiss_chat_quick_reply();
+                        let snap = {
+                            let mut mgr = LIVE_APP_MGR.lock();
+                            mgr.snap.chat_ui.quick_reply_open = false;
+                            mgr.sync_status_snapshot()
+                        };
+                        if let Some(a) = cur_app {
+                            ramfb::render_app_screen(a, snap.quick.battery_pct, security::is_active(), snap);
+                        } else {
+                            ramfb::render_smartphone_home(snap.quick.battery_pct, security::is_active());
+                        }
+                        kprintln!("\n[chat-notif] Dynamic Island Chat Notification ditutup.");
+                        return true;
+                    }
+                    crate::ui::store_chat::QuickReplyIslandAction::ReplyNow
+                    | crate::ui::store_chat::QuickReplyIslandAction::OpenChat => {
+                        {
+                            let mut mgr = LIVE_APP_MGR.lock();
+                            mgr.snap.chat_ui.select_channel(qr_banner.channel);
+                            mgr.snap.chat_ui.quick_reply_open = false;
+                            if qact == crate::ui::store_chat::QuickReplyIslandAction::ReplyNow {
+                                mgr.snap.chat_ui.push_message_in_channel(
+                                    qr_banner.channel,
+                                    "You",
+                                    "Sip bro, langsung dibalas dari Dynamic Island!",
+                                    true,
+                                );
+                            }
+                        }
+                        crate::ui::store_chat::dismiss_chat_quick_reply();
+                        kprintln!("\n[chat-notif] Dynamic Island ({:?}) -> membuka NitrogenChat.app!", qact);
+                        open_fullscreen_app(ActiveApp::Chat);
+                        return true;
+                    }
+                }
+            }
+        } else if let Some(fg_app) = cur_app {
+            let (owner, mus, vid, in_vid_full) = {
+                let mgr = LIVE_APP_MGR.lock();
+                (
+                    mgr.snap.dynamic_island_owner,
+                    mgr.snap.music,
+                    mgr.snap.photos.video,
+                    fg_app == ActiveApp::Photos
+                        && mgr.snap.photos.view == crate::ui::photos::PhotosView::VideoPlayer,
+                )
+            };
+            // Background Video Dynamic Island PiP interactive controls on top of ANY non-video app!
+            if owner == DynamicIslandOwner::Video && vid.show_in_dynamic_island() && !in_vid_full {
+                if let Some(va) = crate::ui::video::hit_test_dynamic_island_video_pip(&vid, x, y) {
+                    return handle_video_island_action(va);
+                }
+            }
+            // Background Music Dynamic Island interactive controls on top of ANY non-music app!
+            if owner == DynamicIslandOwner::Music && mus.show_in_dynamic_island() && fg_app != ActiveApp::Music {
+                if mus.island_expanded {
+                    let ux = usize::from(x);
+                    let uy = usize::from(y);
+                    let in_card = (crate::ui::music::MUSIC_ISLAND_CARD_X
+                        ..=crate::ui::music::MUSIC_ISLAND_CARD_X + crate::ui::music::MUSIC_ISLAND_CARD_W)
+                        .contains(&ux)
+                        && (crate::ui::music::MUSIC_ISLAND_CARD_Y
+                            ..=crate::ui::music::MUSIC_ISLAND_CARD_Y + crate::ui::music::MUSIC_ISLAND_CARD_H)
+                            .contains(&uy);
+                    if in_card {
+                        if (124..=176).contains(&uy) && (64..=296).contains(&ux) {
+                            let r = crate::ui::music::music_island_scrub_ratio_for_x(x);
+                            let _ = handle_music_action(crate::ui::music::MusicAction::SeekRatio(r));
+                        } else if (16..=114).contains(&uy) && (68..=164).contains(&ux) {
+                            open_fullscreen_app(ActiveApp::Music);
+                            return true;
+                        } else if (70..=114).contains(&uy) && (170..=294).contains(&ux) {
+                            if ux >= 262 {
+                                let _ = handle_music_action(crate::ui::music::MusicAction::NextTrack);
+                            } else {
+                                let _ = handle_music_action(crate::ui::music::MusicAction::PlayPause);
+                            }
+                        } else {
+                            let mut mgr = LIVE_APP_MGR.lock();
+                            mgr.snap.music.island_expanded = false;
+                        }
+                        let snap = LIVE_APP_MGR.lock().sync_status_snapshot();
+                        ramfb::render_app_screen(fg_app, snap.quick.battery_pct, security::is_active(), snap);
+                        return true;
+                    }
+                } else if y <= 40 && (68..=292).contains(&x) {
+                    if x <= 102 {
+                        let _ = handle_music_action(crate::ui::music::MusicAction::PlayPause);
+                        let snap = LIVE_APP_MGR.lock().sync_status_snapshot();
+                        ramfb::render_app_screen(fg_app, snap.quick.battery_pct, security::is_active(), snap);
+                        return true;
+                    } else if x >= 258 {
+                        let _ = handle_music_action(crate::ui::music::MusicAction::NextTrack);
+                        let snap = LIVE_APP_MGR.lock().sync_status_snapshot();
+                        ramfb::render_app_screen(fg_app, snap.quick.battery_pct, security::is_active(), snap);
+                        return true;
+                    } else {
+                        open_fullscreen_app(ActiveApp::Music);
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+
     // 3. Stage-15/31/38: If a Full-Screen App is currently open, route taps to its in-app controls or gesture pill!
-    if let Some(app) = ramfb::active_app() {
+    if let Some(app) = cur_app {
+        if y >= 624 && app != ActiveApp::LockScreen && app != ActiveApp::Switcher {
+            return handle_swipe_up_home();
+        }
         if app == ActiveApp::Settings {
             if y >= 618 {
                 return handle_swipe_up_home();
@@ -5971,19 +6128,47 @@ fn handle_screen_tap(x: u16, y: u16) -> bool {
             if y >= 618 {
                 return handle_swipe_up_home();
             }
-            if let Some(ca) = crate::ui::store_chat::hit_test_chat_screen(x, y, 360, 640) {
+            let chat_state = LIVE_APP_MGR.lock().snap.chat_ui;
+            if let Some(ca) = crate::ui::store_chat::hit_test_chat_screen_with_state(&chat_state, x, y, 360, 640) {
                 let snap = {
                     let mut mgr = LIVE_APP_MGR.lock();
                     match ca {
                         crate::ui::store_chat::ChatUiAction::SelectChannel(ch) => {
-                            mgr.snap.chat_ui.active_channel = ch;
+                            mgr.snap.chat_ui.select_channel(ch);
                         }
-                        crate::ui::store_chat::ChatUiAction::SendQuickMessage => {
-                            mgr.snap.chat_ui.send_quick_message();
+                        crate::ui::store_chat::ChatUiAction::QuickChip(idx) => {
+                            mgr.snap.chat_ui.send_quick_chip(idx);
                             let mut ws_wire = [0u8; 256];
                             let _ = crate::net::websocket::encode_ws_frame(
                                 crate::net::websocket::WsOpcode::Text,
-                                b"NitrogenChat live message!",
+                                b"NitrogenChat quick chip!",
+                                Some([0x4E, 0x37, 0x91, 0xCC]),
+                                &mut ws_wire,
+                            );
+                            kprintln!(
+                                "\n[chat] Quick-Chip terkirim via RFC 6455 WS ke {}!",
+                                mgr.snap.chat_ui.channel_name()
+                            );
+                        }
+                        crate::ui::store_chat::ChatUiAction::ToggleKeyboard => {
+                            mgr.snap.chat_ui.keyboard_open = !mgr.snap.chat_ui.keyboard_open;
+                        }
+                        crate::ui::store_chat::ChatUiAction::TypeChar(b) => {
+                            mgr.snap.chat_ui.push_draft_char(b);
+                        }
+                        crate::ui::store_chat::ChatUiAction::Backspace => {
+                            mgr.snap.chat_ui.backspace_draft();
+                        }
+                        crate::ui::store_chat::ChatUiAction::SendQuickMessage => {
+                            let mut draft_copy = [0u8; 48];
+                            let dlen = mgr.snap.chat_ui.draft_str().len().min(48);
+                            draft_copy[..dlen].copy_from_slice(&mgr.snap.chat_ui.draft_str().as_bytes()[..dlen]);
+                            mgr.snap.chat_ui.send_quick_message();
+                            let payload = if dlen > 0 { &draft_copy[..dlen] } else { b"NitrogenChat live message!" };
+                            let mut ws_wire = [0u8; 256];
+                            let _ = crate::net::websocket::encode_ws_frame(
+                                crate::net::websocket::WsOpcode::Text,
+                                payload,
                                 Some([0x4E, 0x37, 0x90, 0xAA]),
                                 &mut ws_wire,
                             );

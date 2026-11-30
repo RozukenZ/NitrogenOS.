@@ -68,7 +68,14 @@ fn entering_any_other_app_automatically_closes_all_dynamic_islands() {
 
     let apps = HomeAppsState::default_groups();
 
-    // Entering ANY non-media app puts it at recent_apps[0] -> ALL Dynamic Islands MUST close!
+    /*
+     KODE LAMA STAGE-50..90 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     // assert_eq!(owner, DynamicIslandOwner::None, "Entering {:?} MUST automatically close ALL Dynamic Islands!", other_app);
+     // KENAPA DIPERBARUI DI STAGE-91 (REQUEST USER):
+     // Dynamic Island Video PiP & Music background kini HARUS tetap berjalan & tampil di aplikasi
+     // non-media mana pun (Camera, Notes, Files, Settings, Guard, Store, Chat, dll.), dan hanya
+     // berganti eksklusif saat user memutar media yang berbeda (Video <-> Music)!
+     */
     for &other_app in &[
         ActiveApp::Camera,
         ActiveApp::Notes,
@@ -85,16 +92,12 @@ fn entering_any_other_app_automatically_closes_all_dynamic_islands() {
         let owner = resolve_dynamic_island_owner(&recent, 3, &music, &video);
         assert_eq!(
             owner,
-            DynamicIslandOwner::None,
-            "Entering {:?} MUST automatically close ALL Dynamic Islands!",
+            DynamicIslandOwner::Video,
+            "Entering non-media {:?} MUST keep most-recent active media (Video) alive in Dynamic Island!",
             other_app
         );
-        // Neither Music nor Video Dynamic Island may intercept touches when owner == None!
-        assert!(!matches!(
-            hit_test_launcher_with_owner(80, 22, false, &apps, &music, &video, owner),
-            Some(LauncherHitAction::MusicIslandPlayPause | LauncherHitAction::VideoIsland(_))
-        ));
-        assert!(!matches!(
+        // Video PiP remains interactive while Music does NOT collide!
+        assert!(matches!(
             hit_test_launcher_with_owner(180, 108, false, &apps, &music, &video, owner),
             Some(LauncherHitAction::VideoIsland(_))
         ));

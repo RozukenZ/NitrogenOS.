@@ -1015,12 +1015,20 @@ static CURSOR_OVERLAY: SpinLock<SoftwareCursor> = SpinLock::new(SoftwareCursor::
  // 2. `MAX_PREVIEW_SLOTS` diperluas ke **7 slot** (`Camera=0, Notes=1, Files=2, Guard=3, Settings=4,
  //    Music=5, Photos=6`) sehingga aplikasi **Photos** ikut tertangkap HD snapshot pra-beku!
  */
-pub const MAX_PREVIEW_SLOTS: usize = 8;
+/*
+ KODE LAMA STAGE-55..90 (8 SLOT -> STORE/CHAT/CALC BEREBUT SLOT 7 — DIKOMEN BUAT BELAJAR!):
+ // pub const MAX_PREVIEW_SLOTS: usize = 8;
+ STAGE-91 FIX: Diperluas ke 10 slot (`20 MiB` tepat di `0x47C0_0000..0x4900_0000`) + `APP_PREVIEW_OWNER`
+ agar `Store.app` (slot 7) & `NitrogenChat.app` (slot 8) tidak pernah bertabrakan thumbnail saat minimize!
+ */
+pub const MAX_PREVIEW_SLOTS: usize = 10;
 #[cfg(not(all(target_arch = "aarch64", target_os = "none")))]
 static mut APP_PREVIEWS: [[u32; PREVIEW_W * PREVIEW_H]; MAX_PREVIEW_SLOTS] =
     [[0u32; PREVIEW_W * PREVIEW_H]; MAX_PREVIEW_SLOTS];
 static APP_PREVIEW_VALID: SpinLock<[bool; MAX_PREVIEW_SLOTS]> =
     SpinLock::new([false; MAX_PREVIEW_SLOTS]);
+static APP_PREVIEW_OWNER: SpinLock<[Option<ActiveApp>; MAX_PREVIEW_SLOTS]> =
+    SpinLock::new([None; MAX_PREVIEW_SLOTS]);
 
 #[cfg(all(target_arch = "aarch64", target_os = "none"))]
 #[inline]
@@ -1814,6 +1822,7 @@ pub fn render_app_screen_with_motion(
                     HD_PREVIEW_H,
                 );
                 APP_PREVIEW_VALID.lock()[slot] = true;
+                APP_PREVIEW_OWNER.lock()[slot] = Some(app);
                 invalidate_switcher_cache();
             }
         }
@@ -1867,7 +1876,10 @@ pub fn render_app_swipe_transition(app: ActiveApp, swipe_up_px: i32) {
     }
     #[cfg(all(target_arch = "aarch64", target_os = "none"))]
     let surf = app.preview_slot().and_then(|slot| {
-        if slot < MAX_PREVIEW_SLOTS && APP_PREVIEW_VALID.lock()[slot] {
+        if slot < MAX_PREVIEW_SLOTS
+            && APP_PREVIEW_VALID.lock()[slot]
+            && APP_PREVIEW_OWNER.lock()[slot] == Some(app)
+        {
             Some(crate::ui::PreviewSurface {
                 pixels: unsafe { hd_app_snapshot_ref(slot) },
                 width: HD_PREVIEW_W,
@@ -1879,7 +1891,10 @@ pub fn render_app_swipe_transition(app: ActiveApp, swipe_up_px: i32) {
     });
     #[cfg(not(all(target_arch = "aarch64", target_os = "none")))]
     let surf = app.preview_slot().and_then(|slot| {
-        if slot < MAX_PREVIEW_SLOTS && APP_PREVIEW_VALID.lock()[slot] {
+        if slot < MAX_PREVIEW_SLOTS
+            && APP_PREVIEW_VALID.lock()[slot]
+            && APP_PREVIEW_OWNER.lock()[slot] == Some(app)
+        {
             Some(crate::ui::PreviewSurface::from_legacy(unsafe {
                 &(*core::ptr::addr_of!(APP_PREVIEWS))[slot]
             }))
@@ -2004,14 +2019,15 @@ fn ensure_home_page_caches_ready(
     HOME_PAGE_CACHE_VALID.store(true, Ordering::Release);
 }
 
-/// Stage-40/42/50: Ultra-fast Dirty-Rect Top Bar Redraw (`y = 0..44 dp` = ONLY 6.8% of FHD screen!)
-/// Restores static Layer 0 Wallpaper strip & redraws ONLY when Music is the single active Dynamic Island owner!
+/// Stage-40/42/50/91: Ultra-fast Dirty-Rect Top Bar Redraw (`y = 0..44/90/186 dp`)!
+/// Redraws Home Dynamic Island for Music OR incoming Chat Quick Reply notifications!
 pub fn render_home_dynamic_island_dirty(battery_pct: u8, guard_active: bool) {
+    let qr = crate::ui::store_chat::current_chat_quick_reply();
     if !is_active()
         || active_app().is_some()
         || is_modal_open()
         || active_permission_prompt().is_some()
-        || *HOME_ISLAND_OWNER.lock() != crate::ui::DynamicIslandOwner::Music
+        || (!qr.active && *HOME_ISLAND_OWNER.lock() != crate::ui::DynamicIslandOwner::Music)
     {
         return;
     }
@@ -2025,8 +2041,14 @@ pub fn render_home_dynamic_island_dirty(battery_pct: u8, guard_active: bool) {
     let apps_state = *HOME_APPS_STATE.lock();
     let notif_cnt = *HOME_NOTIF_COUNT.lock();
     let music_state = *HOME_MUSIC_STATE.lock();
-    let expanded = music_state.show_in_dynamic_island() && music_state.island_expanded;
-    let top_rows = (if expanded { 186 } else { 44 }) * ACTIVE_DPI;
+    let expanded = !qr.active && music_state.show_in_dynamic_island() && music_state.island_expanded;
+    let top_rows = (if expanded {
+        186
+    } else if qr.active {
+        92
+    } else {
+        44
+    }) * ACTIVE_DPI;
 
     unsafe {
         #[cfg(all(target_arch = "aarch64", target_os = "none"))]
@@ -2035,7 +2057,7 @@ pub fn render_home_dynamic_island_dirty(battery_pct: u8, guard_active: bool) {
             let dst = back_buf_mut();
             let count = top_rows * ACTIVE_WIDTH;
             crate::arch::smp_parallel_copy_u32(dst.as_mut_ptr(), src.as_ptr(), count);
-            if expanded && HOME_PAGE_CACHE_VALID.load(Ordering::Acquire) {
+            if (expanded || qr.active) && HOME_PAGE_CACHE_VALID.load(Ordering::Acquire) {
                 composite_live_glass_layer_xy(
                     dst,
                     Some(blur_cache_ref()),
@@ -2057,11 +2079,77 @@ pub fn render_home_dynamic_island_dirty(battery_pct: u8, guard_active: bool) {
                 uptime_ms,
                 &quick,
                 notif_cnt,
-                if expanded { None } else { Some(&music_state) },
+                if expanded || qr.active { None } else { Some(&music_state) },
             );
-            if expanded {
+            if qr.active {
+                crate::ui::store_chat::render_chat_quick_reply_island(
+                    &mut canvas,
+                    qr.sender_str(),
+                    qr.preview_str(),
+                );
+            } else if expanded {
                 crate::ui::music::render_expanded_music_dynamic_island(&mut canvas, &music_state);
             }
+        }
+    }
+    present_back_buffer_rows(0, top_rows);
+}
+
+/// Stage-91: **Global System-Wide Dynamic Island Dirty Redraw** — refreshes the floating Dynamic Island
+/// (Chat Notification, Background Video PiP, OR Background Music) directly ON TOP OF ANY open app
+/// OR on Home Screen without stalling with a full-screen repaint!
+pub fn render_global_dynamic_island_dirty(
+    battery_pct: u8,
+    guard_active: bool,
+    snap: AppSessionSnapshot,
+) {
+    if !is_active() || is_modal_open() || active_permission_prompt().is_some() {
+        return;
+    }
+    let Some(app) = active_app() else {
+        if crate::ui::store_chat::current_chat_quick_reply().active
+            || snap.dynamic_island_owner == crate::ui::DynamicIslandOwner::Music
+        {
+            render_home_dynamic_island_dirty(battery_pct, guard_active);
+        } else if snap.dynamic_island_owner == crate::ui::DynamicIslandOwner::Video {
+            render_home_video_island_dirty(battery_pct, guard_active);
+        }
+        return;
+    };
+    if app.is_system_overlay() || app == ActiveApp::Switcher {
+        return;
+    }
+    *LAST_APP_SNAPSHOT.lock() = snap;
+    let qr = crate::ui::store_chat::current_chat_quick_reply();
+    let in_fullscreen_video = app == ActiveApp::Photos
+        && snap.photos.view == crate::ui::photos::PhotosView::VideoPlayer;
+    let show_video = !qr.active
+        && snap.dynamic_island_owner == crate::ui::DynamicIslandOwner::Video
+        && snap.photos.video.show_in_dynamic_island()
+        && !in_fullscreen_video;
+    let show_music = !qr.active
+        && !show_video
+        && snap.dynamic_island_owner == crate::ui::DynamicIslandOwner::Music
+        && snap.music.show_in_dynamic_island()
+        && app != ActiveApp::Music;
+    let top_rows = (if show_video || (show_music && snap.music.island_expanded) {
+        186
+    } else if qr.active {
+        92
+    } else if show_music {
+        44
+    } else {
+        return;
+    }) * ACTIVE_DPI;
+
+    unsafe {
+        if let Some(mut canvas) = make_back_canvas() {
+            crate::ui::render_global_dynamic_island_overlay(
+                &mut canvas,
+                app,
+                &snap,
+                &snap.quick,
+            );
         }
     }
     present_back_buffer_rows(0, top_rows);

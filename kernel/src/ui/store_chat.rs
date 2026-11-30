@@ -1,15 +1,17 @@
-//! Stage-88 & Stage-90: **Interactive Crystal Liquid Glass `Store.app` & `NitrogenChat.app` UI
-//! (+ Live Home Screen Dynamic Island Quick Reply!)**!
+//! Stage-88, Stage-90 & Stage-91: **Complete Interactive Crystal Liquid Glass `Store.app` &
+//! `NitrogenChat.app` (+ Global System-Wide Dynamic Island Chat Notification & Quick Reply!)**!
 //!
 //! 1. **`Store.app` (`render_store_app_screen` + `hit_test_store_screen`)**: Visual Crystal Liquid Glass
 //!    App Store browsing the official 5-app `NITROGEN_STORE_CATALOG` with live **Ed25519 Verified**
 //!    badges, interactive `[ Get ] -> [ Open ]` install pipeline, & Dark/Light Mode!
-//! 2. **`NitrogenChat.app` (`render_chat_app_screen` + `hit_test_chat_screen`)**: Discord/iMessage-style
-//!    Crystal Liquid Glass messenger with clickable channel pills (`#general`, `#dev-kernel`, `#gaming`),
-//!    RFC 6455 WebSocket + TLS 1.3 live badge, chat bubbles, & interactive `[ Send ]` button!
-//! 3. **Live Home Screen Dynamic Island Quick Reply (`ACTIVE_CHAT_QUICK_REPLY`)**: Triggered by incoming
-//!    WSS messages or `chat-ping`, renders directly in the Home Screen Dynamic Island with `[ Reply ]`
-//!    hit-testing!
+//! 2. **`NitrogenChat.app` (`render_chat_app_screen` + `hit_test_chat_screen`)**:
+//!    - Clickable channel pills (`#general`, `#dev-kernel`, `#gaming`) with live **unread badges**!
+//!    - **Quick-Reply Chips** (`"Gas!"`, `"Oke siap!"`, `"Lagi tes OS!"`) right above the composer!
+//!    - **Interactive On-Screen Crystal Liquid Glass QWERTY Keyboard** (tap composer bar to type custom
+//!      messages, Backspace, Space, & `[ Send ]` over RFC 6455 WebSocket + TLS 1.3!).
+//! 3. **Global System-Wide Dynamic Island Chat Notification (`ACTIVE_CHAT_QUICK_REPLY`)**:
+//!    - Pops up directly at the top of **Home Screen OR ANY foreground app** via incoming WSS messages
+//!      or `chat-notif` / `chat-ping` / `chat-notif-demo`, with **`[ Reply ]`**, **`[ X ]` Dismiss**, & tap-to-open!
 
 use crate::drivers::font_atlas::{
     draw_ui_text, draw_ui_text_centered, draw_ui_text_clipped_x, UiFontSize,
@@ -19,6 +21,7 @@ use crate::pkg::store::{MAX_STORE_CATALOG, NITROGEN_STORE_CATALOG};
 use crate::sync::SpinLock;
 
 pub const MAX_CHAT_MESSAGES: usize = 12;
+pub const MAX_CHAT_DRAFT: usize = 48;
 
 /// Interactive touch actions inside **`Store.app`**!
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,14 +34,19 @@ pub enum StoreUiAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChatUiAction {
     SelectChannel(u8),
+    QuickChip(u8),
+    ToggleKeyboard,
+    TypeChar(u8),
+    Backspace,
     SendQuickMessage,
 }
 
-/// Interactive touch actions on the Home Screen **Dynamic Island Quick Reply** banner!
+/// Interactive touch actions on the System-Wide **Dynamic Island Chat Notification** banner!
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuickReplyIslandAction {
     ReplyNow,
     OpenChat,
+    Dismiss,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,7 +171,6 @@ pub fn render_store_app_screen(canvas: &mut FramebufferCanvas<'_>, state: &Store
         canvas.fill_rounded_rect(12 * s, y * s, (lw - 24) * s, 74 * s, 18 * s, c_bg);
         canvas.stroke_rounded_rect_glass(12 * s, y * s, (lw - 24) * s, 74 * s, 18 * s, 40, 95);
 
-        // App icon pill
         let icon_col = match i % 5 {
             0 => Color::rgb(99, 102, 241),
             1 => Color::rgb(236, 91, 69),
@@ -184,7 +191,6 @@ pub fn render_store_app_screen(canvas: &mut FramebufferCanvas<'_>, state: &Store
             false,
         );
 
-        // App name + category + Ed25519 badge
         draw_ui_text_clipped_x(
             canvas,
             80,
@@ -225,7 +231,6 @@ pub fn render_store_app_screen(canvas: &mut FramebufferCanvas<'_>, state: &Store
             false,
         );
 
-        // Right CTA button: `[ Get ]` or `[ Open ]`
         let btn_x = lw.saturating_sub(86);
         let btn_col = if state.installed[i] {
             Color::SAFE_EMERALD
@@ -328,7 +333,7 @@ impl ChatMessage {
     }
 }
 
-/// Live state for **`NitrogenChat.app`** (Discord/iMessage Crystal Glass + WebSocket RFC 6455 + Dynamic Island Quick Reply!).
+/// Live state for **`NitrogenChat.app`** (Channels + Unread Badges + Quick Chips + QWERTY Composer + WSS!).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChatAppUiState {
     pub active_channel: u8, // 0 = #general, 1 = #dev-kernel, 2 = #gaming
@@ -337,6 +342,10 @@ pub struct ChatAppUiState {
     pub message_count: usize,
     pub quick_reply_open: bool,
     pub sent_counter: u32,
+    pub keyboard_open: bool,
+    pub unread: [u8; 3],
+    draft: [u8; MAX_CHAT_DRAFT],
+    draft_len: usize,
 }
 
 impl ChatAppUiState {
@@ -373,7 +382,38 @@ impl ChatAppUiState {
             message_count: 4,
             quick_reply_open: false,
             sent_counter: 0,
+            keyboard_open: false,
+            unread: [0, 1, 1],
+            draft: [0u8; MAX_CHAT_DRAFT],
+            draft_len: 0,
         }
+    }
+
+    pub fn select_channel(&mut self, ch: u8) {
+        let c = ch.min(2);
+        self.active_channel = c;
+        self.unread[usize::from(c)] = 0;
+    }
+
+    pub fn push_draft_char(&mut self, b: u8) {
+        if self.draft_len < MAX_CHAT_DRAFT && (b.is_ascii_graphic() || b == b' ') {
+            self.draft[self.draft_len] = b;
+            self.draft_len += 1;
+        }
+    }
+
+    pub fn backspace_draft(&mut self) {
+        if self.draft_len > 0 {
+            self.draft_len -= 1;
+        }
+    }
+
+    pub fn clear_draft(&mut self) {
+        self.draft_len = 0;
+    }
+
+    pub fn draft_str(&self) -> &str {
+        core::str::from_utf8(&self.draft[..self.draft_len]).unwrap_or("")
     }
 
     pub fn push_message(&mut self, sender: &str, body: &str, from_me: bool) {
@@ -387,13 +427,37 @@ impl ChatAppUiState {
         body: &str,
         from_me: bool,
     ) {
+        let ch = channel.min(2);
         let slot = self.message_count % MAX_CHAT_MESSAGES;
-        self.messages[slot] = ChatMessage::new_in_channel(channel, sender, body, from_me);
+        self.messages[slot] = ChatMessage::new_in_channel(ch, sender, body, from_me);
         self.message_count = self.message_count.saturating_add(1);
+        if !from_me && ch != self.active_channel {
+            self.unread[usize::from(ch)] = self.unread[usize::from(ch)].saturating_add(1);
+        }
     }
 
+    pub fn send_quick_chip(&mut self, chip_idx: u8) {
+        let text = match chip_idx {
+            0 => "Gas bro!",
+            1 => "Oke siap, mantap!",
+            _ => "Lagi tes NitrogenOS 120Hz!",
+        };
+        self.sent_counter = self.sent_counter.saturating_add(1);
+        self.push_message("You", text, true);
+    }
+
+    /// Sends the user's typed draft if non-empty, otherwise sends a contextual quick message!
     pub fn send_quick_message(&mut self) {
         self.sent_counter = self.sent_counter.saturating_add(1);
+        if self.draft_len > 0 {
+            let mut tmp = [0u8; MAX_CHAT_DRAFT];
+            let len = self.draft_len;
+            tmp[..len].copy_from_slice(&self.draft[..len]);
+            self.draft_len = 0;
+            let body = core::str::from_utf8(&tmp[..len]).unwrap_or("Halo!");
+            self.push_message("You", body, true);
+            return;
+        }
         let reply = match (self.active_channel, self.sent_counter % 3) {
             (0, 1) => "Siap bro! WSS + TLS 1.3 aktif di NitrogenOS!",
             (0, 2) => "Mantap! AI Guard v2 aman, zero lag!",
@@ -415,7 +479,7 @@ impl ChatAppUiState {
     }
 }
 
-/// Global live **Home Screen Dynamic Island Quick Reply** banner state!
+/// Global live **System-Wide Dynamic Island Chat Notification** banner state!
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChatQuickReplyBanner {
     pub active: bool,
@@ -440,7 +504,7 @@ impl ChatQuickReplyBanner {
 
     pub fn set(&mut self, channel: u8, sender_s: &str, preview_s: &str) {
         self.active = true;
-        self.channel = channel;
+        self.channel = channel.min(2);
         let sl = sender_s.len().min(20);
         self.sender[..sl].copy_from_slice(&sender_s.as_bytes()[..sl]);
         self.sender_len = sl;
@@ -462,7 +526,7 @@ impl ChatQuickReplyBanner {
     }
 }
 
-/// Active Home Screen Dynamic Island Quick Reply banner (updated by `chat-ping` / live WebSocket RX!).
+/// Active System-Wide Dynamic Island Chat Notification banner (renders on Home AND inside ANY app!).
 pub static ACTIVE_CHAT_QUICK_REPLY: SpinLock<ChatQuickReplyBanner> =
     SpinLock::new(ChatQuickReplyBanner::inactive());
 
@@ -478,11 +542,21 @@ pub fn current_chat_quick_reply() -> ChatQuickReplyBanner {
     *ACTIVE_CHAT_QUICK_REPLY.lock()
 }
 
-/// Hit-tests logical `(x, y)` taps inside **`NitrogenChat.app`** (`lw=360, lh=640`).
-pub fn hit_test_chat_screen(x: u16, y: u16, lw: usize, lh: usize) -> Option<ChatUiAction> {
+const CHAT_KB_ROW0: &[u8] = b"QWERTYUIOP";
+const CHAT_KB_ROW1: &[u8] = b"ASDFGHJKL";
+const CHAT_KB_ROW2: &[u8] = b"ZXCVBNM";
+
+/// Hit-tests logical `(x, y)` taps inside **`NitrogenChat.app`** (`lw=360, lh=640`, keyboard-aware!).
+pub fn hit_test_chat_screen_with_state(
+    chat: &ChatAppUiState,
+    x: u16,
+    y: u16,
+    lw: usize,
+    lh: usize,
+) -> Option<ChatUiAction> {
     let lx = x as usize;
     let ly = y as usize;
-    // Channel pill bar (`y = 98..128`)
+    // 1. Channel pill bar (`y = 98..128`)
     if (98..=128).contains(&ly) {
         if (12..=114).contains(&lx) {
             return Some(ChatUiAction::SelectChannel(0));
@@ -494,32 +568,94 @@ pub fn hit_test_chat_screen(x: u16, y: u16, lw: usize, lh: usize) -> Option<Chat
             return Some(ChatUiAction::SelectChannel(2));
         }
     }
-    // Bottom composer Send button (`cy = lh - 66`)
-    let cy = lh.saturating_sub(66);
-    if ly >= cy && ly <= cy + 48 && lx >= lw.saturating_sub(82) {
-        return Some(ChatUiAction::SendQuickMessage);
+
+    let kb_h = if chat.keyboard_open { 142 } else { 0 };
+    let cy = lh.saturating_sub(66 + kb_h);
+
+    // 2. Quick-Reply Chips bar right above composer (`y = cy - 34 .. cy - 6`)
+    if ly >= cy.saturating_sub(36) && ly < cy.saturating_sub(4) {
+        if (12..=104).contains(&lx) {
+            return Some(ChatUiAction::QuickChip(0));
+        }
+        if (110..=218).contains(&lx) {
+            return Some(ChatUiAction::QuickChip(1));
+        }
+        if lx >= 224 && lx <= lw.saturating_sub(12) {
+            return Some(ChatUiAction::QuickChip(2));
+        }
+    }
+
+    // 3. Composer bar: Send button on right OR tap text field to toggle QWERTY keyboard!
+    if ly >= cy && ly <= cy + 48 {
+        if lx >= lw.saturating_sub(82) {
+            return Some(ChatUiAction::SendQuickMessage);
+        }
+        if lx >= 12 {
+            return Some(ChatUiAction::ToggleKeyboard);
+        }
+    }
+
+    // 4. On-screen Crystal QWERTY Keyboard (`y = cy + 54 .. lh - 18`)
+    if chat.keyboard_open && ly >= cy + 52 && ly <= lh.saturating_sub(14) {
+        let ky = ly.saturating_sub(cy + 52);
+        if ky < 32 {
+            let idx = (lx.saturating_sub(10)) / 34;
+            if idx < CHAT_KB_ROW0.len() {
+                return Some(ChatUiAction::TypeChar(CHAT_KB_ROW0[idx].to_ascii_lowercase()));
+            }
+        } else if ky < 66 {
+            let idx = (lx.saturating_sub(24)) / 34;
+            if idx < CHAT_KB_ROW1.len() {
+                return Some(ChatUiAction::TypeChar(CHAT_KB_ROW1[idx].to_ascii_lowercase()));
+            }
+        } else if ky < 100 {
+            if lx >= lw.saturating_sub(68) {
+                return Some(ChatUiAction::Backspace);
+            }
+            let idx = (lx.saturating_sub(24)) / 34;
+            if idx < CHAT_KB_ROW2.len() {
+                return Some(ChatUiAction::TypeChar(CHAT_KB_ROW2[idx].to_ascii_lowercase()));
+            }
+        } else {
+            if lx >= lw.saturating_sub(84) {
+                return Some(ChatUiAction::SendQuickMessage);
+            }
+            if lx <= 76 {
+                return Some(ChatUiAction::ToggleKeyboard);
+            }
+            return Some(ChatUiAction::TypeChar(b' '));
+        }
     }
     None
 }
 
-/// Hit-tests the Home Screen **Dynamic Island Quick Reply** banner (`x = 44..lw-44, y = 8..80`).
+/// Backwards-compatible hit-test helper (keyboard closed).
+pub fn hit_test_chat_screen(x: u16, y: u16, lw: usize, lh: usize) -> Option<ChatUiAction> {
+    let default_state = ChatAppUiState::default_demo();
+    hit_test_chat_screen_with_state(&default_state, x, y, lw, lh)
+}
+
+/// Hit-tests the System-Wide **Dynamic Island Chat Notification** (`x = 24..lw-24, y = 8..82`).
 pub fn hit_test_quick_reply_island(x: u16, y: u16, lw: usize) -> Option<QuickReplyIslandAction> {
     let lx = x as usize;
     let ly = y as usize;
-    let ix = 44usize;
-    let iw = lw.saturating_sub(88);
-    if lx < ix || lx > ix + iw || ly < 8 || ly > 80 {
+    let ix = 24usize;
+    let iw = lw.saturating_sub(48);
+    if lx < ix || lx > ix + iw || ly < 8 || ly > 82 {
         return None;
     }
-    let reply_btn_x = ix + iw.saturating_sub(68);
-    if lx >= reply_btn_x {
+    let close_x = ix + iw.saturating_sub(30);
+    let reply_x = ix + iw.saturating_sub(88);
+    if lx >= close_x {
+        Some(QuickReplyIslandAction::Dismiss)
+    } else if lx >= reply_x {
         Some(QuickReplyIslandAction::ReplyNow)
     } else {
         Some(QuickReplyIslandAction::OpenChat)
     }
 }
 
-/// Renders **`NitrogenChat.app`** with Crystal Liquid Glass channel pills, WS status, & chat bubbles!
+/// Renders **`NitrogenChat.app`** with Crystal Liquid Glass channels, unread dots, quick chips, & QWERTY keyboard!
 pub fn render_chat_app_screen(canvas: &mut FramebufferCanvas<'_>, chat: &ChatAppUiState) {
     let s = canvas.dpi_scale();
     let lw = canvas.width() / s;
@@ -573,7 +709,7 @@ pub fn render_chat_app_screen(canvas: &mut FramebufferCanvas<'_>, chat: &ChatApp
         false,
     );
 
-    // Interactive Channel Pill Bar (`y = 98..126`)
+    // Interactive Channel Pill Bar (`y = 98..126`) + Live Unread Badges!
     let pills: [(u8, usize, usize, &str); 3] = [
         (0, 12, 100, "#general"),
         (1, 118, 118, "#dev-kernel"),
@@ -599,20 +735,42 @@ pub fn render_chat_app_screen(canvas: &mut FramebufferCanvas<'_>, chat: &ChatApp
             if active { 255 } else { 195 },
             false,
         );
+        if chat.unread[usize::from(ch)] > 0 && !active {
+            canvas.fill_rounded_rect(
+                (px + pw - 12) * s,
+                101 * s,
+                8 * s,
+                8 * s,
+                4 * s,
+                Color::rgb(244, 63, 94),
+            );
+        }
     }
 
-    // Channel-filtered Messages (`y = 138..`)
-    let mut row = 0usize;
+    let kb_h = if chat.keyboard_open { 142 } else { 0 };
+    let cy = lh.saturating_sub(66 + kb_h);
+    let max_rows = if chat.keyboard_open { 3 } else { 5 };
+
+    // Collect latest messages in active channel so newest messages ALWAYS stay visible!
     let total = chat.message_count.min(MAX_CHAT_MESSAGES);
-    for i in 0..total {
-        let m = &chat.messages[i];
-        if !m.active || m.channel != chat.active_channel {
-            continue;
+    let mut matching_indices = [0usize; MAX_CHAT_MESSAGES];
+    let mut mcount = 0usize;
+    let start_abs = chat.message_count.saturating_sub(total);
+    for k in 0..total {
+        let slot = (start_abs + k) % MAX_CHAT_MESSAGES;
+        let m = &chat.messages[slot];
+        if m.active && m.channel == chat.active_channel {
+            matching_indices[mcount] = slot;
+            mcount += 1;
         }
-        if row >= 5 {
+    }
+    let skip = mcount.saturating_sub(max_rows);
+    for (row, &slot) in matching_indices[skip..mcount].iter().enumerate() {
+        let m = &chat.messages[slot];
+        let y = 136 + row * 70;
+        if y + 60 >= cy.saturating_sub(36) {
             break;
         }
-        let y = 138 + row * 74;
         let bx = if m.from_me { 52 } else { 14 };
         let bw = lw.saturating_sub(66);
         let bcol = if m.from_me {
@@ -620,11 +778,11 @@ pub fn render_chat_app_screen(canvas: &mut FramebufferCanvas<'_>, chat: &ChatApp
         } else {
             Color::rgb(28, 34, 52)
         };
-        canvas.fill_rounded_rect(bx * s, y * s, bw * s, 62 * s, 18 * s, bcol);
+        canvas.fill_rounded_rect(bx * s, y * s, bw * s, 60 * s, 18 * s, bcol);
         draw_ui_text(
             canvas,
             bx + 12,
-            y + 10,
+            y + 9,
             m.sender_str(),
             UiFontSize::Small,
             Color::rgb(147, 197, 253),
@@ -634,7 +792,7 @@ pub fn render_chat_app_screen(canvas: &mut FramebufferCanvas<'_>, chat: &ChatApp
         draw_ui_text_clipped_x(
             canvas,
             (bx + 12) as i32,
-            y + 32,
+            y + 31,
             bx + 12,
             bx + bw - 12,
             m.body_str(),
@@ -643,11 +801,32 @@ pub fn render_chat_app_screen(canvas: &mut FramebufferCanvas<'_>, chat: &ChatApp
             255,
             false,
         );
-        row += 1;
     }
 
-    // Bottom composer bar
-    let cy = lh.saturating_sub(66);
+    // Quick-Reply Chips bar (`y = cy - 34`)
+    let chip_y = cy.saturating_sub(34);
+    let chips: [(usize, usize, &str); 3] = [
+        (12, 90, "Gas!"),
+        (108, 108, "Oke siap!"),
+        (222, lw.saturating_sub(234).max(96), "Lagi tes OS!"),
+    ];
+    for (cx, cw, lbl) in chips {
+        canvas.fill_rounded_rect(cx * s, chip_y * s, cw * s, 26 * s, 13 * s, Color::rgb(30, 38, 62));
+        canvas.stroke_rounded_rect_glass(cx * s, chip_y * s, cw * s, 26 * s, 13 * s, 32, 74);
+        draw_ui_text_centered(
+            canvas,
+            cx,
+            cw,
+            chip_y + 7,
+            lbl,
+            UiFontSize::Small,
+            Color::rgb(191, 219, 254),
+            245,
+            false,
+        );
+    }
+
+    // Composer bar
     canvas.fill_rounded_rect(
         12 * s,
         cy * s,
@@ -656,21 +835,39 @@ pub fn render_chat_app_screen(canvas: &mut FramebufferCanvas<'_>, chat: &ChatApp
         23 * s,
         Color::rgb(26, 30, 48),
     );
-    let hint = match chat.active_channel {
-        0 => "Message #general...",
-        1 => "Message #dev-kernel...",
-        _ => "Message #gaming...",
-    };
-    draw_ui_text(
-        canvas,
-        28,
-        cy + 16,
-        hint,
-        UiFontSize::Small,
-        Color::rgb(148, 163, 184),
-        220,
-        false,
-    );
+    canvas.stroke_rounded_rect_glass(12 * s, cy * s, (lw - 24) * s, 46 * s, 23 * s, 36, 90);
+    if chat.draft_len > 0 {
+        draw_ui_text_clipped_x(
+            canvas,
+            28,
+            cy + 16,
+            28,
+            lw.saturating_sub(78),
+            chat.draft_str(),
+            UiFontSize::Small,
+            Color::TEXT_PRIMARY,
+            255,
+            false,
+        );
+    } else {
+        let hint = match chat.active_channel {
+            0 => "Ketik pesan ke #general...",
+            1 => "Ketik pesan ke #dev-kernel...",
+            _ => "Ketik pesan ke #gaming...",
+        };
+        draw_ui_text_clipped_x(
+            canvas,
+            28,
+            cy + 16,
+            28,
+            lw.saturating_sub(78),
+            hint,
+            UiFontSize::Small,
+            Color::rgb(148, 163, 184),
+            220,
+            false,
+        );
+    }
     canvas.fill_rounded_rect(
         (lw - 70) * s,
         (cy + 7) * s,
@@ -690,9 +887,46 @@ pub fn render_chat_app_screen(canvas: &mut FramebufferCanvas<'_>, chat: &ChatApp
         255,
         false,
     );
+
+    // Interactive Crystal QWERTY Keyboard when composer focused!
+    if chat.keyboard_open {
+        let kb_y = cy + 52;
+        canvas.fill_rounded_rect(
+            6 * s,
+            (kb_y - 2) * s,
+            (lw - 12) * s,
+            138 * s,
+            16 * s,
+            Color::rgb(18, 22, 36),
+        );
+        let draw_key = |c: &mut FramebufferCanvas<'_>, kx: usize, ky: usize, kw: usize, lbl: &str, col: Color| {
+            c.fill_rounded_rect(kx * s, ky * s, kw * s, 28 * s, 8 * s, col);
+            draw_ui_text_centered(c, kx, kw, ky + 8, lbl, UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
+        };
+        let key_col = Color::rgb(42, 48, 70);
+        for (i, &b) in CHAT_KB_ROW0.iter().enumerate() {
+            let ch_arr = [b];
+            let s_lbl = core::str::from_utf8(&ch_arr).unwrap_or("A");
+            draw_key(canvas, 10 + i * 34, kb_y, 31, s_lbl, key_col);
+        }
+        for (i, &b) in CHAT_KB_ROW1.iter().enumerate() {
+            let ch_arr = [b];
+            let s_lbl = core::str::from_utf8(&ch_arr).unwrap_or("A");
+            draw_key(canvas, 24 + i * 34, kb_y + 34, 31, s_lbl, key_col);
+        }
+        for (i, &b) in CHAT_KB_ROW2.iter().enumerate() {
+            let ch_arr = [b];
+            let s_lbl = core::str::from_utf8(&ch_arr).unwrap_or("A");
+            draw_key(canvas, 24 + i * 34, kb_y + 68, 31, s_lbl, key_col);
+        }
+        draw_key(canvas, lw.saturating_sub(66), kb_y + 68, 54, "DEL", Color::rgb(185, 56, 78));
+        draw_key(canvas, 12, kb_y + 102, 62, "Hide", Color::rgb(52, 60, 82));
+        draw_key(canvas, 80, kb_y + 102, lw.saturating_sub(168), "Space", key_col);
+        draw_key(canvas, lw.saturating_sub(82), kb_y + 102, 70, "Send", Color::NITROGEN_ACCENT);
+    }
 }
 
-/// Renders the **Dynamic Island Quick Reply** banner directly on Home Screen for incoming `NitrogenChat` messages!
+/// Renders the System-Wide **Dynamic Island Chat Notification** banner on Home Screen OR ANY open app!
 pub fn render_chat_quick_reply_island(
     canvas: &mut FramebufferCanvas<'_>,
     sender: &str,
@@ -703,12 +937,12 @@ pub fn render_chat_quick_reply_island(
     if lw < 320 {
         return;
     }
-    let ix = 44usize;
+    let ix = 24usize;
     let iy = 8usize;
-    let iw = lw.saturating_sub(88);
+    let iw = lw.saturating_sub(48);
     let ih = 72usize;
-    canvas.fill_rounded_rect(ix * s, iy * s, iw * s, ih * s, 24 * s, Color::rgb(6, 9, 16));
-    canvas.stroke_rounded_rect_glass(ix * s, iy * s, iw * s, ih * s, 24 * s, 45, 95);
+    canvas.fill_rounded_rect(ix * s, iy * s, iw * s, ih * s, 26 * s, Color::rgb(6, 9, 16));
+    canvas.stroke_rounded_rect_glass(ix * s, iy * s, iw * s, ih * s, 26 * s, 55, 118);
     canvas.fill_rounded_rect(
         (ix + 12) * s,
         (iy + 16) * s,
@@ -728,12 +962,13 @@ pub fn render_chat_quick_reply_island(
         255,
         false,
     );
+    let text_max_x = ix + iw.saturating_sub(96);
     draw_ui_text_clipped_x(
         canvas,
         (ix + 56) as i32,
         iy + 14,
         ix + 56,
-        ix + iw - 74,
+        text_max_x,
         sender,
         UiFontSize::Small,
         Color::TEXT_PRIMARY,
@@ -745,15 +980,15 @@ pub fn render_chat_quick_reply_island(
         (ix + 56) as i32,
         iy + 38,
         ix + 56,
-        ix + iw - 74,
+        text_max_x,
         preview,
         UiFontSize::Small,
         Color::rgb(148, 163, 184),
-        240,
+        245,
         false,
     );
     // Quick Reply Pill Button
-    let rx = ix + iw - 64;
+    let rx = ix + iw.saturating_sub(88);
     canvas.fill_rounded_rect(rx * s, (iy + 20) * s, 54 * s, 30 * s, 15 * s, Color::NITROGEN_ACCENT);
     draw_ui_text_centered(
         canvas,
@@ -764,6 +999,20 @@ pub fn render_chat_quick_reply_island(
         UiFontSize::Small,
         Color::TEXT_PRIMARY,
         255,
+        false,
+    );
+    // Dismiss [X] Pill Button
+    let cx = ix + iw.saturating_sub(28);
+    canvas.fill_rounded_rect(cx * s, (iy + 22) * s, 22 * s, 26 * s, 11 * s, Color::rgb(42, 48, 66));
+    draw_ui_text_centered(
+        canvas,
+        cx,
+        22,
+        iy + 29,
+        "X",
+        UiFontSize::Small,
+        Color::rgb(226, 232, 240),
+        245,
         false,
     );
 }

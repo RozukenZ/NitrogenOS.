@@ -33,8 +33,8 @@ fn stage90_store_and_chat_wired_in_tab2_search_and_vector_icons() {
     assert!(N7_TAB2_NATIVE_APPS.iter().any(|t| t.app == ActiveApp::Chat));
     assert_eq!(ActiveApp::Store.title(), "NITROGEN STORE");
     assert_eq!(ActiveApp::Chat.title(), "NITROGEN CHAT");
-    assert_eq!(ActiveApp::Store.preview_slot(), Some(7));
-    assert_eq!(ActiveApp::Chat.preview_slot(), Some(7));
+    assert_eq!(ActiveApp::Store.preview_slot(), Some(8));
+    assert_eq!(ActiveApp::Chat.preview_slot(), Some(9));
 
     // App Library search finds BOTH `Store` & `Chat`!
     let mut home = HomeAppsState::default_groups();

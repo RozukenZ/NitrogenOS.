@@ -698,46 +698,57 @@ pub enum DynamicIslandOwner {
     Video,
 }
 
-/// Resolves which SINGLE Dynamic Island (if any) should be active on the Home Screen from app history!
-/// - `recent_apps[0]` is always the MOST RECENTLY opened/used app in history.
-/// - If the newest app is any non-media app (Camera, Notes, Files, Settings, Guard, etc.), returns `None`
-///   so all Dynamic Islands stay automatically closed.
-/// - If both Music & Video have background sessions, the MORE RECENT one in `recent_apps` wins exclusively!
+/// Resolves which SINGLE Dynamic Island (if any) should be active system-wide (Home + ALL apps)!
+/// Stage-91 Upgrade:
+/// - Background **Music** or **Video PiP** now persists across **ANY non-media app** (`Settings`,
+///   `Notes`, `Files`, `Camera`, `Store`, `Chat`, `Calculator`, `Browser`, etc.)!
+/// - Mutual Audio Exclusivity: whichever media is actively `playing` owns the Dynamic Island; if both
+///   are paused with active sessions, the more recent one in `recent_apps` wins cleanly!
 pub fn resolve_dynamic_island_owner(
     recent_apps: &[Option<ActiveApp>; 4],
     recent_count: usize,
     music: &crate::audio::MusicState,
     video: &video::VideoPlayerState,
 ) -> DynamicIslandOwner {
-    let n = recent_count.min(4);
-    if n > 0 {
-        // Entering any non-media app (newest in history) automatically closes all Dynamic Islands!
-        if let Some(newest) = recent_apps[0] {
-            if newest != ActiveApp::Music && newest != ActiveApp::Photos {
-                return DynamicIslandOwner::None;
-            }
-        }
-        for i in 0..n {
-            match recent_apps[i] {
-                Some(ActiveApp::Music) if music.show_in_dynamic_island() => {
-                    return DynamicIslandOwner::Music;
-                }
-                Some(ActiveApp::Photos) if video.show_in_dynamic_island() => {
-                    return DynamicIslandOwner::Video;
-                }
-                Some(ActiveApp::Music) | Some(ActiveApp::Photos) => {}
-                Some(_) => {
-                    // Older non-media barrier: still allow scanning only if no active media above
-                }
-                None => {}
-            }
-        }
-        return DynamicIslandOwner::None;
+    /*
+     KODE LAMA STAGE-50..90 (MEMATIKAN DYNAMIC ISLAND SAAT BUKA APP NON-MEDIA — DIKOMEN BUAT BELAJAR!):
+     // if n > 0 {
+     //     if let Some(newest) = recent_apps[0] {
+     //         if newest != ActiveApp::Music && newest != ActiveApp::Photos {
+     //             return DynamicIslandOwner::None;
+     //         }
+     //     }
+     // }
+     // KENAPA DIUBAH DI STAGE-91 (REQUEST USER):
+     // Dynamic Island Video PiP & Music background HARUS tetap berjalan & tampil di aplikasi mana pun
+     // (seperti iOS flagship nyata!), dan hanya berganti/berhenti saat user memutar media lain
+     // (putar Video -> Music berhenti; putar Music -> Video berhenti!).
+     */
+    let music_ready = music.show_in_dynamic_island();
+    let video_ready = video.show_in_dynamic_island();
+
+    // 1. If ONLY one media source is actively playing, it exclusively owns the Dynamic Island!
+    if video_ready && video.playing && !music.playing {
+        return DynamicIslandOwner::Video;
     }
-    // Fallback for direct unit tests with empty recent_apps history
-    if video.show_in_dynamic_island() {
+    if music_ready && music.playing && !video.playing {
+        return DynamicIslandOwner::Music;
+    }
+
+    // 2. Otherwise consult MRU history (ignoring non-media apps in between so background media persists!).
+    let n = recent_count.min(4);
+    for i in 0..n {
+        match recent_apps[i] {
+            Some(ActiveApp::Music) if music_ready => return DynamicIslandOwner::Music,
+            Some(ActiveApp::Photos) if video_ready => return DynamicIslandOwner::Video,
+            _ => {}
+        }
+    }
+
+    // 3. Direct fallback when recent_apps doesn't list the media app (e.g. after opening >4 other apps!)
+    if video_ready {
         DynamicIslandOwner::Video
-    } else if music.show_in_dynamic_island() {
+    } else if music_ready {
         DynamicIslandOwner::Music
     } else {
         DynamicIslandOwner::None
@@ -3538,14 +3549,19 @@ impl ActiveApp {
             Self::Settings => Some(4),
             Self::Music => Some(5),
             Self::Photos => Some(6),
+            /*
+             KODE LAMA STAGE-66..90 (SEMUA NATIVE APP BEREBUT SLOT 7 -> PREVIEW SALAH GAMBAR! — DIKOMEN BUAT BELAJAR!):
+             // Self::Calculator | Self::Browser | ... | Self::Store | Self::Chat => Some(7),
+             STAGE-91 FIX: `N7 Suite (Calculator..Weather)=7`, `Store=8`, `Chat=9` (`MAX_PREVIEW_SLOTS=10` + `APP_PREVIEW_OWNER`!)
+             */
             Self::Calculator
             | Self::Browser
             | Self::AppManager
             | Self::Clock
             | Self::NotesPro
-            | Self::Weather
-            | Self::Store
-            | Self::Chat => Some(7),
+            | Self::Weather => Some(7),
+            Self::Store => Some(8),
+            Self::Chat => Some(9),
             Self::Switcher
             | Self::Perms
             | Self::LockScreen
@@ -4043,8 +4059,15 @@ impl GestureRecognizer {
             }
         }
 
+        /*
+         KODE LAMA STAGE-15..90 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         // if self.start_y >= 565 && dy_up >= 32 && dy_up >= dx / 2 {
+         // KENAPA DIPERBAIKI DI STAGE-91:
+         // Swipe-up cepat dari garis putih bawah kadang sedikit miring (`dx` agak besar), sehingga
+         // gagal masuk `SwipeUpHome` dan memantul kembali ke app! Toleransi kini lebih responsif (`dy_up >= 28 && dy_up >= dx / 3`)!
+         */
         // 1. Bottom iOS gesture bar swipe upward!
-        if self.start_y >= 565 && dy_up >= 32 && dy_up >= dx / 2 {
+        if self.start_y >= 565 && dy_up >= 28 && dy_up >= dx / 3 {
             if dy_up >= 130 {
                 return Some(GestureEvent::SwipeUpToSwitcher);
             }
@@ -4585,6 +4608,7 @@ pub fn render_active_app_with_triplet(
              // thumbnail galeri bulat, pill `[ VIDEO | PHOTO | PORTRAIT ]`, & tombol flip kamera!
              */
             camera::render_camera_app(canvas, &snap.camera, snap.camera_shots, status_quick.brightness_pct);
+            render_global_dynamic_island_overlay(canvas, app, snap, &status_quick);
             return;
         }
         ActiveApp::Notes => {
@@ -5707,16 +5731,19 @@ pub fn render_active_app_with_triplet(
                 snap,
                 &snap.settings,
             );
+            render_global_dynamic_island_overlay(canvas, app, snap, &status_quick);
             apply_brightness_overlay(canvas, status_quick.brightness_pct);
             return;
         }
         ActiveApp::Music => {
             music::render_music_screen(canvas, clock_str, guard_active, &status_quick, &snap.music);
+            render_global_dynamic_island_overlay(canvas, app, snap, &status_quick);
             apply_brightness_overlay(canvas, status_quick.brightness_pct);
             return;
         }
         ActiveApp::Photos => {
             photos::render_photos_app(canvas, &snap.photos, snap.camera_shots, &status_quick);
+            render_global_dynamic_island_overlay(canvas, app, snap, &status_quick);
             apply_brightness_overlay(canvas, status_quick.brightness_pct);
             return;
         }
@@ -5730,6 +5757,7 @@ pub fn render_active_app_with_triplet(
             let bar_x = (w - bar_w) / 2;
             let pill_c = if status_quick.dark_mode { HOME_PILL } else { Color::rgb(30, 34, 46) };
             canvas.fill_rounded_rect_alpha(bar_x, h - 10 * s, bar_w, 4 * s, 2 * s, pill_c, 210);
+            render_global_dynamic_island_overlay(canvas, app, snap, &status_quick);
             apply_brightness_overlay(canvas, status_quick.brightness_pct);
             return;
         }
@@ -5740,6 +5768,7 @@ pub fn render_active_app_with_triplet(
             let bar_w = 132 * s;
             let bar_x = (w - bar_w) / 2;
             canvas.fill_rounded_rect_alpha(bar_x, h - 10 * s, bar_w, 4 * s, 2 * s, HOME_PILL, 210);
+            render_global_dynamic_island_overlay(canvas, app, snap, &status_quick);
             apply_brightness_overlay(canvas, status_quick.brightness_pct);
             return;
         }
@@ -5765,6 +5794,7 @@ pub fn render_active_app_with_triplet(
             let bar_x = (w - bar_w) / 2;
             let pill_c = if status_quick.dark_mode { HOME_PILL } else { Color::rgb(30, 34, 46) };
             canvas.fill_rounded_rect_alpha(bar_x, h - 10 * s, bar_w, 4 * s, 2 * s, pill_c, 210);
+            render_global_dynamic_island_overlay(canvas, app, snap, &status_quick);
             apply_brightness_overlay(canvas, status_quick.brightness_pct);
             return;
         }
@@ -5775,7 +5805,96 @@ pub fn render_active_app_with_triplet(
     let bar_w = 128;
     let bar_x = (w - bar_w) / 2;
     canvas.fill_rounded_rect_alpha(bar_x, h - 14, bar_w, 5, 2, HOME_PILL, 225);
+    render_global_dynamic_island_overlay(canvas, app, snap, &status_quick);
     apply_brightness_overlay(canvas, status_quick.brightness_pct);
+}
+
+/// Stage-91: **Global System-Wide Dynamic Island Overlay** rendered on top of EVERY open app!
+/// 1. Incoming **NitrogenChat Quick Reply Notification** (`ACTIVE_CHAT_QUICK_REPLY`) takes top toast priority!
+/// 2. Background **Video Dynamic Island PiP** persists across ALL apps (except fullscreen `Photos(VideoPlayer)`)!
+/// 3. Background **Music Dynamic Island** (compact pill OR expanded card) persists across ALL apps (except `Music`)!
+pub fn render_global_dynamic_island_overlay(
+    canvas: &mut FramebufferCanvas<'_>,
+    active_app: ActiveApp,
+    snap: &AppSessionSnapshot,
+    quick: &SystemQuickState,
+) {
+    if active_app.is_system_overlay() || active_app == ActiveApp::Switcher {
+        return;
+    }
+    let qr = store_chat::current_chat_quick_reply();
+    if qr.active {
+        store_chat::render_chat_quick_reply_island(canvas, qr.sender_str(), qr.preview_str());
+        return;
+    }
+    let in_fullscreen_video = active_app == ActiveApp::Photos
+        && snap.photos.view == photos::PhotosView::VideoPlayer;
+    if snap.dynamic_island_owner == DynamicIslandOwner::Video
+        && snap.photos.video.show_in_dynamic_island()
+        && !in_fullscreen_video
+    {
+        video::render_dynamic_island_video_pip(canvas, &snap.photos.video, quick);
+        return;
+    }
+    if snap.dynamic_island_owner == DynamicIslandOwner::Music
+        && snap.music.show_in_dynamic_island()
+        && active_app != ActiveApp::Music
+    {
+        if snap.music.island_expanded {
+            music::render_expanded_music_dynamic_island(canvas, &snap.music);
+        } else {
+            draw_compact_music_dynamic_island_pill(canvas, &snap.music);
+        }
+    }
+}
+
+/// Stage-91: Draws the jet-black Compact Music Dynamic Island Pill (`x = 68..292, y = 6..38`)
+/// cleanly on top of ANY open app's status bar notch!
+pub fn draw_compact_music_dynamic_island_pill(
+    canvas: &mut FramebufferCanvas<'_>,
+    m: &crate::audio::MusicState,
+) {
+    let s = canvas.dpi_scale();
+    let lw = canvas.width() / s;
+    if lw < 320 || !m.show_in_dynamic_island() {
+        return;
+    }
+    let ix = 68usize;
+    let iw = 224usize;
+    let iy = 6usize;
+    let ih = 32usize;
+    canvas.fill_rounded_rect(ix * s, iy * s, iw * s, ih * s, 16 * s, ISLAND_BLACK);
+    canvas.stroke_rounded_rect_glass(ix * s, iy * s, iw * s, ih * s, 16 * s, 38, 86);
+    let play_col = if m.playing {
+        music::MUSIC_ACCENT_RED_ORANGE
+    } else {
+        Color::rgb(28, 30, 38)
+    };
+    canvas.fill_rounded_rect(72 * s, 8 * s, 28 * s, 28 * s, 14 * s, play_col);
+    music::draw_play_pause_glyph(canvas, 86, 22, m.playing, 5, Color::TEXT_PRIMARY);
+    canvas.fill_rounded_rect(104 * s, 8 * s, 152 * s, 28 * s, 14 * s, Color::rgb(18, 20, 26));
+    let mut dbuf = [0u8; 8];
+    let dur_s = crate::audio::format_mm_ss(&mut dbuf, m.elapsed_ms / 1000);
+    draw_ui_text(canvas, 114, 16, dur_s, UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
+    let bar_colors = [
+        Color::rgb(252, 148, 92),
+        music::MUSIC_ACCENT_CORAL,
+        music::MUSIC_ACCENT_RED_ORANGE,
+        Color::rgb(225, 58, 74),
+        Color::rgb(255, 166, 108),
+    ];
+    let max_h_px = 18 * s;
+    let min_h_px = 4 * s;
+    let mid_y_px = 22 * s;
+    let bar_w_px = (5 * s).max(4);
+    for (bi, &lvl) in m.spectrum_bars.iter().enumerate() {
+        let bh_px = ((usize::from(lvl) * max_h_px) / 100).clamp(min_h_px, max_h_px);
+        let bx_px = (174 + bi * 14) * s;
+        let by_px = mid_y_px.saturating_sub(bh_px / 2);
+        canvas.fill_rounded_rect(bx_px, by_px, bar_w_px, bh_px, bar_w_px / 2, bar_colors[bi]);
+    }
+    canvas.fill_rounded_rect(260 * s, 8 * s, 28 * s, 28 * s, 14 * s, Color::rgb(28, 30, 38));
+    music::draw_skip_glyph(canvas, 274, 22, true, Color::TEXT_PRIMARY);
 }
 
 #[allow(dead_code)]
@@ -5915,13 +6034,19 @@ pub fn render_app_exit_transition_frame_hd(
     let lw = w / s;
     let lh = h / s;
 
-    // 1. O(1) cached Home wallpaper backdrop + fading dark veil
+    /*
+     KODE LAMA STAGE-44..90 (PENYEBAB FREEZE/LAG SAAT MINIMIZE DI FHD 1080x1920 — DIKOMEN BUAT BELAJAR!):
+     // let veil_a = (((260 - p) * 110) / 260).clamp(0, 110) as u8;
+     // if veil_a > 4 { canvas.fill_rounded_rect_alpha(0, 0, w, h, 0, Color::rgb(6, 10, 22), veil_a); }
+     // blit_preview_rounded_bilinear(canvas, (card_x_dp * s) as i32, card_y_dp * s, card_w_dp * s, card_h_dp * s, rad_dp * s, surf);
+     // KENAPA DIGANTI DI STAGE-91:
+     // Menggabungkan 2.07 juta alpha-blend penuh + 4-tap bilinear (~8 juta bacaan piksel/frame) di setiap
+     // langkah swipe-up membuat minimize terasa nge-freeze di QEMU! Kini memakai `blit_preview_rounded_fast`
+     // (1-tap DDA tanpa full-screen veil -> ~6x lebih kencang & 0 freeze)!
+     */
+    // 1. O(1) cached Home wallpaper backdrop (ZERO 2M-pixel full-screen alpha veil stall!)
     draw_aurora_wallpaper(canvas);
     let p = swipe_up_px.clamp(0, 260);
-    let veil_a = (((260 - p) * 110) / 260).clamp(0, 110) as u8;
-    if veil_a > 4 {
-        canvas.fill_rounded_rect_alpha(0, 0, w, h, 0, Color::rgb(6, 10, 22), veil_a);
-    }
 
     // 2. Smoothly scaled & lifted rounded app card (`100% -> 48%` scale, `0 -> 28 dp` corner radius!)
     let card_w_dp = (lw as i32 - (p * 176) / 260).clamp(150, lw as i32) as usize;
@@ -5930,18 +6055,8 @@ pub fn render_app_exit_transition_frame_hd(
     let card_y_dp = ((p * 86) / 260).clamp(0, (lh.saturating_sub(card_h_dp)) as i32) as usize;
     let rad_dp = ((p * 28) / 260).clamp(4, 28) as usize;
 
-    // Soft glass shadow + full-bleed rounded HD preview!
-    canvas.fill_rounded_rect_alpha(
-        card_x_dp * s,
-        (card_y_dp + 4) * s,
-        card_w_dp * s,
-        card_h_dp * s,
-        rad_dp * s,
-        ISLAND_BLACK,
-        90,
-    );
     if let Some(surf) = surface {
-        blit_preview_rounded_bilinear(
+        blit_preview_rounded_fast(
             canvas,
             (card_x_dp * s) as i32,
             card_y_dp * s,
@@ -6057,6 +6172,91 @@ fn draw_clipped_glass_card(
     let vis_w = (x1 - x0) as usize;
     canvas.fill_rounded_rect_alpha(x0 as usize, y, vis_w, h, radius.min(vis_w / 2), tint, alpha);
     canvas.stroke_rounded_rect_glass(x0 as usize, y, vis_w, h, radius.min(vis_w / 2), 40, 88);
+}
+
+/// Stage-91: Ultra-Fast 1-Tap Rounded DDA App Preview Blitter (~6x faster than 4-tap bilinear!)
+/// Eliminates minimize/swipe-up freeze on FHD `1080x1920` QEMU while preserving crisp rounded corners!
+pub fn blit_preview_rounded_fast(
+    canvas: &mut FramebufferCanvas<'_>,
+    dst_x: i32,
+    dst_y: usize,
+    dst_w: usize,
+    dst_h: usize,
+    radius: usize,
+    surface: PreviewSurface<'_>,
+) {
+    let sw = surface.width;
+    let sh = surface.height;
+    if dst_w == 0 || dst_h == 0 || sw == 0 || sh == 0 || surface.pixels.len() < sw * sh {
+        return;
+    }
+    let cw = canvas.width() as i32;
+    let ch = canvas.height();
+    let x_start = dst_x.max(0);
+    let x_end = (dst_x + dst_w as i32).min(cw);
+    if x_start >= x_end || dst_y >= ch {
+        return;
+    }
+    let r = radius.min(dst_w / 2).min(dst_h / 2);
+    let r_sq = (r * r) as isize;
+    let mid_start = r;
+    let mid_end = dst_h.saturating_sub(r);
+    let dx_skip = (x_start - dst_x) as usize;
+    let vis_w = (x_end - x_start) as usize;
+    let ux_start = x_start as usize;
+
+    let step_x = ((sw as u32) << 16) / (dst_w.max(1) as u32);
+    let step_y = ((sh as u32) << 16) / (dst_h.max(1) as u32);
+    let fx_init = (dx_skip as u32).wrapping_mul(step_x);
+    let max_sx = sw - 1;
+    let max_sy = sh - 1;
+    let mut fy: u32 = 0;
+
+    for dy in 0..dst_h {
+        let py = dst_y + dy;
+        let Some(row) = canvas.row_mut(py) else {
+            break;
+        };
+        let sy = ((fy >> 16) as usize).min(max_sy);
+        fy = fy.wrapping_add(step_y);
+        let src_row = &surface.pixels[sy * sw..(sy + 1) * sw];
+        let dst_slice = &mut row[ux_start..ux_start + vis_w];
+        let in_mid = dy >= mid_start && dy < mid_end;
+
+        if in_mid {
+            let mut fx = fx_init;
+            for dst_px in dst_slice.iter_mut() {
+                let sx = ((fx >> 16) as usize).min(max_sx);
+                fx = fx.wrapping_add(step_x);
+                *dst_px = src_row[sx];
+            }
+        } else {
+            let cy = if dy < mid_start {
+                (mid_start - dy) as isize
+            } else {
+                (dy - mid_end + 1) as isize
+            };
+            let cy_sq = cy * cy;
+            let mut fx = fx_init;
+            for (i, dst_px) in dst_slice.iter_mut().enumerate() {
+                let dx_local = dx_skip + i;
+                let sx = ((fx >> 16) as usize).min(max_sx);
+                fx = fx.wrapping_add(step_x);
+                if dx_local < r {
+                    let cx = (r - dx_local) as isize;
+                    if cx * cx + cy_sq > r_sq {
+                        continue;
+                    }
+                } else if dx_local + r >= dst_w {
+                    let cx = (dx_local + r + 1 - dst_w) as isize;
+                    if cx * cx + cy_sq > r_sq {
+                        continue;
+                    }
+                }
+                *dst_px = src_row[sx];
+            }
+        }
+    }
 }
 
 /// Stage-44: Full-Bleed Rounded Bilinear App Preview Blitter (Zero-Division 16.16 Fixed-Point DDA!)
