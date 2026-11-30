@@ -5,6 +5,7 @@ pub mod firewall;
 pub mod https;
 pub mod tcp;
 pub mod tls13;
+pub mod virtio_tls_bridge;
 pub mod websocket;
 pub mod wifi;
 

@@ -27,9 +27,11 @@ const TCR_VALUE: u64 =
 
 const BLOCK_VALID: u64 = 0b01;
 const TABLE_VALID: u64 = 0b11;
+const PAGE_VALID: u64 = 0b11;
 const ATTR_IDX_DEVICE: u64 = 0 << 2;
 const ATTR_IDX_NORMAL: u64 = 1 << 2;
 const AP_EL0_RW: u64 = 1 << 6; // AP[2:1] = 0b01 -> Read/Write at both EL1 and EL0
+const AP_EL0_RO: u64 = 3 << 6; // AP[2:1] = 0b11 -> Read-Only at both EL1 and EL0 (Strict W^X!)
 const SH_INNER_SHAREABLE: u64 = 3 << 8;
 const ACCESS_FLAG: u64 = 1 << 10;
 const PXN: u64 = 1 << 53;
@@ -37,6 +39,7 @@ const UXN: u64 = 1 << 54;
 
 const RAM_BASE: u64 = 0x4000_0000;
 const BLOCK_2MIB: u64 = 2 * 1024 * 1024;
+const PAGE_4KIB: u64 = 4096;
 
 #[repr(C, align(4096))]
 pub struct PageTable512 {
@@ -46,6 +49,10 @@ pub struct PageTable512 {
 #[no_mangle]
 pub static mut __nitrogen_early_l1_table: PageTable512 = PageTable512 { entries: [0; 512] };
 static mut EARLY_L2_TABLE: PageTable512 = PageTable512 { entries: [0; 512] };
+/// Stage-82 (Closes S14 RWX!): Dedicated L3 4 KiB page tables for EL0 Sandbox Slot A & Slot B
+/// enforcing SILICON-LEVEL Strict Hardware W^X (NEVER both Writable & Executable!).
+static mut EL0_SLOT_A_L3_TABLE: PageTable512 = PageTable512 { entries: [0; 512] };
+static mut EL0_SLOT_B_L3_TABLE: PageTable512 = PageTable512 { entries: [0; 512] };
 
 /// Configures L1 -> L2 page tables (with hardware EL1/EL0 isolation) and enables MMU + Caches.
 ///
@@ -79,13 +86,50 @@ pub unsafe fn enable_early_mmu() {
          // Kernel EL1-only kini memiliki jendela lega 8 MiB (`0x4000_0000..0x407F_FFFF`, +4 MiB ruang napas!),
          // tetap 4 MiB aman di bawah ASID tables (`0x4100_0000`) & FHD VRAM (`0x4200_0000`)!
          */
-        if idx == 4 || idx == 5 {
-            // Stage-61: L2[4] (`0x4080_0000`) & L2[5] (`0x40A0_0000`): Dual Hardware EL0 App Sandboxes!
-            // Both enforce `PXN=1` (kernel cannot execute user code) while remaining isolated from 8 MiB EL1 kernel RAM.
-            (*l2).entries[idx] =
-                phys | PXN | ACCESS_FLAG | SH_INNER_SHAREABLE | AP_EL0_RW | ATTR_IDX_NORMAL | BLOCK_VALID;
+        /*
+         KODE LAMA STAGE-61..81 (BLOK L2[4..5] RWX TANPA UXN — MELANGGAR STRICT HARDWARE W^X CELAH S14!):
+         // if idx == 4 || idx == 5 {
+         //     (*l2).entries[idx] =
+         //         phys | PXN | ACCESS_FLAG | SH_INNER_SHAREABLE | AP_EL0_RW | ATTR_IDX_NORMAL | BLOCK_VALID;
+         // }
+         //
+         // CATATAN AUDIT STAGE-82 (JANGAN ULANGI!):
+         // Memetakan blok 2 MiB EL0 dengan `AP_EL0_RW` tanpa `UXN` membuat seluruh 2 MiB bersifat RWX
+         // (Writable + Executable) di level silikon! Kini L2[4] & L2[5] dipecah menjadi tabel L3 4 KiB
+         // dengan penegakan Strict Hardware W^X: seluruh halaman dimulai `RW + UXN=1 + PXN=1`, dan halaman
+         // kode hanya di-flip menjadi `AP_EL0_RO + UXN=0 + PXN=1` tepat sebelum `eret`!
+         */
+        /*
+         KODE LAMA STAGE-61..88 (EL0 SANDBOX DI L2[4..5] `0x4080_0000` — JENDELA KERNEL HANYA 8 MiB!):
+         // if idx == 4 || idx == 5 { ... }
+         //
+         // KENAPA DIPERLUAS DI STAGE-89 (JENDELA KERNEL 8 MiB -> 32 MiB!):
+         // Kernel EL1-only diperluas 4x menjadi **32 MiB penuh (`0x4000_0000..0x41FF_FFFF`, `L2[0..15]`)**!
+         // Dual Hardware EL0 Sandbox Strict-W^X L3 dipindah bersih ke **`L2[88]` (`0x4B00_0000`) &
+         // `L2[89]` (`0x4B20_0000`)**, tepat setelah 32 MiB Media RAM (`0x4900_0000..0x4AFF_FFFF`),
+         // memberi ruang napas +26.9 MiB bebas untuk pertumbuhan kernel!
+         */
+        if idx == 88 || idx == 89 {
+            let l3_tbl = if idx == 88 {
+                core::ptr::addr_of_mut!(EL0_SLOT_A_L3_TABLE)
+            } else {
+                core::ptr::addr_of_mut!(EL0_SLOT_B_L3_TABLE)
+            };
+            for p in 0..512usize {
+                let page_pa = phys + (p as u64) * PAGE_4KIB;
+                // Default Strict W^X: Read-Write + Non-Executable (`UXN=1, PXN=1`)!
+                (*l3_tbl).entries[p] = page_pa
+                    | UXN
+                    | PXN
+                    | ACCESS_FLAG
+                    | SH_INNER_SHAREABLE
+                    | AP_EL0_RW
+                    | ATTR_IDX_NORMAL
+                    | PAGE_VALID;
+            }
+            (*l2).entries[idx] = (l3_tbl as u64) | TABLE_VALID;
         } else {
-            // Kernel (0x4000_0000..0x407F_FFFF) + VRAM + DTB + Rest of RAM: EL1-only, UXN=1 (EL0 forbidden!)
+            // Kernel (0x4000_0000..0x41FF_FFFF = 32 MiB!) + VRAM + Media RAM + Rest of 8 GiB: EL1-only, UXN=1!
             (*l2).entries[idx] =
                 phys | UXN | ACCESS_FLAG | SH_INNER_SHAREABLE | ATTR_IDX_NORMAL | BLOCK_VALID;
         }
@@ -134,13 +178,62 @@ pub unsafe fn enable_early_mmu() {
 pub unsafe fn clean_tables_for_smp() {
     let l1_base = core::ptr::addr_of!(__nitrogen_early_l1_table) as usize;
     let l2_base = core::ptr::addr_of!(EARLY_L2_TABLE) as usize;
+    let l3a_base = core::ptr::addr_of!(EL0_SLOT_A_L3_TABLE) as usize;
+    let l3b_base = core::ptr::addr_of!(EL0_SLOT_B_L3_TABLE) as usize;
     let mut off = 0usize;
     while off < 4096 {
         asm!("dc cvac, {}", in(reg) (l1_base + off), options(nostack));
         asm!("dc cvac, {}", in(reg) (l2_base + off), options(nostack));
+        asm!("dc cvac, {}", in(reg) (l3a_base + off), options(nostack));
+        asm!("dc cvac, {}", in(reg) (l3b_base + off), options(nostack));
         off += 64;
     }
     asm!("dsb sy", "isb", options(nostack));
+}
+
+/// Stage-82/89 (Strict Hardware W^X): Flips an EL0 code page (`0x4B00_0000` / `0x4B20_0000`) to
+/// **`RW + UXN=1 + PXN=1`** (writable ONLY, non-executable!) while EL1 loads or wipes opcodes!
+pub unsafe fn set_el0_code_page_rw_noexec(code_addr: usize) {
+    let (l3_tbl, slot_base) = if code_addr >= 0x4B20_0000 && code_addr < 0x4B40_0000 {
+        (core::ptr::addr_of_mut!(EL0_SLOT_B_L3_TABLE), 0x4B20_0000usize)
+    } else if code_addr >= 0x4B00_0000 && code_addr < 0x4B20_0000 {
+        (core::ptr::addr_of_mut!(EL0_SLOT_A_L3_TABLE), 0x4B00_0000usize)
+    } else {
+        return;
+    };
+    let page_idx = (code_addr - slot_base) / (PAGE_4KIB as usize);
+    let page_pa = (slot_base + page_idx * (PAGE_4KIB as usize)) as u64;
+    (*l3_tbl).entries[page_idx] = page_pa
+        | UXN
+        | PXN
+        | ACCESS_FLAG
+        | SH_INNER_SHAREABLE
+        | AP_EL0_RW
+        | ATTR_IDX_NORMAL
+        | PAGE_VALID;
+    asm!("dsb ishst", "tlbi vmalle1is", "dsb ish", "isb", options(nostack));
+}
+
+/// Stage-82/89 (Strict Hardware W^X): Locks an EL0 code page to **`RO + UXN=0 + PXN=1`** (executable ONLY,
+/// read-only — ZERO RWX window!) right before `eret` into EL0!
+pub unsafe fn set_el0_code_page_ro_exec(code_addr: usize) {
+    let (l3_tbl, slot_base) = if code_addr >= 0x4B20_0000 && code_addr < 0x4B40_0000 {
+        (core::ptr::addr_of_mut!(EL0_SLOT_B_L3_TABLE), 0x4B20_0000usize)
+    } else if code_addr >= 0x4B00_0000 && code_addr < 0x4B20_0000 {
+        (core::ptr::addr_of_mut!(EL0_SLOT_A_L3_TABLE), 0x4B00_0000usize)
+    } else {
+        return;
+    };
+    let page_idx = (code_addr - slot_base) / (PAGE_4KIB as usize);
+    let page_pa = (slot_base + page_idx * (PAGE_4KIB as usize)) as u64;
+    (*l3_tbl).entries[page_idx] = page_pa
+        | PXN
+        | ACCESS_FLAG
+        | SH_INNER_SHAREABLE
+        | AP_EL0_RO
+        | ATTR_IDX_NORMAL
+        | PAGE_VALID;
+    asm!("dsb ishst", "tlbi vmalle1is", "dsb ish", "isb", options(nostack));
 }
 
 /// Returns `true` if the ARM64 hardware MMU (`SCTLR_EL1.M`, bit 0) is currently active.

@@ -2,11 +2,20 @@
 
 use crate::security::policy::{BinaryOrigin, ProcessId, ProtectedPathClass, ThreatClass};
 
+/*
+ KODE LAMA STAGE-0..79 (TABEL HALT & PURGE HANYA 64 SLOT — RENTAN DENIAL-OF-CONTAINMENT CELAH S7!):
+ // pub const MAX_HALTED_TASKS: usize = 64;
+ // pub const MAX_PURGE_QUEUE: usize = 64;
+ //
+ // CATATAN AUDIT STAGE-80 (JANGAN ULANGI!):
+ // Jika 64 PID sempat di-halt dan tidak pernah di-reclaim, `halt_task()` gagal menghentikan malware ke-65!
+ // Kini kapasitas diperluas 4x ke 256 slot + tersedia `reclaim_purged_pid()` untuk reklamasi PID mati!
+ */
 /// Maximum concurrently halted malicious tasks tracked in the fixed-size kernel table.
-pub const MAX_HALTED_TASKS: usize = 64;
+pub const MAX_HALTED_TASKS: usize = 256;
 
 /// Maximum pending force-purge orders queued for the privileged VFS/package cleaner.
-pub const MAX_PURGE_QUEUE: usize = 64;
+pub const MAX_PURGE_QUEUE: usize = 256;
 
 /// Actionable order emitted by the kernel to forcibly remove a malicious package or payload.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +100,19 @@ impl ContainmentEngine {
     /// Number of tasks currently frozen in containment.
     pub fn halted_task_count(&self) -> usize {
         self.halted_count
+    }
+
+    /// Stage-80 (Anti-Denial-of-Containment S7): Reclaims a halted PID slot once its binary & address
+    /// space have been completely purged so the containment table never saturates permanently!
+    pub fn reclaim_purged_pid(&mut self, pid: ProcessId) -> bool {
+        for slot in &mut self.halted_tasks {
+            if matches!(slot, Some(existing) if *existing == pid) {
+                *slot = None;
+                self.halted_count = self.halted_count.saturating_sub(1);
+                return true;
+            }
+        }
+        false
     }
 
     /// Engages emergency write-shields on sensitive user/system storage domains.

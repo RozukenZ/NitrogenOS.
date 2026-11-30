@@ -6,6 +6,8 @@
 
 use crate::net::firewall::{FirewallVerdict, NetworkFirewall};
 use crate::net::tls13::{Sha256, Tls13ClientSession, TlsError};
+use crate::security::crypto_std::{verify_x509_chain_and_pin, ParsedX509Cert, X509Error};
+use crate::security::ed25519::ED25519_PUBKEY_LEN;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HttpsError {
@@ -13,7 +15,14 @@ pub enum HttpsError {
     InvalidUrl,
     BufferTooSmall,
     Tls(TlsError),
+    X509(X509Error),
     MalformedResponse,
+}
+
+impl From<X509Error> for HttpsError {
+    fn from(e: X509Error) -> Self {
+        Self::X509(e)
+    }
 }
 
 impl From<TlsError> for HttpsError {
@@ -118,6 +127,13 @@ impl HttpsTls13Channel {
         ))
     }
 
+    /*
+     CATATAN AUDIT STAGE-81 (CELAH S12 — JANGAN ULANGI PADA PRODUKSI!):
+     `complete_handshake()` versi Stage-75 menerima `server_x25519_pub` langsung tanpa verifikasi
+     rantai sertifikat X.509v3 Root CA -> rentan serangan MITM di Wi-Fi publik!
+     Tetap dipertahankan hanya untuk kompatibilitas backward test Stage-75; seluruh jalur HTTPS
+     produksi WAJIB memakai `complete_handshake_verified()` di bawah ini!
+     */
     /// Completes X25519 + HKDF-SHA256 key schedule using the handshake transcript bytes!
     pub fn complete_handshake(
         &mut self,
@@ -128,6 +144,30 @@ impl HttpsTls13Channel {
         h.update(transcript_bytes);
         let digest = h.finalize();
         Ok(self.tls.complete_key_schedule(server_x25519_pub, &digest, true)?)
+    }
+
+    /// Stage-81 (Closes S12 MITM!): Completes TLS 1.3 handshake ONLY AFTER verifying the server's
+    /// **ASN.1 DER X.509v3 Certificate Chain + SAN Hostname + RTC Expiry + Root CA Ed25519 + Optional SPKI Pin**!
+    #[allow(clippy::too_many_arguments)]
+    pub fn complete_handshake_verified(
+        &mut self,
+        expected_hostname: &str,
+        leaf_cert_der: &[u8],
+        root_ca_pubkey: &[u8; ED25519_PUBKEY_LEN],
+        now_unix_secs: u64,
+        expected_spki_pin: Option<&[u8; 32]>,
+        server_x25519_pub: &[u8; 32],
+        transcript_bytes: &[u8],
+    ) -> Result<([u8; 32], ParsedX509Cert), HttpsError> {
+        let cert = verify_x509_chain_and_pin(
+            leaf_cert_der,
+            root_ca_pubkey,
+            expected_hostname,
+            now_unix_secs,
+            expected_spki_pin,
+        )?;
+        let secret = self.complete_handshake(server_x25519_pub, transcript_bytes)?;
+        Ok((secret, cert))
     }
 
     /// Seals an HTTP/1.1 `GET` request inside a TLS 1.3 ChaCha20-Poly1305 `ApplicationData (0x17)` record!

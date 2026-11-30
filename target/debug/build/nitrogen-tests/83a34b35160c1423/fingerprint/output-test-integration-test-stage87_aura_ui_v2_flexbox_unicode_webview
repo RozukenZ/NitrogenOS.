@@ -1,0 +1,1 @@
+{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":["calculator_app","n_core","nitrogen_kernel","nitrogen_suite","nitrogen_tests"]}

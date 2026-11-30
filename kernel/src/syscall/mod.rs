@@ -6,6 +6,7 @@
 
 pub mod io_uring;
 pub mod n7_dispatch;
+pub mod posix_compat;
 pub mod sdk_v1;
 
 use crate::ipc::{IpcChannel, IpcMessage};

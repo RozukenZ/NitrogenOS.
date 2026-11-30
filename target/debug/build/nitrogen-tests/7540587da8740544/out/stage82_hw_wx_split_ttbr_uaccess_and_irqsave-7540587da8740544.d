@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/7540587da8740544\out\stage82_hw_wx_split_ttbr_uaccess_and_irqsave-7540587da8740544.d: tests\tests\stage82_hw_wx_split_ttbr_uaccess_and_irqsave.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/7540587da8740544\out\stage82_hw_wx_split_ttbr_uaccess_and_irqsave-7540587da8740544.exe: tests\tests\stage82_hw_wx_split_ttbr_uaccess_and_irqsave.rs
+
+tests\tests\stage82_hw_wx_split_ttbr_uaccess_and_irqsave.rs:

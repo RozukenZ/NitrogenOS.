@@ -9,6 +9,8 @@
 
 #![no_std]
 
+pub mod v2;
+
 pub use n7_abi as abi;
 use n7_abi::{
     AuraCmd, AuraCmdKind, AuraColor, AuraDisplayList, AuraFontSize, AuraSurfaceDesc,

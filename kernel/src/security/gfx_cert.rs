@@ -28,8 +28,19 @@ use n7_abi::{
     N7GfxBackend, N7GfxCertIssuer, N7GfxCertStatus, N7GfxCommandPacket, N7GfxContract,
 };
 
+/*
+ KODE LAMA STAGE-73..79 (REVOCATION TABLE HANYA 32 HASH 64-BIT — CELAH S7 & S11!):
+ // pub const MAX_REVOKED_HASHES: usize = 32;
+ //
+ // CATATAN AUDIT STAGE-81 (JANGAN ULANGI!):
+ // 1. 32 slot terlalu kecil (rentan Denial-of-Containment jika 33 malware direvokasi).
+ // 2. Hash 64-bit FNV-1a non-kriptografis rentan collision!
+ // Kini ditambah tabel penuh `revoked_sha256: [[u8; 32]; MAX_REVOKED_SHA256]` (`128` slot 256-bit SHA-256!)
+ // dan field `binary_sha256: [u8; 32]` pada `GfxCapabilityCertificate`!
+ */
 pub const MAX_GFX_CERTS: usize = 32;
 pub const MAX_REVOKED_HASHES: usize = 32;
+pub const MAX_REVOKED_SHA256: usize = 128;
 pub const MAX_BUNDLE_ID_LEN: usize = 32;
 pub const MAX_SOFT_STRIKES: u8 = 3;
 
@@ -71,8 +82,10 @@ pub struct GfxCapabilityCertificate {
     pub owner_pid: ProcessId,
     bundle_id: [u8; MAX_BUNDLE_ID_LEN],
     bundle_id_len: usize,
-    /// Exact cryptographic digest of the `.app` bundle (ELF64 + embedded shaders/assets).
+    /// Compact 64-bit hash (Stage-73 compatibility). Production Stage-81+ checks full `binary_sha256`!
     pub binary_hash: u64,
+    /// Stage-81 (Closes S11!): Full 256-bit FIPS 180-4 SHA-256 digest of the `.app` bundle (collision-proof!).
+    pub binary_sha256: [u8; 32],
     pub contract: N7GfxContract,
     /// 128-bit EL1 constant-time authentication tag sealing `(issuer, bundle_id, binary_hash, contract)`.
     pub signature_mac: [u8; AEAD_TAG_LEN],
@@ -91,6 +104,7 @@ impl GfxCapabilityCertificate {
             bundle_id: [0u8; MAX_BUNDLE_ID_LEN],
             bundle_id_len: 0,
             binary_hash: 0,
+            binary_sha256: [0u8; 32],
             contract: N7GfxContract::safe_default(0),
             signature_mac: [0u8; AEAD_TAG_LEN],
             strike_count: 0,
@@ -197,11 +211,14 @@ pub fn sign_gfx_certificate_mac(
     compute_aead_tag(domain ^ binary_hash, nonce, &msg)
 }
 
-/// Kernel EL1 Certificate Authority & Runtime Contract Enforcer (zero-heap, ~3.5 KiB RAM!).
+/// Kernel EL1 Certificate Authority & Runtime Contract Enforcer (zero-heap!).
 pub struct GfxCertAuthority {
     certs: [GfxCapabilityCertificate; MAX_GFX_CERTS],
     revoked_hashes: [u64; MAX_REVOKED_HASHES],
     revoked_count: usize,
+    /// Stage-81 (Closes S7 & S11!): 128-entry full 256-bit SHA-256 revocation table!
+    revoked_sha256: [[u8; 32]; MAX_REVOKED_SHA256],
+    revoked_sha256_count: usize,
     next_cert_id: u16,
     total_verifications: u64,
     total_rejections: u64,
@@ -214,6 +231,8 @@ impl GfxCertAuthority {
             certs: [GfxCapabilityCertificate::empty(); MAX_GFX_CERTS],
             revoked_hashes: [0u64; MAX_REVOKED_HASHES],
             revoked_count: 0,
+            revoked_sha256: [[0u8; 32]; MAX_REVOKED_SHA256],
+            revoked_sha256_count: 0,
             next_cert_id: 1,
             total_verifications: 0,
             total_rejections: 0,
@@ -225,6 +244,54 @@ impl GfxCertAuthority {
         self.revoked_hashes[..self.revoked_count]
             .iter()
             .any(|&h| h == binary_hash)
+    }
+
+    /// Stage-81 (Closes S11!): Checks full 256-bit SHA-256 revocation table in constant time!
+    pub fn is_sha256_revoked(&self, sha256: &[u8; 32]) -> bool {
+        self.revoked_sha256[..self.revoked_sha256_count]
+            .iter()
+            .any(|h| crate::security::crypto_std::ct_eq_bytes(h, sha256))
+    }
+
+    /// Stage-81: Permanently revokes a full 256-bit SHA-256 bundle digest (up to 128 entries!).
+    pub fn revoke_sha256(&mut self, sha256: &[u8; 32]) -> bool {
+        if self.is_sha256_revoked(sha256) {
+            return true;
+        }
+        if self.revoked_sha256_count < MAX_REVOKED_SHA256 {
+            self.revoked_sha256[self.revoked_sha256_count] = *sha256;
+            self.revoked_sha256_count += 1;
+            self.total_revocations = self.total_revocations.saturating_add(1);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Stage-81 (Closes S11!): Collision-proof Every-Entry Gate verifying FULL 256-bit SHA-256 digest!
+    pub fn verify_entry_sha256(
+        &mut self,
+        pid: ProcessId,
+        live_sha256: &[u8; 32],
+        requested_backend: N7GfxBackend,
+        requested_vram_mib: u16,
+    ) -> Result<GfxCapabilityCertificate, GfxCertError> {
+        if self.is_sha256_revoked(live_sha256) {
+            self.total_rejections = self.total_rejections.saturating_add(1);
+            return Err(GfxCertError::CertRevoked);
+        }
+        let compact = u64::from_le_bytes([
+            live_sha256[0], live_sha256[1], live_sha256[2], live_sha256[3],
+            live_sha256[4], live_sha256[5], live_sha256[6], live_sha256[7],
+        ]);
+        let cert = self.verify_entry(pid, compact, requested_backend, requested_vram_mib)?;
+        if cert.binary_sha256 != [0u8; 32]
+            && !crate::security::crypto_std::ct_eq_bytes(&cert.binary_sha256, live_sha256)
+        {
+            self.total_rejections = self.total_rejections.saturating_add(1);
+            return Err(GfxCertError::BinaryHashMismatch);
+        }
+        Ok(cert)
     }
 
     fn validate_contract_bounds(c: &N7GfxContract) -> Result<(), GfxCertError> {
@@ -300,7 +367,7 @@ impl GfxCertAuthority {
             bundle_sha256[6],
             bundle_sha256[7],
         ]);
-        if self.is_hash_revoked(binary_hash) {
+        if self.is_hash_revoked(binary_hash) || self.is_sha256_revoked(bundle_sha256) {
             self.total_rejections = self.total_rejections.saturating_add(1);
             return Err(GfxCertError::CertRevoked);
         }
@@ -309,21 +376,26 @@ impl GfxCertAuthority {
             self.total_rejections = self.total_rejections.saturating_add(1);
             return Err(GfxCertError::InvalidSignature);
         }
-        // Seal verified Store record with fast EL1 internal MAC so every-entry verify stays ~100 ns!
+        // Seal verified Store record with fast EL1 internal MAC + full 256-bit SHA-256 digest!
         let internal_mac = sign_gfx_certificate_mac(
             N7GfxCertIssuer::NitrogenStoreVerified,
             bundle_id,
             binary_hash,
             &contract,
         );
-        self.store_cert_record(
+        let mut rec = self.store_cert_record(
             pid,
             N7GfxCertIssuer::NitrogenStoreVerified,
             bundle_id,
             binary_hash,
             contract,
             internal_mac,
-        )
+        )?;
+        rec.binary_sha256 = *bundle_sha256;
+        if let Some(slot) = self.certs.iter_mut().find(|c| c.active && c.owner_pid == pid) {
+            slot.binary_sha256 = *bundle_sha256;
+        }
+        Ok(rec)
     }
 
     /// Signs & seals a **Local Device-Signed Graphics Contract** for sideloaded / indie `.app` bundles!
@@ -395,6 +467,7 @@ impl GfxCertAuthority {
             bundle_id: bid,
             bundle_id_len: bundle_id.len(),
             binary_hash,
+            binary_sha256: [0u8; 32],
             contract,
             signature_mac,
             strike_count: 0,

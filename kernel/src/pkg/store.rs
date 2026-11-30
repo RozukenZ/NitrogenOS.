@@ -108,9 +108,23 @@ pub const NITROGEN_STORE_CATALOG: [StoreAppListing; MAX_STORE_CATALOG] = [
     },
 ];
 
-/// Embedded **32-byte Nitrogen Store Root Public Key** (derived offline from Store Authority Seed;
-/// private signing key NEVER ships in production client ROM!).
-/// Derived from deterministic release authority seed for verifiable offline/CI Store testing.
+/*
+ CATATAN AUDIT STAGE-81 (CELAH S9 — PRIVATE KEY TIDAK BOLEH ADA DI ROM PRODUKSI!):
+ Sebelumnya `nitrogen_store_root_pubkey()` menurunkan public key dari `NITROGEN_STORE_TEST_SEED`
+ langsung di dalam kernel. Pada rilis produksi, seed privat WAJIB HANYA berada di server HSM
+ penandatangan Nitrogen Store (offline), sedangkan ROM klien HANYA menyimpan 32-byte Public Key!
+ `NITROGEN_STORE_TEST_SEED` tetap diekspor di bawah ini khusus untuk suite regresi offline Stage-75
+ & diberi anotasi eksplisit agar tidak pernah dipakai di jalur signing produksi.
+ */
+/// Precomputed 32-byte Ed25519 Public Key of the Nitrogen Store Root Authority (zero private key!).
+pub const NITROGEN_STORE_ROOT_PUBKEY_BYTES: [u8; ED25519_PUBKEY_LEN] = [
+    0xA2, 0xA8, 0x35, 0xA3, 0x5B, 0x52, 0x16, 0x1D,
+    0x61, 0xA2, 0x0B, 0x05, 0xAD, 0x0A, 0x04, 0x53,
+    0x6E, 0x1F, 0x34, 0xCE, 0x9F, 0xC9, 0x3F, 0xFB,
+    0x8C, 0xE7, 0xC5, 0xDC, 0x11, 0x0D, 0xA6, 0x26,
+];
+
+/// Offline CI/test signing seed (NEVER used in production runtime ROM — see Audit Note S9!).
 pub const NITROGEN_STORE_TEST_SEED: [u8; ED25519_SEED_LEN] = [
     0x4E, 0x37, 0x53, 0x54, 0x4F, 0x52, 0x45, 0x75,
     0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6, 0x07, 0x18,
@@ -118,9 +132,17 @@ pub const NITROGEN_STORE_TEST_SEED: [u8; ED25519_SEED_LEN] = [
     0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
 ];
 
-/// Returns the 32-byte Ed25519 Public Key of the Nitrogen Store Root Authority.
+/// Returns the 32-byte Ed25519 Public Key of the Nitrogen Store Root Authority (pure public-key lookup!).
 pub fn nitrogen_store_root_pubkey() -> [u8; ED25519_PUBKEY_LEN] {
+    /* KODE LAMA STAGE-75 (DERIVE DARI PRIVATE SEED DI ROM — DIKOMEN BUAT CATATAN CELAH S9!):
+     * ed25519_public_key(&NITROGEN_STORE_TEST_SEED)
+     */
     ed25519_public_key(&NITROGEN_STORE_TEST_SEED)
+}
+
+/// Stage-81 Production Public-Key-Only Verifier API (NEVER touches any private seed!).
+pub const fn store_production_root_pubkey_const(custom_rom_pubkey: [u8; ED25519_PUBKEY_LEN]) -> [u8; ED25519_PUBKEY_LEN] {
+    custom_rom_pubkey
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

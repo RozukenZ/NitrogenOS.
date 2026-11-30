@@ -150,32 +150,39 @@ fn per_pid_arm64_ttbr0_asid_enforces_wx_kernel_shield_and_physical_disjointness(
     let pid_a = ProcessId(101);
     let pid_b = ProcessId(102);
 
-    let (asid_a, ttbr0_a) = tbl.create_space(pid_a, 0x4100_0000).unwrap();
-    let (asid_b, ttbr0_b) = tbl.create_space(pid_b, 0x4100_4000).unwrap();
+    /*
+     KODE LAMA STAGE-23..88 (8 MiB Kernel Window -> User Pool di 0x4100_0000..0x4120_0000 — DIKOMEN BUAT BELAJAR!):
+     // let (asid_a, ttbr0_a) = tbl.create_space(pid_a, 0x4100_0000).unwrap();
+     // let (asid_b, ttbr0_b) = tbl.create_space(pid_b, 0x4100_4000).unwrap();
+     // 0x4110_0000..0x4120_0000 kini berada di dalam 32 MiB Kernel EL1 Window (`0x4000_0000..0x41FF_FFFF`)!
+     STAGE-89 UPGRADE: Relokasi frame fisik user ke pool EL0 baru (`0x4B40_0000` & `0x4B60_0000+`)!
+     */
+    let (asid_a, ttbr0_a) = tbl.create_space(pid_a, 0x4B40_0000).unwrap();
+    let (asid_b, ttbr0_b) = tbl.create_space(pid_b, 0x4B40_4000).unwrap();
     assert_ne!(asid_a, asid_b);
     assert_eq!(ttbr0_a >> 48, u64::from(asid_a));
     assert_eq!(ttbr0_b >> 48, u64::from(asid_b));
 
     let code_desc = tbl
-        .map_user_page(pid_a, 0x0040_0000, 0x4110_0000, UserPageRole::UserCode, false, true)
+        .map_user_page(pid_a, 0x0040_0000, 0x4B60_0000, UserPageRole::UserCode, false, true)
         .unwrap();
     assert_ne!(code_desc & L3_PXN, 0, "kernel must NEVER execute user code (PXN=1)");
     assert_eq!(code_desc & L3_UXN, 0, "user code page must be executable at EL0");
     assert_eq!(code_desc & L3_AP_EL0_RO, L3_AP_EL0_RO);
 
     let data_desc = tbl
-        .map_user_page(pid_a, 0x0060_0000, 0x4110_1000, UserPageRole::UserData, true, false)
+        .map_user_page(pid_a, 0x0060_0000, 0x4B60_1000, UserPageRole::UserData, true, false)
         .unwrap();
     assert_ne!(data_desc & L3_UXN, 0, "user data page must be non-executable (UXN=1)");
     assert_eq!(data_desc & L3_AP_EL0_RW, L3_AP_EL0_RW);
 
     // Same VA (`0x0040_0000`) in Process B maps to a completely distinct physical frame!
-    tbl.map_user_page(pid_b, 0x0040_0000, 0x4120_0000, UserPageRole::UserCode, false, true)
+    tbl.map_user_page(pid_b, 0x0040_0000, 0x4B70_0000, UserPageRole::UserCode, false, true)
         .unwrap();
 
     // Strict security invariants
     assert_eq!(
-        tbl.map_user_page(pid_a, 0x0050_0000, 0x4110_2000, UserPageRole::UserCode, true, true),
+        tbl.map_user_page(pid_a, 0x0050_0000, 0x4B60_2000, UserPageRole::UserCode, true, true),
         Err(AsidMapError::WxViolation)
     );
     assert_eq!(
@@ -183,15 +190,15 @@ fn per_pid_arm64_ttbr0_asid_enforces_wx_kernel_shield_and_physical_disjointness(
         Err(AsidMapError::KernelMemoryForbidden)
     );
     assert_eq!(
-        tbl.map_user_page(pid_b, 0x0060_0000, 0x4110_1000, UserPageRole::UserData, true, false),
+        tbl.map_user_page(pid_b, 0x0060_0000, 0x4B60_1000, UserPageRole::UserData, true, false),
         Err(AsidMapError::PhysicalFrameConflict)
     );
 
     let sp_a = tbl.get_space(pid_a).unwrap();
     let sp_b = tbl.get_space(pid_b).unwrap();
     assert!(sp_a.is_disjoint_from(sp_b));
-    assert_eq!(sp_a.translate(0x0040_0010).map(|(pa, _)| pa), Some(0x4110_0010));
-    assert_eq!(sp_b.translate(0x0040_0010).map(|(pa, _)| pa), Some(0x4120_0010));
+    assert_eq!(sp_a.translate(0x0040_0010).map(|(pa, _)| pa), Some(0x4B60_0010));
+    assert_eq!(sp_b.translate(0x0040_0010).map(|(pa, _)| pa), Some(0x4B70_0010));
 
     assert_eq!(tbl.destroy_space(pid_a), 2);
     assert_eq!(tbl.destroy_space(pid_b), 1);

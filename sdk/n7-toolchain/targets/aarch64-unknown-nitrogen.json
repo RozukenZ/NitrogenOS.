@@ -1,0 +1,28 @@
+{
+  "arch": "aarch64",
+  "crt-static-default": false,
+  "crt-static-respected": true,
+  "data-layout": "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+  "dynamic-linking": true,
+  "env": "n7c",
+  "executables": true,
+  "features": "+v8a,+neon,+fp-armv8,+crypto,+crc",
+  "has-rpath": true,
+  "has-thread-local": true,
+  "linker-flavor": "gnu-lld",
+  "linker": "rust-lld",
+  "llvm-target": "aarch64-unknown-none-elf",
+  "max-atomic-width": 128,
+  "os": "nitrogen",
+  "panic-strategy": "unwind",
+  "position-independent-executables": true,
+  "relro-level": "full",
+  "stack-probes": {
+    "kind": "inline"
+  },
+  "target-c-int-width": "32",
+  "target-endian": "little",
+  "target-family": ["unix", "nitrogen"],
+  "target-pointer-width": "64",
+  "vendor": "nitrogenos"
+}

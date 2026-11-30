@@ -8,10 +8,16 @@
 /// N7 Kit ABI version `1.0` (`major << 16 | minor`).
 pub const N7_KIT_ABI_VERSION: u32 = 0x0001_0000;
 
-/// Maximum commands per single-frame `AuraDisplayList` (ultra-lightweight ~4 KiB per frame!).
+/*
+ CATATAN AUDIT STAGE-87 (BATAS LAMA 64 PERINTAH / 32 BYTE TEKS — JANGAN DIPAKAI UNTUK APP BESAR!):
+ `MAX_AURA_CMDS = 64` & `MAX_AURA_TEXT_LEN = 32` dipertahankan untuk kompatibilitas Aura UI v1
+ (Stage-55..86). Seluruh aplikasi modern (Chat, Browser, Store, Feed) WAJIB memakai
+ **`aura_ui::v2::AuraShmDisplayStream`** (Shared-Memory buffer dinamis tanpa batas 64 cmd / 32B teks!).
+ */
+/// Maximum commands per single-frame `AuraDisplayList` (Aura UI v1 compact fixed buffer).
 pub const MAX_AURA_CMDS: usize = 64;
 
-/// Maximum UTF-8 bytes per inline `AuraCmd` text payload.
+/// Maximum UTF-8 bytes per inline `AuraCmd` text payload (Aura UI v1).
 pub const MAX_AURA_TEXT_LEN: usize = 32;
 
 /// Standard `N7 Kit` C-ABI status codes returned in ARM64 `x0`.

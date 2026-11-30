@@ -41,15 +41,26 @@ use crate::security::policy::{
  // Kernel EL1-only diperluas dari 4 MiB -> 8 MiB (`0x4000_0000..0x407F_FFFF`) agar punya +4 MiB
  // ruang tumbuh lega; Dual EL0 Sandbox pindah bersih ke L2[4] (`0x4080_0000`) & L2[5] (`0x40A0_0000`)!
  */
-/// Hardware-isolated 2 MiB EL0 userspace sandbox Slot A mapped by L2[4] in `arch::aarch64::mmu`.
-pub const EL0_SANDBOX_CODE_ADDR: usize = 0x4080_0000;
-/// 16-byte aligned user stack top inside L2[4] (`0x4080_0000..0x409F_FFFF`).
-pub const EL0_SANDBOX_STACK_TOP: u64 = 0x4090_0000;
+/*
+ KODE LAMA STAGE-61..88 (JENDELA KERNEL 8 MiB -> EL0 SLOT A/B DI 0x4080_0000 / 0x40A0_0000):
+ // pub const EL0_SANDBOX_CODE_ADDR: usize = 0x4080_0000;
+ // pub const EL0_SANDBOX_STACK_TOP: u64 = 0x4090_0000;
+ // pub const EL0_SLOT_B_CODE_ADDR: usize = 0x40A0_0000;
+ // pub const EL0_SLOT_B_STACK_TOP: u64 = 0x40B0_0000;
+ //
+ // KENAPA DIRELOKASI DI STAGE-89:
+ // Jendela Kernel EL1 diperluas 4x menjadi **32 MiB penuh (`0x4000_0000..0x41FF_FFFF`)**!
+ // Dual Hardware EL0 Sandbox pindah bersih ke L2[88] (`0x4B00_0000`) & L2[89] (`0x4B20_0000`)!
+ */
+/// Hardware-isolated 2 MiB Strict-W^X EL0 userspace sandbox Slot A mapped by L2[88] in `mmu.rs`.
+pub const EL0_SANDBOX_CODE_ADDR: usize = 0x4B00_0000;
+/// 16-byte aligned user stack top inside L2[88] (`0x4B00_0000..0x4B1F_FFFF`).
+pub const EL0_SANDBOX_STACK_TOP: u64 = 0x4B10_0000;
 
-/// Stage-16/61 second hardware-isolated 2 MiB EL0 sandbox Slot B mapped by L2[5] (`0x40A0_0000..0x40BF_FFFF`).
-pub const EL0_SLOT_B_CODE_ADDR: usize = 0x40A0_0000;
-/// 16-byte aligned user stack top inside L2[5].
-pub const EL0_SLOT_B_STACK_TOP: u64 = 0x40B0_0000;
+/// Stage-89 second hardware-isolated 2 MiB Strict-W^X EL0 sandbox Slot B mapped by L2[89].
+pub const EL0_SLOT_B_CODE_ADDR: usize = 0x4B20_0000;
+/// 16-byte aligned user stack top inside L2[89].
+pub const EL0_SLOT_B_STACK_TOP: u64 = 0x4B30_0000;
 
 /// Real ARM64 userspace syscall numbers invoked via `svc #0` in register `x8`.
 pub const SYS_USER_HEARTBEAT: u64 = 1;
@@ -65,6 +76,12 @@ static LAST_EL0_HEARTBEAT_ELR: AtomicU64 = AtomicU64::new(0);
 static ACTIVE_EL0_PID: AtomicU64 = AtomicU64::new(900);
 static ACTIVE_EL0_CODE_ADDR: AtomicU64 = AtomicU64::new(EL0_SANDBOX_CODE_ADDR as u64);
 
+/*
+ CATATAN AUDIT STAGE-85 (GLOBAL SINGLE-CORE EL1_RETURN_SP/LR — JANGAN DIPAKAI UNTUK MULTI-CORE EL0!):
+ Variabel global tunggal di bawah ini aman hanya untuk demo single-core Core 0 (`demo-el0`).
+ Untuk eksekusi EL0 preemptive lintas 8 core RK3588S, gunakan `crate::sched::eas_smp::PerCpuBlock`
+ (berbasis register per-CPU `TPIDR_EL1`)!
+ */
 #[no_mangle]
 pub static mut EL1_RETURN_SP: u64 = 0;
 #[no_mangle]
@@ -192,13 +209,17 @@ fn run_el0_program_in_slot(
     ACTIVE_EL0_PID.store(pid, Ordering::Relaxed);
     ACTIVE_EL0_CODE_ADDR.store(code_addr as u64, Ordering::Relaxed);
 
-    // SAFETY: Both `L2[2]` (`0x4040_0000`) and `L2[3]` (`0x4060_0000`) are mapped Normal RW EL0-only (PXN=1).
+    // SAFETY: Stage-82 Strict Hardware W^X transition:
+    // 1. Flip code page to `RW + UXN=1 + PXN=1` while writing opcodes (NOT executable!)
+    // 2. Clean/invalidate I-cache & flip strictly to `RO + UXN=0 + PXN=1` BEFORE `eret` (NOT writable!)
     unsafe {
+        crate::arch::aarch64::mmu::set_el0_code_page_rw_noexec(code_addr);
         let code_ptr = code_addr as *mut u32;
         for (i, &insn) in opcodes.iter().enumerate() {
             write_volatile(code_ptr.add(i), insn);
         }
         asm!("dsb ish", "ic iallu", "dsb ish", "isb", options(nostack));
+        crate::arch::aarch64::mmu::set_el0_code_page_ro_exec(code_addr);
         enter_el0_and_wait_exit(code_addr as u64, stack_top);
     }
 
@@ -212,8 +233,9 @@ fn run_el0_program_in_slot(
 /// Zero-wipes the active EL0 sandbox code buffer and invalidates I-cache after a purge!
 fn wipe_el0_sandbox_code() {
     let base = ACTIVE_EL0_CODE_ADDR.load(Ordering::Relaxed) as usize;
-    // SAFETY: Clears the first 64 bytes (16 instructions) of the active EL0 sandbox slot.
+    // SAFETY: Flip back to `RW + UXN=1 + PXN=1` before zero-wiping so Strict W^X holds at every cycle!
     unsafe {
+        crate::arch::aarch64::mmu::set_el0_code_page_rw_noexec(base);
         let code_ptr = base as *mut u32;
         for i in 0..16 {
             write_volatile(code_ptr.add(i), 0);
@@ -295,6 +317,8 @@ pub extern "C" fn nitrogen_el0_sync_handler(
     arg0: u64,
     arg1: u64,
 ) -> u64 {
+    // Stage-82: Clear ARM64 Branch History Buffer (Spectre-BHB mitigation) on every EL0 -> EL1 trap!
+    crate::security::hw_mitigations::HwMitigationStatus::spectre_bhb_clear_barrier();
     let ec = (esr >> 26) & 0x3F;
     if ec != ESR_EC_SVC64 {
         let pid = ProcessId(ACTIVE_EL0_PID.load(Ordering::Relaxed) as u32);

@@ -13,6 +13,18 @@
                                                     - 20/11/2026: RozukenZ
  */
 
+/*
+ CATATAN AUDIT STAGE-81 (CELAH S8 & S10 — JANGAN ULANGI DI PRODUKSI!):
+ `DEVICE_MASTER_KEY` statis di bawah ini & 8-round ARX kustom `xor_keystream_in_place` + 32-round
+ `hash_pin_salted` adalah kode bring-up Stage-14..79.
+ - Kelemahan #1 (S8): Kunci statis di ROM bisa diekstrak dari biner kernel untuk mendekripsi disk image!
+ - Kelemahan #2 (S10): 32-round ARX (<1 us) memungkinkan brute-force 4-digit PIN offline dalam ~10 ms!
+ SOLUSI STAGE-81: Gunakan modul standar industri `crate::security::crypto_std`:
+ - `HwTrngEntropyPool` (TRNG + Fortuna SHA-256)
+ - `seal_sector_chacha20_poly1305` / `open_sector_chacha20_poly1305` (RFC 8439 AEAD + 256-bit device key!)
+ - `argon2id_derive_pin_key` (Memory-Hard Argon2id-Lite PIN KDF!)
+ Kode lama di file ini dipertahankan hanya agar suite kompatibilitas Stage-14..78 tetap lulus!
+ */
 const DEVICE_MASTER_KEY: [u32; 4] = [0x4E49_5452, 0x4F47_454E, 0xA5C3_F19D, 0x7E2B_9011];
 
 /// Applies symmetric EL1 keystream encryption/decryption in-place for a given `(sector, nonce)`.

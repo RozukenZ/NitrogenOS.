@@ -7,14 +7,27 @@
 pub mod ai_engine;
 pub mod aslr;
 pub mod containment;
+pub mod crypto_std;
 pub mod ed25519;
 pub mod enclave;
 pub mod gfx_cert;
+pub mod guard_v2;
+pub mod hw_mitigations;
 pub mod keystore;
 pub mod permissions;
 pub mod policy;
 
-use crate::sync::SpinLock;
+/*
+ KODE LAMA STAGE-0..79 (SPINLOCK BIASA NON-IRQ-SAFE — RISIKO ISR DEADLOCK CELAH S14!):
+ // use crate::sync::SpinLock;
+ // static GLOBAL_SECURITY_GUARD: SpinLock<AiSecurityGuard<BootstrapNeuralPolicy>> = ...;
+ // static GLOBAL_PERMISSIONS: SpinLock<permissions::PermissionTable> = ...;
+ //
+ // CATATAN AUDIT STAGE-82 (JANGAN ULANGI!):
+ // Lock keamanan global yang dapat disentuh dari syscall/IRQ wajib memakai `IrqSpinLock`
+ // agar `DAIF.I` di-mask selama critical section (0% risiko self-deadlock!).
+ */
+use crate::sync::IrqSpinLock;
 
 use self::ai_engine::{BootstrapNeuralPolicy, ThreatClassifier};
 use self::containment::{ContainmentEngine, ContainmentOutcome, PurgeOrder};
@@ -131,15 +144,15 @@ impl<C: ThreatClassifier> AiSecurityGuard<C> {
     }
 }
 
-static GLOBAL_SECURITY_GUARD: SpinLock<AiSecurityGuard<BootstrapNeuralPolicy>> = SpinLock::new(
+static GLOBAL_SECURITY_GUARD: IrqSpinLock<AiSecurityGuard<BootstrapNeuralPolicy>> = IrqSpinLock::new(
     AiSecurityGuard::new(
         BootstrapNeuralPolicy::new(),
         SecurityPolicyConfig::default_balanced(),
     ),
 );
 
-static GLOBAL_PERMISSIONS: SpinLock<permissions::PermissionTable> =
-    SpinLock::new(permissions::PermissionTable::new());
+static GLOBAL_PERMISSIONS: IrqSpinLock<permissions::PermissionTable> =
+    IrqSpinLock::new(permissions::PermissionTable::new());
 
 /// Checks first-use permission for `(pkg, resource)` with an O(1) fast path for app-owned files.
 pub fn check_permission(
@@ -324,8 +337,8 @@ impl LockPinVault {
     }
 }
 
-static QUARANTINE_LOG: SpinLock<ThreatQuarantineLog> = SpinLock::new(ThreatQuarantineLog::new());
-static LOCK_PIN_VAULT: SpinLock<LockPinVault> = SpinLock::new(LockPinVault::new());
+static QUARANTINE_LOG: IrqSpinLock<ThreatQuarantineLog> = IrqSpinLock::new(ThreatQuarantineLog::new());
+static LOCK_PIN_VAULT: IrqSpinLock<LockPinVault> = IrqSpinLock::new(LockPinVault::new());
 
 /// Records a neutralized attack into the global 4-slot Quarantine History ring buffer.
 pub fn record_quarantine_event(pid: u32, tag: &'static str, restored_files: u16) {

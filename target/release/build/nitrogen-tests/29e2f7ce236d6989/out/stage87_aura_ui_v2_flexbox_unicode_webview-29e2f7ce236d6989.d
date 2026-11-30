@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/29e2f7ce236d6989\out\stage87_aura_ui_v2_flexbox_unicode_webview-29e2f7ce236d6989.d: tests\tests\stage87_aura_ui_v2_flexbox_unicode_webview.rs
+
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/29e2f7ce236d6989\out\stage87_aura_ui_v2_flexbox_unicode_webview-29e2f7ce236d6989.exe: tests\tests\stage87_aura_ui_v2_flexbox_unicode_webview.rs
+
+tests\tests\stage87_aura_ui_v2_flexbox_unicode_webview.rs:

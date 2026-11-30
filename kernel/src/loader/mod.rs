@@ -1,6 +1,7 @@
 //! Stage-5 ELF64 binary parser & sandbox loader with strict W^X segment enforcement.
 
 pub mod app_dynamic;
+pub mod dyn_linker;
 pub mod el0_host;
 pub mod elf_disk;
 

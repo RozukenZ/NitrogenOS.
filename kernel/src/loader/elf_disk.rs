@@ -28,11 +28,15 @@ use crate::vfs::nitrogenfs_v2::{NfsDirId, NitrogenFsV2, NFS2_MAX_FILE_BYTES};
  KODE LAMA STAGE-24..60 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
  // pub const EL0_SLOT_A_ENTRY: u64 = 0x4040_0000;
  // pub const EL0_SLOT_B_ENTRY: u64 = 0x4060_0000;
- // KENAPA DIRELOKASI DI STAGE-61:
- // Mengikuti relokasi Dual EL0 Hardware Sandbox ke L2[4] (`0x4080_0000`) & L2[5] (`0x40A0_0000`)!
+ KODE LAMA STAGE-61..88 (8 MiB Kernel Window — DIKOMEN BUAT BELAJAR!):
+ // pub const EL0_SLOT_A_ENTRY: u64 = 0x4080_0000;
+ // pub const EL0_SLOT_B_ENTRY: u64 = 0x40A0_0000;
+ // KENAPA DIRELOKASI DI STAGE-89:
+ // Kernel EL1 RAM diperluas 4x menjadi 32 MiB (`0x4000_0000..0x41FF_FFFF`, +26.9 MiB free headroom!),
+ // sehingga Dual Strict-W^X L3 EL0 Hardware Sandbox dipindah ke L2[88..89] (`0x4B00_0000` & `0x4B20_0000`)!
  */
-pub const EL0_SLOT_A_ENTRY: u64 = 0x4080_0000;
-pub const EL0_SLOT_B_ENTRY: u64 = 0x40A0_0000;
+pub const EL0_SLOT_A_ENTRY: u64 = 0x4B00_0000;
+pub const EL0_SLOT_B_ENTRY: u64 = 0x4B20_0000;
 
 /// Clean sideloaded ARM64 userspace ELF64 machine code: `SYS_USER_HEARTBEAT(0xE1)` -> `SYS_USER_EXIT(0)`.
 pub const INDIE_ELF_MACHINE_CODE: [u32; 6] = [

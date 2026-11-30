@@ -11,6 +11,7 @@ pub mod motion;
 pub mod music;
 pub mod photos;
 pub mod settings;
+pub mod store_chat;
 pub mod surface_pool;
 pub mod theme_engine;
 pub mod vector_icons;
@@ -556,13 +557,19 @@ pub struct N7Tab2AppTile {
     pub y: usize,
 }
 
-pub const N7_TAB2_NATIVE_APPS: [N7Tab2AppTile; 6] = [
+/*
+ KODE LAMA STAGE-66..89 (6 Native Tab 2 Apps 3x2 — DIKOMEN BUAT BELAJAR!):
+ // pub const N7_TAB2_NATIVE_APPS: [N7Tab2AppTile; 6] = [ ... ];
+ STAGE-90 UPGRADE: Diperluas menjadi 8 Native Apps dalam grid 4x2 rapi di dalam Crystal Glass Panel #1 (`y=100..264`),
+ tanpa pernah tumpang tindih dengan Panel #2 App Groups (`y=282..512`)!
+ */
+pub const N7_TAB2_NATIVE_APPS: [N7Tab2AppTile; 8] = [
     N7Tab2AppTile {
         app: ActiveApp::Calculator,
         label: "Calculator",
         badge: "CALC",
         accent: Color::rgb(236, 91, 69),
-        x: 24,
+        x: 18,
         y: 100,
     },
     N7Tab2AppTile {
@@ -570,7 +577,7 @@ pub const N7_TAB2_NATIVE_APPS: [N7Tab2AppTile; 6] = [
         label: "Browser",
         badge: "WEB",
         accent: Color::rgb(14, 165, 233),
-        x: 132,
+        x: 100,
         y: 100,
     },
     N7Tab2AppTile {
@@ -578,7 +585,15 @@ pub const N7_TAB2_NATIVE_APPS: [N7Tab2AppTile; 6] = [
         label: "Clock",
         badge: "TIME",
         accent: Color::rgb(245, 158, 11),
-        x: 240,
+        x: 182,
+        y: 100,
+    },
+    N7Tab2AppTile {
+        app: ActiveApp::Store,
+        label: "Store",
+        badge: "N7-PKG",
+        accent: Color::rgb(16, 185, 129),
+        x: 264,
         y: 100,
     },
     N7Tab2AppTile {
@@ -586,24 +601,32 @@ pub const N7_TAB2_NATIVE_APPS: [N7Tab2AppTile; 6] = [
         label: "Weather",
         badge: "SUN",
         accent: Color::rgb(59, 130, 246),
-        x: 24,
-        y: 188,
+        x: 18,
+        y: 186,
     },
     N7Tab2AppTile {
         app: ActiveApp::NotesPro,
         label: "NotesPro",
         badge: "N-DB",
         accent: Color::rgb(16, 185, 129),
-        x: 132,
-        y: 188,
+        x: 100,
+        y: 186,
     },
     N7Tab2AppTile {
         app: ActiveApp::AppManager,
         label: "AppMgr",
         badge: ".APP",
         accent: Color::rgb(139, 92, 246),
-        x: 240,
-        y: 188,
+        x: 182,
+        y: 186,
+    },
+    N7Tab2AppTile {
+        app: ActiveApp::Chat,
+        label: "Chat",
+        badge: "WSS",
+        accent: Color::rgb(88, 86, 214),
+        x: 264,
+        y: 186,
     },
 ];
 
@@ -957,7 +980,7 @@ pub fn hit_test_launcher_with_apps(
         let has_moved = (0..8).any(|i| apps_state.app_installed[i] && apps_state.app_tab[i] == 1);
         if !has_moved {
             for tile in &N7_TAB2_NATIVE_APPS {
-                if (tile.x..tile.x + 96).contains(&x) && (tile.y..tile.y + 78).contains(&y) {
+                if (tile.x..tile.x + 80).contains(&x) && (tile.y..tile.y + 78).contains(&y) {
                     return Some(LauncherHitAction::OpenNativeDotApp(tile.app));
                 }
             }
@@ -1432,6 +1455,16 @@ pub fn render_home_static_chrome_with_video(
     } else if let Some(m) = music_state {
         if m.show_in_dynamic_island() && m.island_expanded {
             music::render_expanded_music_dynamic_island(canvas, m);
+        } else {
+            let qr = store_chat::current_chat_quick_reply();
+            if qr.active {
+                store_chat::render_chat_quick_reply_island(canvas, qr.sender_str(), qr.preview_str());
+            }
+        }
+    } else {
+        let qr = store_chat::current_chat_quick_reply();
+        if qr.active {
+            store_chat::render_chat_quick_reply_island(canvas, qr.sender_str(), qr.preview_str());
         }
     }
 
@@ -1828,6 +1861,16 @@ pub fn render_mobile_launcher_with_media(
     } else if let Some(m) = music_state {
         if m.show_in_dynamic_island() && m.island_expanded {
             music::render_expanded_music_dynamic_island(canvas, m);
+        } else {
+            let qr = store_chat::current_chat_quick_reply();
+            if qr.active {
+                store_chat::render_chat_quick_reply_island(canvas, qr.sender_str(), qr.preview_str());
+            }
+        }
+    } else {
+        let qr = store_chat::current_chat_quick_reply();
+        if qr.active {
+            store_chat::render_chat_quick_reply_island(canvas, qr.sender_str(), qr.preview_str());
         }
     }
 
@@ -2151,10 +2194,10 @@ fn draw_home_tab2_page(
          */
         for tile in &N7_TAB2_NATIVE_APPS {
             let tx = tile.x as i32 + slide_x;
-            if tx + 96 > 0 && tx < lw as i32 {
+            if tx + 80 > 0 && tx < lw as i32 {
                 vector_icons::draw_n7_native_vector_icon_i32(
                     canvas,
-                    tx + 21,
+                    tx + 13,
                     tile.y + 2,
                     tile.app,
                     false,
@@ -2162,7 +2205,7 @@ fn draw_home_tab2_page(
                 draw_ui_text_centered_i32(
                     canvas,
                     tx,
-                    96,
+                    80,
                     tile.y + 60,
                     tile.label,
                     UiFontSize::Small,
@@ -3219,6 +3262,8 @@ pub const fn app_ram_usage_mb(app: ActiveApp) -> u32 {
         ActiveApp::Clock => 8,
         ActiveApp::NotesPro => 12,
         ActiveApp::Weather => 10,
+        ActiveApp::Store => 16,
+        ActiveApp::Chat => 18,
         _ => 12,
     }
 }
@@ -3238,6 +3283,8 @@ const fn app_human_name(app: ActiveApp) -> &'static str {
         ActiveApp::Clock => "Clock",
         ActiveApp::NotesPro => "NotesPro",
         ActiveApp::Weather => "Weather",
+        ActiveApp::Store => "Store",
+        ActiveApp::Chat => "Chat",
         _ => "App",
     }
 }
@@ -3413,6 +3460,10 @@ pub enum ActiveApp {
     Clock,
     NotesPro,
     Weather,
+    /// Stage-90: Live Crystal Liquid Glass Nitrogen App Store (`Store.app`, Ed25519 Signed)!
+    Store,
+    /// Stage-90: Live Crystal Liquid Glass Discord/iMessage Messenger (`NitrogenChat.app`, TLS 1.3 + WSS)!
+    Chat,
 }
 
 impl ActiveApp {
@@ -3438,6 +3489,8 @@ impl ActiveApp {
             Self::Clock => "CLOCK",
             Self::NotesPro => "NOTES PRO",
             Self::Weather => "WEATHER",
+            Self::Store => "NITROGEN STORE",
+            Self::Chat => "NITROGEN CHAT",
         }
     }
 
@@ -3463,6 +3516,8 @@ impl ActiveApp {
             Self::Clock => Color::rgb(245, 158, 11),
             Self::NotesPro => Color::rgb(16, 185, 129),
             Self::Weather => Color::rgb(59, 130, 246),
+            Self::Store => Color::rgb(16, 185, 129),
+            Self::Chat => Color::rgb(88, 86, 214),
         }
     }
 
@@ -3488,7 +3543,9 @@ impl ActiveApp {
             | Self::AppManager
             | Self::Clock
             | Self::NotesPro
-            | Self::Weather => Some(7),
+            | Self::Weather
+            | Self::Store
+            | Self::Chat => Some(7),
             Self::Switcher
             | Self::Perms
             | Self::LockScreen
@@ -3723,6 +3780,9 @@ pub struct AppSessionSnapshot {
     pub clock: nitrogen_suite::ClockApp,
     pub notes_pro: nitrogen_suite::NotesProApp,
     pub weather: nitrogen_suite::WeatherApp,
+    /// Stage-90: Live Crystal Liquid Glass `Store.app` & `NitrogenChat.app` states!
+    pub store_ui: store_chat::StoreAppUiState,
+    pub chat_ui: store_chat::ChatAppUiState,
 }
 
 impl AppSessionSnapshot {
@@ -3773,6 +3833,8 @@ impl AppSessionSnapshot {
             clock: nitrogen_suite::ClockApp::new(),
             notes_pro: nitrogen_suite::NotesProApp::new(),
             weather: nitrogen_suite::WeatherApp::new(),
+            store_ui: store_chat::StoreAppUiState::new(),
+            chat_ui: store_chat::ChatAppUiState::default_demo(),
         }
     }
 
@@ -4390,8 +4452,10 @@ pub fn hit_test_active_app(app: ActiveApp, x: u16, y: u16) -> Option<InAppAction
         | ActiveApp::AppManager
         | ActiveApp::Clock
         | ActiveApp::NotesPro
-        | ActiveApp::Weather => {
-            // Stage-55/66: All 6 Native N7 Kit `.app` bundles route live touch directly to `AuraWindow::hit_test` in `shell::handle_screen_tap`.
+        | ActiveApp::Weather
+        | ActiveApp::Store
+        | ActiveApp::Chat => {
+            // Stage-55/66/90: Native N7 Kit `.app` + Store/Chat route live touch directly in `shell::handle_screen_tap`.
             None
         }
     }
@@ -5656,6 +5720,29 @@ pub fn render_active_app_with_triplet(
             apply_brightness_overlay(canvas, status_quick.brightness_pct);
             return;
         }
+        ActiveApp::Store => {
+            let s = canvas.dpi_scale();
+            let mut st = snap.store_ui;
+            st.dark_mode = status_quick.dark_mode;
+            store_chat::render_store_app_screen(canvas, &st);
+            draw_flagship_status_bar_with_state(canvas, clock_str, guard_active, &status_quick);
+            let bar_w = 132 * s;
+            let bar_x = (w - bar_w) / 2;
+            let pill_c = if status_quick.dark_mode { HOME_PILL } else { Color::rgb(30, 34, 46) };
+            canvas.fill_rounded_rect_alpha(bar_x, h - 10 * s, bar_w, 4 * s, 2 * s, pill_c, 210);
+            apply_brightness_overlay(canvas, status_quick.brightness_pct);
+            return;
+        }
+        ActiveApp::Chat => {
+            let s = canvas.dpi_scale();
+            store_chat::render_chat_app_screen(canvas, &snap.chat_ui);
+            draw_flagship_status_bar_with_state(canvas, clock_str, guard_active, &status_quick);
+            let bar_w = 132 * s;
+            let bar_x = (w - bar_w) / 2;
+            canvas.fill_rounded_rect_alpha(bar_x, h - 10 * s, bar_w, 4 * s, 2 * s, HOME_PILL, 210);
+            apply_brightness_overlay(canvas, status_quick.brightness_pct);
+            return;
+        }
         ActiveApp::Calculator
         | ActiveApp::Browser
         | ActiveApp::AppManager
@@ -6201,7 +6288,9 @@ const fn glyph_for_app(app: ActiveApp) -> IconGlyph {
         | ActiveApp::AppManager
         | ActiveApp::Clock
         | ActiveApp::NotesPro
-        | ActiveApp::Weather => IconGlyph::Notes,
+        | ActiveApp::Weather
+        | ActiveApp::Store
+        | ActiveApp::Chat => IconGlyph::Notes,
     }
 }
 

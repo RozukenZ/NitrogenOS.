@@ -84,6 +84,9 @@ const APP_APPMGR_PID: ProcessId = ProcessId(110);
 const APP_CLOCK_PID: ProcessId = ProcessId(111);
 const APP_NOTESPRO_PID: ProcessId = ProcessId(112);
 const APP_WEATHER_PID: ProcessId = ProcessId(113);
+/// Stage-90: Live Crystal Liquid Glass `Store.app` & `NitrogenChat.app` PIDs!
+const APP_STORE_PID: ProcessId = ProcessId(114);
+const APP_CHAT_PID: ProcessId = ProcessId(115);
 
 /*
  Stage-15 Live App Session Manager:
@@ -177,6 +180,8 @@ impl LiveAppManager {
             ActiveApp::Clock => APP_CLOCK_PID,
             ActiveApp::NotesPro => APP_NOTESPRO_PID,
             ActiveApp::Weather => APP_WEATHER_PID,
+            ActiveApp::Store => APP_STORE_PID,
+            ActiveApp::Chat => APP_CHAT_PID,
             ActiveApp::Switcher
             | ActiveApp::Perms
             | ActiveApp::LockScreen
@@ -203,6 +208,8 @@ impl LiveAppManager {
             ActiveApp::Clock => 8,
             ActiveApp::NotesPro => 12,
             ActiveApp::Weather => 10,
+            ActiveApp::Store => 16,
+            ActiveApp::Chat => 18,
             ActiveApp::Switcher
             | ActiveApp::Perms
             | ActiveApp::LockScreen
@@ -498,7 +505,9 @@ impl LiveAppManager {
                 ActiveApp::AppManager
                 | ActiveApp::Clock
                 | ActiveApp::NotesPro
-                | ActiveApp::Weather => {}
+                | ActiveApp::Weather
+                | ActiveApp::Store
+                | ActiveApp::Chat => {}
                 ActiveApp::Switcher
                 | ActiveApp::Perms
                 | ActiveApp::LockScreen
@@ -608,6 +617,15 @@ impl LiveAppManager {
             ActiveApp::Weather => {
                 self.snap.weather = nitrogen_suite::WeatherApp::new();
                 let _ = self.sched.revoke_background_permission(APP_WEATHER_PID);
+            }
+            ActiveApp::Store => {
+                self.snap.store_ui = crate::ui::store_chat::StoreAppUiState::new();
+                let _ = self.sched.revoke_background_permission(APP_STORE_PID);
+            }
+            ActiveApp::Chat => {
+                self.snap.chat_ui = crate::ui::store_chat::ChatAppUiState::default_demo();
+                crate::ui::store_chat::dismiss_chat_quick_reply();
+                let _ = self.sched.revoke_background_permission(APP_CHAT_PID);
             }
             ActiveApp::Switcher
             | ActiveApp::Perms
@@ -1487,6 +1505,71 @@ pub fn dispatch_command(cmd: &str, boot_info: &BootInfo, boot_counter: u64) -> S
         "weather" | "app-run weather" => {
             open_fullscreen_app(ActiveApp::Weather);
             kprintln!("[n7-app] Meluncurkan 'Weather.app' (Multi-City Forecast)!");
+            ShellAction::Continue
+        }
+        "store-ui" | "app-run store" => {
+            open_fullscreen_app(ActiveApp::Store);
+            kprintln!("[store] Meluncurkan Crystal Liquid Glass 'Store.app' (Ed25519 Verified Catalog)!");
+            ShellAction::Continue
+        }
+        "chat-ui" | "app-run chat" => {
+            crate::ui::store_chat::dismiss_chat_quick_reply();
+            open_fullscreen_app(ActiveApp::Chat);
+            kprintln!("[chat] Meluncurkan Crystal Liquid Glass 'NitrogenChat.app' (TLS 1.3 + RFC 6455 WSS)!");
+            ShellAction::Continue
+        }
+        "chat-ping" => {
+            {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.snap.chat_ui.push_message_in_channel(
+                    0,
+                    "RozukenZ",
+                    "Bro, EL2 SPTM + 32 MiB Kernel + Store/Chat LIVE di QEMU!",
+                    false,
+                );
+                mgr.snap.chat_ui.quick_reply_open = true;
+            }
+            crate::ui::store_chat::show_chat_quick_reply(
+                0,
+                "RozukenZ (#general)",
+                "EL2 SPTM + 32 MiB Kernel LIVE!",
+            );
+            let bat = LIVE_APP_MGR.lock().snap.quick.battery_pct;
+            if ramfb::active_app().is_none() {
+                ramfb::render_home_dynamic_island_dirty(bat, security::is_active());
+            }
+            kprintln!(
+                "[chat] Dynamic Island Quick Reply AKTIF! Tap [Reply] di layar Home atau ketik `chat-ui`!"
+            );
+            ShellAction::Continue
+        }
+        "hyp-demo" => {
+            use crate::arch::hypervisor::{
+                Stage2PageOwner, GLOBAL_HYPERVISOR, HVC_HYP_VERSION,
+            };
+            use crate::mm::asid_space::KERNEL_EL1_RAM_END;
+            let mut hyp = GLOBAL_HYPERVISOR.lock();
+            let _ = hyp.lock_stage2_page(0x4C00_0000, Stage2PageOwner::SptmPageTableRoot);
+            let el1_blocked = hyp.check_el1_memory_access(0x4C00_0000, true).is_err();
+            let vm_res = hyp.create_confidential_vm(
+                "NitrogenVault",
+                0x4C10_0000,
+                4,
+                b"NITROGEN_VAULT_MICROVM_V1",
+            );
+            let (vm_id, attested) = match vm_res {
+                Ok(vm) => (vm.vm_id, hyp.attest_vm_sha256(vm.vm_id).is_ok()),
+                Err(_) => (0, false),
+            };
+            let ver = hyp.hvc_dispatch(HVC_HYP_VERSION, 0, 0).unwrap_or(0);
+            kprintln!(
+                "[hyp] Nitrogen-Hyp EL2 SPTM+pKVM ACTIVE (v{:#010x}) | KernelCeiling=32 MiB ({:#010x}) | EL1WriteToSptmBlocked={} | ConfidentialVM#{} Attested={}",
+                ver,
+                KERNEL_EL1_RAM_END,
+                el1_blocked,
+                vm_id,
+                attested
+            );
             ShellAction::Continue
         }
         "n7-ncore-demo" => {
@@ -5048,7 +5131,9 @@ fn handle_in_app_action(app: ActiveApp, action: InAppAction) -> bool {
                 | ActiveApp::AppManager
                 | ActiveApp::Clock
                 | ActiveApp::NotesPro
-                | ActiveApp::Weather => {
+                | ActiveApp::Weather
+                | ActiveApp::Store
+                | ActiveApp::Chat => {
                     let snap = LIVE_APP_MGR.lock().sync_status_snapshot();
                     ramfb::render_app_screen(app, snap.quick.battery_pct, security::is_active(), snap);
                 }
@@ -5832,6 +5917,94 @@ fn handle_screen_tap(x: u16, y: u16) -> bool {
             }
             return false;
         }
+        if app == ActiveApp::Store {
+            if y >= 618 {
+                return handle_swipe_up_home();
+            }
+            if let Some(sa) = crate::ui::store_chat::hit_test_store_screen(x, y, 360) {
+                let mut open_target: Option<ActiveApp> = None;
+                let snap = {
+                    let mut mgr = LIVE_APP_MGR.lock();
+                    match sa {
+                        crate::ui::store_chat::StoreUiAction::SelectApp(i) => {
+                            mgr.snap.store_ui.selected_idx = i;
+                        }
+                        crate::ui::store_chat::StoreUiAction::InstallOrOpen(i) => {
+                            if mgr.snap.store_ui.installed[i] {
+                                open_target = match i {
+                                    0 => Some(ActiveApp::Chat),
+                                    1 => Some(ActiveApp::Browser),
+                                    2 => Some(ActiveApp::NotesPro),
+                                    3 => Some(ActiveApp::Weather),
+                                    _ => Some(ActiveApp::Calculator),
+                                };
+                            } else {
+                                mgr.snap.store_ui.mark_installed(i);
+                                let app_name = crate::pkg::store::NITROGEN_STORE_CATALOG
+                                    .get(i)
+                                    .map(|e| e.app_name)
+                                    .unwrap_or("App");
+                                kprintln!(
+                                    "\n[store] Ed25519 Verified -> '{}' TERPASANG! Tap lagi [Open] untuk membuka!",
+                                    app_name
+                                );
+                            }
+                        }
+                    }
+                    mgr.sync_status_snapshot()
+                };
+                if let Some(target) = open_target {
+                    open_fullscreen_app(target);
+                } else {
+                    ramfb::render_app_screen(
+                        ActiveApp::Store,
+                        snap.quick.battery_pct,
+                        security::is_active(),
+                        snap,
+                    );
+                }
+                return true;
+            }
+            return false;
+        }
+        if app == ActiveApp::Chat {
+            if y >= 618 {
+                return handle_swipe_up_home();
+            }
+            if let Some(ca) = crate::ui::store_chat::hit_test_chat_screen(x, y, 360, 640) {
+                let snap = {
+                    let mut mgr = LIVE_APP_MGR.lock();
+                    match ca {
+                        crate::ui::store_chat::ChatUiAction::SelectChannel(ch) => {
+                            mgr.snap.chat_ui.active_channel = ch;
+                        }
+                        crate::ui::store_chat::ChatUiAction::SendQuickMessage => {
+                            mgr.snap.chat_ui.send_quick_message();
+                            let mut ws_wire = [0u8; 256];
+                            let _ = crate::net::websocket::encode_ws_frame(
+                                crate::net::websocket::WsOpcode::Text,
+                                b"NitrogenChat live message!",
+                                Some([0x4E, 0x37, 0x90, 0xAA]),
+                                &mut ws_wire,
+                            );
+                            kprintln!(
+                                "\n[chat] Pesan dikirim via RFC 6455 WebSocket ke {}!",
+                                mgr.snap.chat_ui.channel_name()
+                            );
+                        }
+                    }
+                    mgr.sync_status_snapshot()
+                };
+                ramfb::render_app_screen(
+                    ActiveApp::Chat,
+                    snap.quick.battery_pct,
+                    security::is_active(),
+                    snap,
+                );
+                return true;
+            }
+            return false;
+        }
         if matches!(
             app,
             ActiveApp::Calculator
@@ -5900,6 +6073,30 @@ fn handle_screen_tap(x: u16, y: u16) -> bool {
             return handle_in_app_action(app, in_app);
         }
         return false;
+    }
+
+    // 4a. Stage-90: Check Home Screen Dynamic Island Quick Reply banner tap FIRST when active!
+    let qr_banner = crate::ui::store_chat::current_chat_quick_reply();
+    if qr_banner.active {
+        if let Some(qact) = crate::ui::store_chat::hit_test_quick_reply_island(x, y, 360) {
+            {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.snap.chat_ui.active_channel = qr_banner.channel;
+                mgr.snap.chat_ui.quick_reply_open = false;
+                if qact == crate::ui::store_chat::QuickReplyIslandAction::ReplyNow {
+                    mgr.snap.chat_ui.push_message_in_channel(
+                        qr_banner.channel,
+                        "You",
+                        "Sip, langsung dicek dari Dynamic Island Quick Reply!",
+                        true,
+                    );
+                }
+            }
+            crate::ui::store_chat::dismiss_chat_quick_reply();
+            kprintln!("\n[chat] Dynamic Island Quick Reply ({:?}) -> membuka NitrogenChat.app!", qact);
+            open_fullscreen_app(ActiveApp::Chat);
+            return true;
+        }
     }
 
     // 4. Otherwise hit-test the Stage-34/38/48 Home Screen (including Video Dynamic Island PiP & Music Island!)
@@ -6486,24 +6683,31 @@ fn run_per_pid_asid_demo() {
     let cam = ProcessId(101);
     let notes = ProcessId(102);
 
-    let (asid_a, ttbr0_a) = tbl.create_space(cam, 0x4100_0000).unwrap();
-    let (asid_b, ttbr0_b) = tbl.create_space(notes, 0x4100_4000).unwrap();
+    /*
+     KODE LAMA STAGE-23..88 (8 MiB Kernel Window -> User Pool di 0x4100_0000..0x4120_0000 — DIKOMEN BUAT BELAJAR!):
+     // let (asid_a, ttbr0_a) = tbl.create_space(cam, 0x4100_0000).unwrap();
+     // let (asid_b, ttbr0_b) = tbl.create_space(notes, 0x4100_4000).unwrap();
+     // 0x4110_0000, 0x4110_1000, 0x4120_0000 kini terlindung penuh dalam 32 MiB Kernel EL1 Window (`0x4000_0000..0x41FF_FFFF`)!
+     STAGE-89 UPGRADE: Relokasi alamat fisik user demo ke pool EL0 baru (`0x4B40_0000` & `0x4B60_0000+`)!
+     */
+    let (asid_a, ttbr0_a) = tbl.create_space(cam, 0x4B40_0000).unwrap();
+    let (asid_b, ttbr0_b) = tbl.create_space(notes, 0x4B40_4000).unwrap();
 
     let code_desc = tbl
-        .map_user_page(cam, 0x0040_0000, 0x4110_0000, UserPageRole::UserCode, false, true)
+        .map_user_page(cam, 0x0040_0000, 0x4B60_0000, UserPageRole::UserCode, false, true)
         .unwrap();
     let _ = tbl
-        .map_user_page(cam, 0x0060_0000, 0x4110_1000, UserPageRole::UserData, true, false)
+        .map_user_page(cam, 0x0060_0000, 0x4B60_1000, UserPageRole::UserData, true, false)
         .unwrap();
     let _ = tbl
-        .map_user_page(notes, 0x0040_0000, 0x4120_0000, UserPageRole::UserCode, false, true)
+        .map_user_page(notes, 0x0040_0000, 0x4B70_0000, UserPageRole::UserCode, false, true)
         .unwrap();
 
-    let wx_blocked = tbl.map_user_page(cam, 0x0050_0000, 0x4110_2000, UserPageRole::UserCode, true, true)
+    let wx_blocked = tbl.map_user_page(cam, 0x0050_0000, 0x4B60_2000, UserPageRole::UserCode, true, true)
         == Err(AsidMapError::WxViolation);
     let kern_blocked = tbl.map_user_page(cam, 0x0070_0000, 0x4008_0000, UserPageRole::UserData, true, false)
         == Err(AsidMapError::KernelMemoryForbidden);
-    let overlap_blocked = tbl.map_user_page(notes, 0x0060_0000, 0x4110_1000, UserPageRole::UserData, true, false)
+    let overlap_blocked = tbl.map_user_page(notes, 0x0060_0000, 0x4B60_1000, UserPageRole::UserData, true, false)
         == Err(AsidMapError::PhysicalFrameConflict);
     let disjoint = tbl
         .get_space(cam)

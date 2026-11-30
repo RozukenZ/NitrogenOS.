@@ -4,6 +4,7 @@
 //! tasks while honoring instant security halts (`TaskState::HaltedBySecurity`) before any
 //! task is dispatched.
 
+pub mod eas_smp;
 pub mod fabric128;
 pub mod workers;
 

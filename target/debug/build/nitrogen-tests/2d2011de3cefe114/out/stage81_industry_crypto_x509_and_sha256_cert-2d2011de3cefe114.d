@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/2d2011de3cefe114\out\stage81_industry_crypto_x509_and_sha256_cert-2d2011de3cefe114.d: tests\tests\stage81_industry_crypto_x509_and_sha256_cert.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/2d2011de3cefe114\out\stage81_industry_crypto_x509_and_sha256_cert-2d2011de3cefe114.exe: tests\tests\stage81_industry_crypto_x509_and_sha256_cert.rs
+
+tests\tests\stage81_industry_crypto_x509_and_sha256_cert.rs:

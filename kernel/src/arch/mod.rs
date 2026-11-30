@@ -12,6 +12,7 @@
  */
 
 pub mod context;
+pub mod hypervisor;
 pub mod interrupts;
 pub mod smp;
 pub mod timer;

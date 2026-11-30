@@ -18,6 +18,7 @@ pub mod buddy;
 pub mod frame_allocator;
 pub mod paging;
 pub mod slab;
+pub mod vmm;
 pub mod walker;
 pub mod zram;
 

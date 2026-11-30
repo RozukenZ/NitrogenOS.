@@ -340,6 +340,30 @@ impl N7KernelRuntime {
         path_copy[..plen].copy_from_slice(&self.fds[idx].path[..plen]);
         let path_str = core::str::from_utf8(&path_copy[..plen]).map_err(|_| N7_ERR_INVALID)?;
 
+        /*
+         KODE LAMA STAGE-56..79 (TANPA MANDATORY LSM SHANNON ENTROPY HOOK DI JALUR VFS WRITE — CELAH S4!):
+         // self.vfs
+         //     .write_user_file(StorageCaller::AppSandbox { bundle_id }, path_str, data)
+         //     .map_err(Self::map_storage_err)?;
+         //
+         // CATATAN AUDIT STAGE-80 (JANGAN ULANGI!):
+         // Sebelumnya `write_fd()` menulis langsung tanpa mengukur Shannon Entropy payload untuk AI Guard!
+         // Kini setiap write wajib melewati `GLOBAL_GUARD_V2.lsm_hook_vfs_write()` secara transparan!
+         */
+        let now_ms = crate::arch::timer::read_hardware_counter() / 62_500;
+        let lsm = crate::security::guard_v2::GLOBAL_GUARD_V2
+            .lock()
+            .lsm_hook_vfs_write(
+                pid,
+                crate::security::policy::BinaryOrigin::Sideloaded,
+                path_str,
+                data,
+                now_ms,
+            );
+        if matches!(lsm, crate::security::guard_v2::LsmVerdict::HaltAndPurge { .. }) {
+            return Err(N7_ERR_DENIED);
+        }
+
         self.vfs
             .write_user_file(StorageCaller::AppSandbox { bundle_id }, path_str, data)
             .map_err(Self::map_storage_err)?;

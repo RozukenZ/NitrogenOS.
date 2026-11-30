@@ -30,15 +30,24 @@ const REAL_CALCULATOR_APP: &[u8] = include_bytes!("../../assets/apps/Calculator.
 #[test]
 fn stage61_relocated_8mib_kernel_ceiling_shields_entire_el1_ram_window() {
     assert_eq!(KERNEL_EL1_RAM_START, 0x4000_0000);
-    assert_eq!(KERNEL_EL1_RAM_END, 0x4080_0000); // +4 MiB breathing room over old 0x4040_0000!
-    assert_eq!(EL0_SLOT_A_ENTRY, 0x4080_0000);
-    assert_eq!(EL0_SLOT_B_ENTRY, 0x40A0_0000);
+    /*
+     KODE LAMA STAGE-61..88 (8 MiB Kernel Window — DIKOMEN BUAT BELAJAR!):
+     // assert_eq!(KERNEL_EL1_RAM_END, 0x4080_0000);
+     // assert_eq!(EL0_SLOT_A_ENTRY, 0x4080_0000);
+     // assert_eq!(EL0_SLOT_B_ENTRY, 0x40A0_0000);
+     // let _ = tbl.create_space(pid, 0x4100_0000).unwrap();
+     // assert!(tbl.map_user_page(pid, 0x0040_0000, 0x4110_0000, UserPageRole::UserCode, false, true).is_ok());
+     STAGE-89 UPGRADE: Kernel EL1 RAM window diperluas 4x menjadi 32 MiB (`0x4000_0000..0x41FF_FFFF`)!
+     */
+    assert_eq!(KERNEL_EL1_RAM_END, 0x4200_0000); // Stage-89: Full 32 MiB EL1 Kernel Window!
+    assert_eq!(EL0_SLOT_A_ENTRY, 0x4B00_0000);
+    assert_eq!(EL0_SLOT_B_ENTRY, 0x4B20_0000);
 
     let mut tbl = AsidAddressSpaceTable::new();
     let pid = ProcessId(610);
-    let _ = tbl.create_space(pid, 0x4100_0000).unwrap();
+    let _ = tbl.create_space(pid, 0x4B40_0000).unwrap();
 
-    // Mapping ANY page inside the new 8 MiB kernel window (including 0x4050_0000!) MUST be forbidden!
+    // Mapping ANY page inside the 32 MiB kernel window (including 0x4050_0000, 0x407F_F000, & 0x41FF_F000!) MUST be forbidden!
     assert_eq!(
         tbl.map_user_page(pid, 0x0040_0000, 0x4050_0000, UserPageRole::UserData, true, false),
         Err(AsidMapError::KernelMemoryForbidden)
@@ -47,9 +56,13 @@ fn stage61_relocated_8mib_kernel_ceiling_shields_entire_el1_ram_window() {
         tbl.map_user_page(pid, 0x0040_0000, 0x407F_F000, UserPageRole::UserData, true, false),
         Err(AsidMapError::KernelMemoryForbidden)
     );
-    // Physical frames at/above `0x4080_0000` (e.g. `0x4110_0000`) succeed cleanly!
+    assert_eq!(
+        tbl.map_user_page(pid, 0x0040_0000, 0x41FF_F000, UserPageRole::UserData, true, false),
+        Err(AsidMapError::KernelMemoryForbidden)
+    );
+    // Physical frames in the relocated EL0 dynamic pool (`0x4B60_0000`) succeed cleanly!
     assert!(tbl
-        .map_user_page(pid, 0x0040_0000, 0x4110_0000, UserPageRole::UserCode, false, true)
+        .map_user_page(pid, 0x0040_0000, 0x4B60_0000, UserPageRole::UserCode, false, true)
         .is_ok());
 }
 

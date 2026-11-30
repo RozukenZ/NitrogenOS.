@@ -15,7 +15,7 @@
 
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("doctor", "build", "pack", "test", "stress", "run", "new", "help")]
+    [ValidateSet("doctor", "build", "pack", "test", "stress", "run", "new", "bridge", "sim", "sign", "help")]
     [string]$Command = "help",
 
     [Parameter(Position = 1)]
@@ -49,8 +49,10 @@ try {
             if (Test-Path $elfPath) {
                 $sz = (Get-Item $elfPath).Length
                 $mib = [Math]::Round($sz / 1048576.0, 2)
-                $headroom = [Math]::Round((8388608 - $sz) / 1048576.0, 2)
-                Write-Host "  Kernel : $sz bytes ($mib MiB / 8.00 MiB | $headroom MiB free)" -ForegroundColor Cyan
+                # KODE LAMA STAGE-61..88: $headroom = [Math]::Round((8388608 - $sz) / 1048576.0, 2) # 8.00 MiB
+                # STAGE-89: Jendela Kernel EL1 diperluas 4x ke 32.00 MiB (0x4000_0000..0x41FF_FFFF)!
+                $headroom = [Math]::Round((33554432 - $sz) / 1048576.0, 2)
+                Write-Host "  Kernel : $sz bytes ($mib MiB / 32.00 MiB | $headroom MiB free)" -ForegroundColor Cyan
             } else {
                 Write-Host "  Kernel : Not built yet (run: .\scripts\n7.ps1 build)" -ForegroundColor Yellow
             }
@@ -80,6 +82,18 @@ try {
         }
         "run" {
             & (Join-Path $PSScriptRoot "run-qemu-aarch64.ps1")
+        }
+        "bridge" {
+            Write-Host "=== N7 Bridge CLI (Stage-88 adb-equivalent: push | pull | logcat | forward | profile) ===" -ForegroundColor Cyan
+            cargo test --test stage88_host_simulator_bridge_store_and_chat -- --nocapture
+        }
+        "sim" {
+            Write-Host "[n7] Running Desktop Host Simulator & Aura UI 2.0 Profiler..." -ForegroundColor Cyan
+            cargo test --release --test stage88_host_simulator_bridge_store_and_chat -- --nocapture
+        }
+        "sign" {
+            Write-Host "[n7] Verifying RFC 8032 Ed25519 NAPP v2 Package Signing Pipeline..." -ForegroundColor Cyan
+            cargo test --release --test stage81_industry_crypto_x509_and_sha256_cert -- --nocapture
         }
         "new" {
             if (-not $Arg1) {

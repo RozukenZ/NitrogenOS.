@@ -23,6 +23,12 @@ use crate::security::policy::ProcessId;
                                                     - 21/11/2026: RozukenZ
  */
 
+/*
+ CATATAN AUDIT STAGE-83 (BATAS LAMA 16 HALAMAN = 64 KiB/APP — JANGAN DIPAKAI UNTUK APP BESAR!):
+ `MAX_PAGES_PER_SPACE = 16` dipertahankan hanya untuk kompatibilitas backward unit test Stage-23..72.
+ Seluruh aplikasi produksi multi-MB/multi-GiB WAJIB memakai `crate::mm::vmm::ProcessVmmSpace`
+ (Stage-83: 4-Level HW Page Tables + Buddy 8 GiB + Demand Paging + mmap + CoW + zRAM Swap)!
+ */
 pub const MAX_PROCESS_SPACES: usize = 16;
 pub const MAX_PAGES_PER_SPACE: usize = 16;
 
@@ -32,9 +38,15 @@ pub const MAX_PAGES_PER_SPACE: usize = 16;
  // KENAPA DIPERLUAS DI STAGE-61:
  // Seluruh jendela 8 MiB Kernel EL1 (`0x4000_0000..0x407F_FFFF`) kini dilindungi dari mapping EL0!
  */
-/// Protected EL1-only kernel RAM window (`0x4000_0000..0x407F_FFFF`, 8 MiB) forbidden to EL0 mappings!
+/*
+ KODE LAMA STAGE-61..88 (JENDELA KERNEL 8 MiB — DIKOMEN BUAT CATATAN!):
+ // pub const KERNEL_EL1_RAM_END: u64 = 0x4080_0000;
+ // KENAPA DIPERLUAS DI STAGE-89:
+ // Seluruh jendela **32 MiB Kernel EL1 (`0x4000_0000..0x41FF_FFFF`)** kini dilindungi dari mapping EL0!
+ */
+/// Protected EL1-only kernel RAM window (`0x4000_0000..0x41FF_FFFF`, 32 MiB) forbidden to EL0 mappings!
 pub const KERNEL_EL1_RAM_START: u64 = 0x4000_0000;
-pub const KERNEL_EL1_RAM_END: u64 = 0x4080_0000;
+pub const KERNEL_EL1_RAM_END: u64 = 0x4200_0000;
 
 // ARMv8-A Stage-1 L3 4 KiB Page Descriptor bits
 pub const L3_PAGE_VALID: u64 = 0b11;

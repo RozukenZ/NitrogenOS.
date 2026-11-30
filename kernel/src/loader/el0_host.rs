@@ -290,6 +290,14 @@ impl El0AppHost {
             }
         };
 
+        /*
+         CATATAN AUDIT STAGE-81 (CELAH S9 & S11 — JANGAN ULANGI PADA JALUR PRODUKSI!):
+         Jalur `launch_bundle_certified` di atas memakai FNV-1a 64-bit dan memiliki cabang fallback
+         `origin == BinaryOrigin::VerifiedStore && store_sig == None` untuk kompatibilitas test Stage-73.
+         Untuk peluncuran produksi yang anti-pemalsuan & kebal collision, WAJIB gunakan
+         `launch_bundle_ed25519_strict()` di bawah ini yang memaksa 256-bit SHA-256 penuh & tanda tangan
+         Ed25519 asli (menolak `VerifiedStore` tanpa signature)!
+         */
         let inst = El0AppInstance {
             state: El0AppState::Running,
             pid,
@@ -301,6 +309,125 @@ impl El0AppHost {
             cert_id: cert.cert_id,
             cert_issuer: cert.issuer,
             binary_hash,
+            loaded: Some(loaded),
+            swapchain: Some(swapchain),
+            syscalls_executed: 0,
+        };
+        self.slots[slot_idx] = inst;
+        self.total_launches = self.total_launches.saturating_add(1);
+        Ok(inst)
+    }
+
+    /// Stage-81 **STRICT PRODUCTION LAUNCH** (Closes Celah S9 & S11!):
+    /// - Computes full **256-bit FIPS 180-4 SHA-256** (zero FNV-1a collision risk!).
+    /// - **`BinaryOrigin::VerifiedStore` MUST present a valid 64-byte RFC 8032 Ed25519 Store signature**
+    ///   (NEVER self-signs a Store MAC in kernel!).
+    /// - Sideloaded/Indie apps remain 100% free via `LocalDeviceSigned` + full SHA-256 revocation check!
+    #[allow(clippy::too_many_arguments)]
+    pub fn launch_bundle_ed25519_strict(
+        &mut self,
+        bundle_blob: &[u8],
+        origin: BinaryOrigin,
+        contract: N7GfxContract,
+        user_consented: bool,
+        ed25519_store_sig: Option<&[u8; 64]>,
+        store_root_pubkey: &[u8; 32],
+        attach_surface: bool,
+    ) -> Result<El0AppInstance, El0HostError> {
+        let slot_idx = self
+            .slots
+            .iter()
+            .position(|s| s.state == El0AppState::Empty)
+            .ok_or(El0HostError::HostTableFull)?;
+
+        let parsed = AppBundleV2::parse_and_verify(bundle_blob)
+            .map_err(|e| El0HostError::LoadFailed(DynamicLoadError::BundleError(e)))?;
+        let sha256 = crate::security::gfx_cert::compute_bundle_sha256(bundle_blob);
+        let compact_id = u64::from_le_bytes([
+            sha256[0], sha256[1], sha256[2], sha256[3], sha256[4], sha256[5], sha256[6], sha256[7],
+        ]);
+        if self.cert_auth.is_sha256_revoked(&sha256) {
+            return Err(El0HostError::CertDenied(GfxCertError::CertRevoked));
+        }
+
+        let backend = Self::select_primary_backend(parsed.gfx_caps_mask);
+        let pid = ProcessId(self.next_pid);
+        self.next_pid = self.next_pid.wrapping_add(1).max(EL0_HOST_PID_BASE);
+
+        let cert = match origin {
+            BinaryOrigin::VerifiedStore => {
+                // ZERO self-signing allowed! Must carry valid Ed25519 signature from Store Root CA!
+                let sig = ed25519_store_sig
+                    .ok_or(El0HostError::CertDenied(GfxCertError::InvalidSignature))?;
+                self.cert_auth
+                    .enroll_store_certificate_ed25519(
+                        pid,
+                        parsed.manifest.bundle_id(),
+                        &sha256,
+                        contract,
+                        sig,
+                        store_root_pubkey,
+                    )
+                    .map_err(El0HostError::CertDenied)?
+            }
+            _ => {
+                let mut c = self
+                    .cert_auth
+                    .issue_local_contract(
+                        pid,
+                        parsed.manifest.bundle_id(),
+                        compact_id,
+                        contract,
+                        user_consented,
+                    )
+                    .map_err(El0HostError::CertDenied)?;
+                c.binary_sha256 = sha256;
+                c
+            }
+        };
+
+        self.cert_auth
+            .verify_entry_sha256(pid, &sha256, backend, contract.max_vram_mib)
+            .map_err(|e| {
+                let _ = self.cert_auth.purge_pid(pid);
+                El0HostError::CertDenied(e)
+            })?;
+
+        let loaded = load_dot_app_into_asid(&mut self.asid_table, pid, slot_idx as u64, bundle_blob)
+            .map_err(|e| {
+                let _ = self.cert_auth.purge_pid(pid);
+                El0HostError::LoadFailed(e)
+            })?;
+
+        let swapchain = match self.wsi.create_swapchain(
+            &mut self.gfx_mgr,
+            &mut self.surfaces,
+            pid,
+            backend,
+            96,
+            96,
+            contract.max_vram_mib,
+            attach_surface,
+        ) {
+            Ok(sw) => sw,
+            Err(err) => {
+                let _ = self.asid_table.destroy_space(pid);
+                let _ = self.cert_auth.purge_pid(pid);
+                return Err(El0HostError::WsiFailed(err));
+            }
+        };
+
+        let inst = El0AppInstance {
+            state: El0AppState::Running,
+            pid,
+            origin,
+            format_version: parsed.format_version,
+            asset_count: parsed.asset_count,
+            gfx_caps_mask: parsed.gfx_caps_mask,
+            primary_backend: backend,
+            cert_id: cert.cert_id,
+            cert_issuer: cert.issuer,
+            binary_hash: compact_id,
             loaded: Some(loaded),
             swapchain: Some(swapchain),
             syscalls_executed: 0,

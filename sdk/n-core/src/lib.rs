@@ -7,6 +7,9 @@
 
 #![no_std]
 
+pub mod libn7c;
+pub mod simulator;
+
 pub use n7_abi as abi;
 use n7_abi::{
     AuraDisplayList, AuraInputEvent, AuraSurfaceDesc, N7ButtonEvent, N7ButtonGesture,

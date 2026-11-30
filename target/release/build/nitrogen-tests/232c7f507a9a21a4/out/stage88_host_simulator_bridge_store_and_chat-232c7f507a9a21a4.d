@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/232c7f507a9a21a4\out\stage88_host_simulator_bridge_store_and_chat-232c7f507a9a21a4.d: tests\tests\stage88_host_simulator_bridge_store_and_chat.rs
+
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/232c7f507a9a21a4\out\stage88_host_simulator_bridge_store_and_chat-232c7f507a9a21a4.exe: tests\tests\stage88_host_simulator_bridge_store_and_chat.rs
+
+tests\tests\stage88_host_simulator_bridge_store_and_chat.rs:

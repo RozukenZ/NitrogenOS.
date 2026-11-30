@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/df22c1af461b0739\out\stage89_32mib_kernel_el2_hypervisor_and_virtio_tls-df22c1af461b0739.d: tests\tests\stage89_32mib_kernel_el2_hypervisor_and_virtio_tls.rs
+
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/df22c1af461b0739\out\stage89_32mib_kernel_el2_hypervisor_and_virtio_tls-df22c1af461b0739.exe: tests\tests\stage89_32mib_kernel_el2_hypervisor_and_virtio_tls.rs
+
+tests\tests\stage89_32mib_kernel_el2_hypervisor_and_virtio_tls.rs:

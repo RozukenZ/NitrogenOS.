@@ -12,9 +12,21 @@ use crate::mm::PAGE_SIZE;
 use crate::pkg::app_bundle::{AppBundleError, AppBundleManifest, AppBundleV2};
 use crate::security::policy::ProcessId;
 
+/*
+ CATATAN AUDIT STAGE-84 (STACK STATIS 4 KiB & TANPA COPY SEGMEN/PIE — JANGAN DIPAKAI UNTUK APP NYATA!):
+ `load_dot_app_into_asid` versi Stage-61 memetakan stack tetap `DYNAMIC_APP_STACK_VA` sebesar 1 halaman
+ (`4 KiB`) tanpa copy segmen ELF64/relokasi PIE. Untuk eksekusi biner nyata, gunakan
+ `crate::loader::dyn_linker::materialize_elf64_into_vmm` + `apply_aarch64_rela` + `NdylibSharedCache`!
+ */
+/*
+ KODE LAMA STAGE-61..88 (POOL DI 0x4104_0000 / 0x4120_0000 — MASUK JENDELA KERNEL 32 MiB BARU!):
+ // pub const DYNAMIC_APP_PHYS_POOL_BASE: u64 = 0x4120_0000;
+ // pub const DYNAMIC_APP_ROOT_TABLE_BASE: u64 = 0x4104_0000;
+ // STAGE-89: Dipindah bersih ke belakang Dual EL0 Sandbox (`0x4B40_0000` / `0x4B60_0000`)!
+ */
 pub const DYNAMIC_APP_STACK_VA: u64 = 0x0050_0000;
-pub const DYNAMIC_APP_PHYS_POOL_BASE: u64 = 0x4120_0000;
-pub const DYNAMIC_APP_ROOT_TABLE_BASE: u64 = 0x4104_0000;
+pub const DYNAMIC_APP_PHYS_POOL_BASE: u64 = 0x4B60_0000;
+pub const DYNAMIC_APP_ROOT_TABLE_BASE: u64 = 0x4B40_0000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DynamicLoadError {

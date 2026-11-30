@@ -136,6 +136,33 @@ pub fn draw_n7_native_vector_icon_i32(
             canvas.fill_rounded_rect(ix + 7 * s, iy + 25 * s, isz - 18 * s, 3 * s, s, Color::rgb(186, 198, 216));
             canvas.fill_rounded_rect(ix + 7 * s, iy + 32 * s, isz - 22 * s, 3 * s, s, Color::rgb(16, 185, 129));
         }
+        ActiveApp::Store => {
+            // Stage-90: Emerald-Sapphire Crystal Liquid Glass Nitrogen Store Bag + Gem Star!
+            canvas.fill_rounded_rect(ix, iy, isz, isz, irad, Color::rgb(14, 152, 128));
+            canvas.fill_rounded_rect_alpha(ix + 2 * s, iy + 2 * s, isz - 4 * s, isz / 2, 9 * s, Color::rgb(110, 231, 183), 72);
+            // Shopping bag handle arch
+            canvas.fill_rounded_rect(ix + 14 * s, iy + 7 * s, 14 * s, 8 * s, 4 * s, white);
+            canvas.fill_rounded_rect(ix + 17 * s, iy + 10 * s, 8 * s, 6 * s, 3 * s, Color::rgb(14, 152, 128));
+            // Bag body
+            canvas.fill_rounded_rect(ix + 9 * s, iy + 14 * s, 24 * s, 21 * s, 6 * s, white);
+            // Inner Nitrogen emerald gem diamond
+            canvas.fill_rounded_rect(ix + 16 * s, iy + 20 * s, 10 * s, 10 * s, 5 * s, Color::rgb(16, 185, 129));
+            canvas.fill_rounded_rect(ix + 19 * s, iy + 23 * s, 4 * s, 4 * s, 2 * s, white);
+        }
+        ActiveApp::Chat => {
+            // Stage-90: Indigo-Violet Crystal Liquid Glass Speech Bubble + Live Online Dot!
+            canvas.fill_rounded_rect(ix, iy, isz, isz, irad, Color::rgb(88, 86, 214));
+            canvas.fill_rounded_rect_alpha(ix + 2 * s, iy + 2 * s, isz - 4 * s, isz / 2, 9 * s, Color::rgb(196, 181, 253), 76);
+            // Speech bubble body + tail
+            canvas.fill_rounded_rect(ix + 8 * s, iy + 10 * s, 26 * s, 19 * s, 8 * s, white);
+            canvas.fill_rounded_rect(ix + 10 * s, iy + 25 * s, 8 * s, 8 * s, 3 * s, white);
+            // 3 crisp indigo typing dots inside bubble
+            canvas.fill_rounded_rect(ix + 13 * s, iy + 18 * s, 4 * s, 4 * s, 2 * s, Color::rgb(88, 86, 214));
+            canvas.fill_rounded_rect(ix + 19 * s, iy + 18 * s, 4 * s, 4 * s, 2 * s, Color::rgb(88, 86, 214));
+            canvas.fill_rounded_rect(ix + 25 * s, iy + 18 * s, 4 * s, 4 * s, 2 * s, Color::rgb(88, 86, 214));
+            // Live WebSocket online emerald badge
+            canvas.fill_rounded_rect(ix + 29 * s, iy + 8 * s, 7 * s, 7 * s, 3 * s, Color::rgb(16, 185, 129));
+        }
         _ => {
             // AppManager: Deep Violet-Indigo Crystal App Grid (2×2 glowing floating mini-app tiles!)
             canvas.fill_rounded_rect(ix, iy, isz, isz, irad, Color::rgb(109, 68, 238));

@@ -184,3 +184,81 @@ impl<T> Drop for IrqSpinLockGuard<'_, T> {
         crate::arch::restore_irq(self.saved_irq_flags);
     }
 }
+
+/// Stage-82 (Fase A.3 — Closes SMP Starvation & ISR Deadlock S14!):
+/// **FIFO Fair Ticket-Based IRQ-Save SpinLock (`FairIrqSpinLock<T>`)** for 8-Core RK3588S SMP!
+/// Guarantees strict FIFO acquisition order across all 8 cores (zero core starvation!) AND saves/masks
+/// local CPU IRQs (`DAIF.I`) for the duration of the critical section (zero ISR self-deadlock!).
+pub struct FairIrqSpinLock<T> {
+    next_ticket: core::sync::atomic::AtomicU32,
+    now_serving: core::sync::atomic::AtomicU32,
+    data: UnsafeCell<T>,
+}
+
+unsafe impl<T: Send> Sync for FairIrqSpinLock<T> {}
+unsafe impl<T: Send> Send for FairIrqSpinLock<T> {}
+
+pub struct FairIrqSpinLockGuard<'a, T> {
+    lock: &'a FairIrqSpinLock<T>,
+    saved_irq_flags: u64,
+}
+
+impl<T> FairIrqSpinLock<T> {
+    pub const fn new(value: T) -> Self {
+        Self {
+            next_ticket: core::sync::atomic::AtomicU32::new(0),
+            now_serving: core::sync::atomic::AtomicU32::new(0),
+            data: UnsafeCell::new(value),
+        }
+    }
+
+    pub fn lock(&self) -> FairIrqSpinLockGuard<'_, T> {
+        let saved_irq_flags = crate::arch::save_and_disable_irq();
+        let my_ticket = self.next_ticket.fetch_add(1, Ordering::Relaxed);
+        while self.now_serving.load(Ordering::Acquire) != my_ticket {
+            core::hint::spin_loop();
+        }
+        FairIrqSpinLockGuard {
+            lock: self,
+            saved_irq_flags,
+        }
+    }
+
+    pub fn try_lock(&self) -> Option<FairIrqSpinLockGuard<'_, T>> {
+        let saved_irq_flags = crate::arch::save_and_disable_irq();
+        let cur = self.now_serving.load(Ordering::Acquire);
+        if self
+            .next_ticket
+            .compare_exchange(cur, cur.wrapping_add(1), Ordering::Acquire, Ordering::Relaxed)
+            .is_ok()
+        {
+            Some(FairIrqSpinLockGuard {
+                lock: self,
+                saved_irq_flags,
+            })
+        } else {
+            crate::arch::restore_irq(saved_irq_flags);
+            None
+        }
+    }
+}
+
+impl<T> Deref for FairIrqSpinLockGuard<'_, T> {
+    type Target = T;
+    fn deref(&self) -> &Self::Target {
+        unsafe { &*self.lock.data.get() }
+    }
+}
+
+impl<T> DerefMut for FairIrqSpinLockGuard<'_, T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        unsafe { &mut *self.lock.data.get() }
+    }
+}
+
+impl<T> Drop for FairIrqSpinLockGuard<'_, T> {
+    fn drop(&mut self) {
+        self.lock.now_serving.fetch_add(1, Ordering::Release);
+        crate::arch::restore_irq(self.saved_irq_flags);
+    }
+}

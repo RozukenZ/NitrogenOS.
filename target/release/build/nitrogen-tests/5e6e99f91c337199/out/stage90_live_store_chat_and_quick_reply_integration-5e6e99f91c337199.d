@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/5e6e99f91c337199\out\stage90_live_store_chat_and_quick_reply_integration-5e6e99f91c337199.d: tests\tests\stage90_live_store_chat_and_quick_reply_integration.rs
+
+D:\MyProject\NitrogenOS\target\release\build\nitrogen-tests/5e6e99f91c337199\out\stage90_live_store_chat_and_quick_reply_integration-5e6e99f91c337199.exe: tests\tests\stage90_live_store_chat_and_quick_reply_integration.rs
+
+tests\tests\stage90_live_store_chat_and_quick_reply_integration.rs:
