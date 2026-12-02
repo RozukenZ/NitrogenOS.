@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/a895977940c117bf\out\stage85_eas_8core_preemptive_smp_lifecycle-a895977940c117bf.d: tests\tests\stage85_eas_8core_preemptive_smp_lifecycle.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/a895977940c117bf\out\libstage85_eas_8core_preemptive_smp_lifecycle-a895977940c117bf.rmeta: tests\tests\stage85_eas_8core_preemptive_smp_lifecycle.rs
+
+tests\tests\stage85_eas_8core_preemptive_smp_lifecycle.rs:

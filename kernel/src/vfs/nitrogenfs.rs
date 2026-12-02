@@ -10,20 +10,20 @@ pub const NFS_FLAG_EL1_ENCRYPTED: u8 = 0x01;
 pub const NFS_FLAG_AEAD_AUTH: u8 = 0x02;
 
 /*
- Akhirnya VFS CoW anti-ransomware NitrogenOS tidak cuma hidup di RAM saja, tapi langsung
- nempel di disk persisten (`target\nitrogen-storage.img` lewat `VirtIO-Blk`)!
- Layout disk `NitrogenFS` v1 (super ringan & deterministik):
- - Sektor 2 (`NFS_SUPER_SECTOR`): Superblock + indeks 4 file (`magic = "NFS1"`), masing-masing
-   menyimpan nama, `owner_pkg_id` (0 = file milik User/Sistem, >0 = file buatan aplikasi!),
-   nomor sektor data live, nomor sektor snapshot CoW bersih, panjang byte, dan flag `dirty`.
- - Sektor 3..10: Pasangan `(live_sector, snapshot_sector)` untuk tiap file!
- Begitu ada ransomware yang merusak file milik user di disk nyata, `rollback_user_files()`
- langsung menyalin ulang sektor snapshot bersih ke sektor live — datanya awet tembus reboot!
+ Anti-ransomware CoW VFS graduates from RAM-only to persistent disk (`target\nitrogen-storage.img`
+ over `VirtIO-Blk`)!
+ `NitrogenFS` v1 disk layout (ultra-lean & deterministic):
+ - Sector 2 (`NFS_SUPER_SECTOR`): Superblock + 4-file index (`magic = "NFS1"`), storing filename,
+   `owner_pkg_id` (0 = User/System turf, >0 = app's own sandbox file!), live sector, pristine CoW
+   snapshot sector, byte length, and `dirty` flag.
+ - Sectors 3..10: `(live_sector, snapshot_sector)` pairs for each file!
+ Ransomware trashes a user file on real disk? `rollback_user_files()` slams the clean snapshot
+ straight back over the live sector — survives reboots without breaking a sweat!
 
- NOTE: Menggunakan trait `BlockBackend` supaya kode yang sama persis bisa jalan di `VirtIO-Blk`
-       nyata di QEMU ARM64 maupun di mock disk in-memory pada host unit test.
- FUTURE FIX: Perluas jadi B-Tree multi-sektor + enkripsi per-file berbasis Keystore hardware.
-                "Filesystem CoW tembus reboot!"
+ NOTE: Backed by `BlockBackend` so identical code runs on real QEMU ARM64 `VirtIO-Blk` and
+       in-memory host unit test RAM disks.
+ FUTURE FIX: Scale up to multi-sector B-Trees + hardware Keystore per-file encryption.
+                "CoW filesystem that laughs in the face of reboots!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -147,9 +147,9 @@ impl NitrogenFs {
         live_buf[..data_len].copy_from_slice(&data[..data_len]);
         let mut snap_buf = live_buf;
 
-        // Stage-22: Enkripsi + segel tag otentikasi AEAD 128-bit pada sektor live & snapshot!
-        // [Catatan Belajar] Sebelumnya `xor_keystream_in_place` hanya mengenkripsi tanpa MAC tag,
-        // jadi kalau ada 1 bit korup/diubah di disk, `read_file` tak bisa mendeteksinya!
+        // Stage-22: Encrypt + stamp 128-bit AEAD auth tags on both live & snapshot sectors!
+        // [Dev Note] Old `xor_keystream_in_place` encrypted with zero MAC — flip 1 bit on disk
+        // and `read_file` happily served you corrupted soup!
         // keystore::xor_keystream_in_place(u64::from(live_sec), NFS_KEYSTORE_NONCE, &mut live_buf);
         keystore::aead_seal_sector(u64::from(live_sec), NFS_KEYSTORE_NONCE, &mut live_buf);
         keystore::aead_seal_sector(u64::from(snap_sec), NFS_KEYSTORE_NONCE, &mut snap_buf);

@@ -1,23 +1,22 @@
 //! Stage-28 Fixed-Point iOS Spring Physics & `Power Up -> Lockscreen -> Homescreen` Motion Engine!
 
 /*
- Supaya interaksi NitrogenOS gak lagi patah-patah atau linear kaku, modul `ui::motion` ini
- menjalankan mesin fisika pegas harmonis teredam (*Damped Harmonic Spring*, skala fixed-point 1000,
- nol FPU, `#![no_std]`) untuk seluruh siklus hidup visual HP:
- 1. **Power Up Stage (`BootPhase::PowerUp`)**:
-    Layar OLED hitam menyala perlahan dengan cahaya aurora + emblem kaca **NitrogenOS** yang
-    memekar halus lewat pegas (`0.82 -> 1.00`) + sapuan kilau lembut (TANPA log console!).
- 2. **Lock Screen Stage (`BootPhase::LockScreen`)**:
-    Masuk mulus dari Power Up, mendukung **geser naik mengikuti jari/kursor secara live**
-    (`lock_drag_y`), pegas bukaan panel kaca Passcode, **press-scale** pada tiap tombol angka,
-    dan **getaran pegas horizontal (`pin_shake`)** khas iOS saat PIN salah!
- 3. **Home Screen Stage (`BootPhase::HomeScreen`)**:
-    Transisi *staggered spring* saat PIN benar — widget jam kaca, baris ikon 1, baris ikon 2,
-    dan Floating Glass Dock meluncur masuk bertahap secara organik!
+ Because robotic linear easing is a crime against eyeballs, `ui::motion` runs a pure-integer
+ Damped Harmonic Spring engine (fixed-point x1000, zero FPU, `#![no_std]`) across the whole visual lifecycle:
+ 1. **Power Up (`BootPhase::PowerUp`)**:
+    Pitch-black OLED wakes with an aurora bloom + **NitrogenOS** glass emblem springing smoothly
+    (`0.82 -> 1.00`) + specular light sweep (ZERO wall-of-text boot logs!).
+ 2. **Lock Screen (`BootPhase::LockScreen`)**:
+    Glides straight out of Power Up with **1:1 live upward drag** (`lock_drag_y`), springy Passcode
+    glass reveal, tactile **press-scale** on every digit, and the iconic iOS **horizontal PIN shake**
+    (`pin_shake`) when your thumb betrays you!
+ 3. **Home Screen (`BootPhase::HomeScreen`)**:
+    *Staggered spring* entrance on unlock — clock widget, icon row 1, icon row 2, and Floating Glass
+    Dock cascade in like butter instead of teleporting in like a 2005 PowerPoint!
 
- NOTE: Menggunakan sub-stepping fixed-point `dt <= 20ms` agar stabil 100% tanpa overflow.
- FUTURE FIX: Tambah velocity carry-over dari kecepatan swipe jari saat transisi App Switcher!
-                "Gerakan pegas halus ala iOS, 100% murni integer!"
+ NOTE: Clamped fixed-point sub-stepping (`dt <= 20ms`) keeps math 100% overflow-proof.
+ FUTURE FIX: Carry finger swipe velocity straight into App Switcher transitions!
+                "Silky iOS spring physics, 100% pure integer — zero FPU required!"
                                                     - 22/11/2026: RozukenZ
  */
 

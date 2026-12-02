@@ -4,16 +4,16 @@ use crate::sched::{TaskScheduler, TaskState};
 use crate::security::policy::ProcessId;
 
 /*
- Nah, yang satu ini krusial banget buat bikin efisiensi ala iOS beneran hidup di hardware!
- `SystemClock` menerima detak timer (dari PIT/APIC di x86_64 atau ARM Generic Timer di AArch64),
- menghitung uptime milidetik, lalu langsung melapor ke `TaskScheduler` supaya proses background
- yang serakah CPU otomatis kena throttle dan proses yang kena AI Security Halt langsung ditendang.
+ Secret sauce for making iOS-grade efficiency actually happen on real silicon!
+ `SystemClock` ingests hardware timer ticks (PIT/APIC on x86_64, ARM Generic Timer on AArch64),
+ tracks millisecond uptime, and snitches straight to `TaskScheduler` so greedy background hogs get
+ throttled and anything flagged by AI Security Halt gets booted off the CPU on sight.
 
- NOTE: Pembacaan counter hardware (`rdtsc` / `cntpct_el0`) sudah disiapkan per-target, namun
-       routing IRQ timer otomatis baru akan menyala penuh setelah stub assembly IDT/VBAR selesai.
- FUTURE FIX: Kalibrasi `tick_hz` otomatis dari `CNTFRQ_EL0` (ARM64) & LAPIC timer (x86_64) serta
-             tambah mode tickless-idle (hemat baterai maksimal pas layar mati).
-                "Santai tapi ngebut"
+ NOTE: Raw counter reads (`rdtsc` / `cntpct_el0`) are wired per-target; auto timer IRQ routing
+       goes full-auto once the IDT/VBAR assembly stubs are live.
+ FUTURE FIX: Auto-calibrate `tick_hz` from `CNTFRQ_EL0` (ARM64) & LAPIC timer (x86_64), plus add
+             tickless-idle mode so battery drain hits rock bottom with the screen off.
+                "Chill on power, ferocious on latency!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -78,15 +78,15 @@ impl SystemClock {
         };
 
         /*
-         CONTOH TIMER TICK TANPA CEK SECURITY HALT (DIKOMEN BUAT BELAJAR):
+         EXAMPLE BUG — TIMER TICK WITHOUT SECURITY HALT CHECK (KEPT FOR LORE):
          // if self.quantum_elapsed < self.config.preempt_quantum_ticks {
          //     return TickDecision::KeepRunning;
          // }
          //
-         // KENAPA INI BIKIN MALWARE SEMPAT KABUR SEBELUM PREEMPT:
-         // Kalau kita cuma nunggu quantum habis tanpa langsung cek `is_task_halted(pid)` dan
-         // `on_timer_tick()`, proses ransomware yang baru di-halt bisa masih sempat jalan beberapa
-         // milidetik lagi di core CPU sebelum diganti! Cek instan di bawah ini langsung memutusnya.
+         // WHY THIS LETS MALWARE SNEAK IN EXTRA SHOTS BEFORE PREEMPTION:
+         // Politely waiting for a process's quantum to expire instead of checking `is_task_halted(pid)`
+         // and `on_timer_tick()` right away gives a flagged ransomware process free extra milliseconds
+         // to trash files! The instant check below cuts its mic mid-sentence.
          */
         if is_task_halted(pid) {
             scheduler.mark_halted_by_security(pid);

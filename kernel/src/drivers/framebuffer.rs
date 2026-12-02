@@ -4,16 +4,14 @@ use crate::boot::FramebufferInfo;
 use crate::drivers::font::{glyph_8x8, GLYPH_HEIGHT, GLYPH_WIDTH};
 
 /*
- Oke, bagian ini ngurusin tampilan visual paling dasar (linear framebuffer) sebelum nanti ada
- UI compositor beneran. Dengan ini NitrogenOS sudah bisa nggambar splash screen minimalis ala iOS
- pas early boot, sekaligus langsung nge-render banner merah darurat di layar begitu AI Security
- Guard nge-halt dan nge-purge aplikasi crack berbahaya!
+ Bare-bones visual plumbing (linear framebuffer) before a full compositor joins the party.
+ Enough to paint an iOS-clean early-boot splash and slam a panic-red banner across the screen
+ the millisecond AI Security Guard vaporizes a shady cracked app.
 
- NOTE: Saat ini baru menggambar primitif pixel & persegi panjang (bar/banner) ke buffer 32-bit
-       BGRA/ARGB, belum ada bitmap font renderer untuk teks langsung di layar.
- FUTURE FIX: Tambah embedded 8x16 bitmap font + double-buffering (VSync) biar animasi boot dan
-             pop-up peringatan AI Security Guard tampil tajam tanpa tearing.
-                "Mantap jiwa"
+ NOTE: Currently pushes raw pixels & rects into a 32-bit BGRA/ARGB buffer — no bitmap text yet.
+ FUTURE FIX: Add an embedded 8x16 bitmap font + VSync double-buffering so boot animations and
+             AI Security Guard pop-ups look crisp without screen tearing.
+                "Absolute cinema!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -143,13 +141,13 @@ impl<'a> FramebufferCanvas<'a> {
         let len = stride.checked_mul(height)?;
 
         /*
-         CONTOH KODE CEROBOH YANG SENGAJA DIKOMEN BUAT BELAJAR:
+         RECKLESS CODE KEPT AROUND AS A CAUTIONARY TALE:
          // let pixels = core::slice::from_raw_parts_mut(info.base_addr as *mut u32, width * height);
          //
-         // KENAPA INI BISA MERUSAK MEMORI KERNEL (UB / CORRUPTION):
-         // 1. Tidak cek `bits_per_pixel == 32` dan `base_addr != 0` -> null pointer dereference!
-         // 2. Pakai `width * height` bukan `stride * height` -> di banyak GPU/UEFI, `stride` lebih
-         //    lebar dari `width` karena padding alignment baris, jadi gambarnya miring & melampaui slice!
+         // WHY THIS SUMMONS KERNEL UB & RAINBOW PIXEL SOUP:
+         // 1. Skipping `bits_per_pixel == 32` & `base_addr != 0` checks = instant null-ptr fireworks!
+         // 2. Using `width * height` instead of `stride * height` ignores GPU/UEFI row padding — touch
+         //    this stride math and enjoy diagonal pixel soup + out-of-bounds memory corruption!
          */
         let pixels = core::slice::from_raw_parts_mut(info.base_addr as *mut u32, len);
         Some(Self {
@@ -230,14 +228,14 @@ impl<'a> FramebufferCanvas<'a> {
         let r_sq = (radius as i64) * (radius as i64);
         // Precompute fixed-point reciprocal ONCE outside the loop -> ZERO divisions per pixel!
         /*
-         KODE LAMA STAGE-28 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         LEGACY STAGE-28 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
          // let inv = ((r_sq - d2) * 255) / r_sq;
          // let falloff = (inv * inv) / 255;
          // let a = ((falloff * i64::from(peak_alpha)) / 255) as u8;
          // self.blend_pixel(px, py, color, a);
-         // KENAPA DIGANTI DI STAGE-32 (OPTIMASI FHD RK3588S):
-         // Pembagian 64-bit (`/ r_sq`, `/ 255`) di dalam loop 1 juta piksel bikin animasi Power Up &
-         // HomeScreen patah-patah di QEMU! Dengan reciprocal fixed-point + shift `>> 8`, 0 pembagian!
+         // WHY REPLACED IN STAGE-32 (FHD RK3588S OPTIMIZATION):
+         // Running 64-bit divisions (`/ r_sq`, `/ 255`) inside a 1M-pixel loop turned Power Up & Home
+         // animations into a PowerPoint slideshow on QEMU! Fixed-point reciprocal + `>> 8` = ZERO divs!
          */
         let inv_r_sq_fp = (256u64 << 16) / (r_sq as u64);
         let fg_rb = ((u32::from(color.r)) << 16) | u32::from(color.b);
@@ -292,12 +290,12 @@ impl<'a> FramebufferCanvas<'a> {
         let ice = Color::rgb(212, 234, 255);
 
         /*
-         KODE LAMA STAGE-28..69 (HANYA GARIS LURUS TANPA LENGKUNGAN SUDUT — DIKOMEN BUAT BELAJAR!):
+         LEGACY STAGE-28..69 CODE (STRAIGHT EDGES ONLY, NO CURVED CORNERS — KEPT FOR LEARNING!):
          // for px in top_x0..top_x1 { self.blend_pixel(px, y, white, top_specular_alpha); ... }
          // for py in side_y0..side_y1 { self.blend_pixel(x, py, white, rim_alpha); ... }
-         // KENAPA DIGANTI DI STAGE-70 (CRYSTAL LIQUID GLASS):
-         // Tanpa melengkung di 4 sudutnya, pinggiran kaca terputus dan tampak seperti kotak lama.
-         // Kini seluruh keliling termasuk 4 busur sudut tergambar mulus dengan kilau specular diagonal!
+         // WHY REPLACED IN STAGE-70 (CRYSTAL LIQUID GLASS):
+         // Without curved corner arcs, the glass rim broke apart like a sad 2008 Windows dialog.
+         // Now the entire perimeter + all 4 rounded corner arcs shine with diagonal specular glow!
          */
         let top_x0 = x + r.max(2);
         let top_x1 = (x + w).saturating_sub(r.max(2));
@@ -552,24 +550,24 @@ impl<'a> FramebufferCanvas<'a> {
         }
         let s = self.dpi_scale();
         /*
-         KODE LAMA STAGE-28/30 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         LEGACY STAGE-28/30 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
          // 1. self.fill_rounded_rect_alpha(x + s, y + 4 * s, w, h, radius, Color::rgb(2, 5, 14), 50); // full area shadow!
-         // 2. loop copy blur_bg[row + px] -> pixels[row + px] (cek 4 sudut tiap piksel!)
-         // 3. self.fill_rounded_rect_alpha(x, y, w, h, radius, tint, tint_alpha); // pass ke-3 dengan `/ 255`!
+         // 2. loop copy blur_bg[row + px] -> pixels[row + px] (checked all 4 corners on every single pixel!)
+         // 3. self.fill_rounded_rect_alpha(x, y, w, h, radius, tint, tint_alpha); // 3rd pass spamming `/ 255`!
          //
-         // KENAPA DIGANTI DI STAGE-32 (FUSED SINGLE-PASS + SWAR ZERO-DIV):
-         // 3 pass penuh atas kartu kaca 800.000 piksel memakan jutaan pembagian & bandwidth RAM 3x lipat!
-         // Sekarang: (1) shadow tipis hanya di strip bawah luar kartu, (2) copy blur + tint digabung
-         // dalam 1 pass tunggal SWAR `>> 8` tanpa cabang sudut di seluruh baris tengah!
+         // WHY REPLACED IN STAGE-32 (FUSED SINGLE-PASS + SWAR ZERO-DIV):
+         // Running 3 full passes over an 800K-pixel glass card burned millions of divisions and 3x RAM
+         // bandwidth for nothing! Now: (1) feather shadow sits strictly below the card, and (2) blur copy
+         // + tint fuse into ONE SWAR `>> 8` pass with zero corner branches across the entire middle band!
          */
         /*
-         KODE LAMA STAGE-32..69 (BAYANGAN 1 BARIS KOTAK KERAS — DIKOMEN BUAT BELAJAR!):
+         LEGACY STAGE-32..69 CODE (HARSH 1-BAND BOX SHADOW — KEPT FOR LEARNING!):
          // let shadow_y = y.saturating_add(h);
          // let shadow_h = (4 * s).min(self.height.saturating_sub(shadow_y));
          // self.fill_rect_alpha_fast(sx, shadow_y, sw, shadow_h, Color::rgb(2, 5, 14), 48);
-         // KENAPA DIGANTI DI STAGE-70 (CRYSTAL LIQUID GLASS FEATHERED ELEVATION):
-         // 1 garis gelap `alpha=48` terlihat kotak & kaku. Sekarang memakai 3 pita gradasi
-         // bayangan lembut (`alpha 26 -> 15 -> 7`) sehingga kartu kaca tampak melayang halus!
+         // WHY REPLACED IN STAGE-70 (CRYSTAL LIQUID GLASS FEATHERED ELEVATION):
+         // One blunt `alpha=48` stripe looked like a cardboard cutout. Now 3 soft feathered bands
+         // (`alpha 26 -> 15 -> 7`) actually make the glass card levitate!
          */
         let shadow_y = y.saturating_add(h);
         if shadow_y < self.height {
@@ -931,13 +929,13 @@ impl<'a> FramebufferCanvas<'a> {
             return;
         }
         /*
-         KODE LAMA STAGE-14..31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         LEGACY STAGE-14..31 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
          // let r = ((u32::from(color.r) * a + bg_r * inv_a) / 255) as u8;
          // let g = ((u32::from(color.g) * a + bg_g * inv_a) / 255) as u8;
          // let b = ((u32::from(color.b) * a + bg_b * inv_a) / 255) as u8;
-         // KENAPA DIGANTI DI STAGE-32:
-         // 3x instruksi `udiv / 255` per piksel adalah bottleneck terbesar software renderer!
-         // Dengan `swar_blend_bgra` (`>> 8` packed RB+G), 0 pembagian -> 6x-10x lebih cepat!
+         // WHY REPLACED IN STAGE-32:
+         // Burning 3x `udiv / 255` instructions per pixel was roasting the CPU like a skillet!
+         // `swar_blend_bgra` packs RB+G with `>> 8` -> ZERO divisions and 6x-10x faster!
          */
         let idx = y * self.stride + x;
         if self.glass_mask_mode {
@@ -1230,10 +1228,10 @@ impl<'a> FramebufferCanvas<'a> {
         let bar_h = (self.height / 16).max(2);
         self.fill_rect(0, 0, self.width, bar_h, Color::NITROGEN_ACCENT);
         /*
-         KODE LAMA STAGE-4 (DIKOMEN BUAT BELAJAR):
-         // Hanya gambar kotak cyan di atas tanpa tulisan karena belum ada font bitmap.
-         // Sekarang di Stage-5 begitu ruang layar cukup (`height >= bar_h + 12`), kita langsung
-         // tampilkan judul "NITROGENOS" pakai `font::glyph_8x8` tanpa perlu library luar!
+         LEGACY STAGE-4 CODE (KEPT FOR LEARNING):
+         // Used to draw just a lonely cyan top bar because we didn't have a bitmap font yet.
+         // Starting Stage-5, if there's vertical room (`height >= bar_h + 12`), we stamp
+         // "NITROGENOS" directly via `font::glyph_8x8` — zero external crates needed!
          */
         if self.height >= bar_h + GLYPH_HEIGHT + 4 {
             self.draw_text(4, bar_h + 4, "NITROGENOS", Color::TEXT_PRIMARY);

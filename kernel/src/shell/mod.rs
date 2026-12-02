@@ -48,17 +48,16 @@ use crate::vfs::nitrogenfs_v2::{NfsDirId, NitrogenFsV2};
 use crate::{kprint, kprintln};
 
 /*
- Akhirnya NitrogenOS bisa diajak ngobrol langsung pas nyala di QEMU ARM64!
- `NitrogenSH` ini adalah kernel debug & demo shell super ringan (`no_std`, buffer 64 byte,
- nol heap allocation) yang membaca input keyboard lewat PL011 Serial RX.
- Kamu bisa langsung ketik `demo-attack` buat ngelihat AI Security Guard nge-halt aplikasi crack
- ransomware + nge-rollback foto user 100% secara LIVE di depan mata!
+ NitrogenOS finally talks back live inside QEMU ARM64 — no more silent black-screen staring contests!
+ `NitrogenSH` is our feather-light kernel debug & demo shell (`no_std`, 64-byte line buffer, zero heap)
+ drinking keystrokes straight off PL011 Serial RX.
+ Type `demo-attack` to watch AI Security Guard judo-throw a cracked ransomware app into oblivion
+ and roll back user photos 100% LIVE right before your eyes!
 
- NOTE: Ini shell diagnostik kernel (bukan shell user akhir di layar sentuh HP); nanti di HP
-       nyata perannya digantikan oleh Nitrogen System UI & Touch Launcher.
- FUTURE FIX: Tambah command `dtb` untuk dump node Device Tree HP + `fb-demo` untuk uji render
-             layar potret saat VirtIO-GPU aktif.
-                "Ketik & gas langsung di QEMU!"
+ NOTE: Kernel diagnostic shell (not the end-user touch shell — real phones hand the mic to Nitrogen
+       System UI & Touch Launcher).
+ FUTURE FIX: Add `dtb` to dump phone Device Tree nodes + `fb-demo` to stress portrait VirtIO-GPU rendering.
+                "Type & send it straight in QEMU, no fear!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -69,8 +68,8 @@ const APP_CAMERA_PID: ProcessId = ProcessId(101);
 const APP_NOTES_PID: ProcessId = ProcessId(102);
 const APP_FILES_PID: ProcessId = ProcessId(103);
 const APP_GUARD_PID: ProcessId = ProcessId(104);
-/// Stage-33 BUG FIX: Settings kini memiliki PID nyata (`ProcessId(105)`) agar ikut dibekukan
-/// (`FrozenPreserved` 0% CPU) dan muncul di Freeze / Recent Apps PreviewScreen!
+/// Stage-33 BUG FIX: Settings finally has a real PID (`ProcessId(105)`) so it gets properly frozen
+/// (`FrozenPreserved` 0% CPU) and actually shows up in Freeze / Recent Apps PreviewScreen!
 const APP_SETTINGS_PID: ProcessId = ProcessId(105);
 /// Stage-38: Native NitrogenOS Music App PID (`ProcessId(106)`) with background audio micro-quota support!
 const APP_MUSIC_PID: ProcessId = ProcessId(106);
@@ -90,14 +89,14 @@ const APP_CHAT_PID: ProcessId = ProcessId(115);
 
 /*
  Stage-15 Live App Session Manager:
- Menghubungkan tampilan full-screen UI (`CAMERA`, `NOTES`, `FILES`, `GUARD`) langsung ke
- `TaskScheduler::focus_foreground_task()` sehingga setiap pindah aplikasi atau Swipe-Up Home
- beneran membekukan aplikasi yang ditinggal (`TaskState::FrozenPreserved`, 0% CPU) dan saat
- dibuka kembali langsung melanjutkannya tanpa restart/reset!
+ Wires full-screen UI views (`CAMERA`, `NOTES`, `FILES`, `GUARD`) straight into
+ `TaskScheduler::focus_foreground_task()` so switching apps or swiping up to Home genuinely
+ deep-freezes the departing app (`TaskState::FrozenPreserved`, 0% CPU) and reopening it snaps
+ right back where you left off — zero cold-start amnesia!
 
- NOTE: Menggunakan `SpinLock` statis `#![no_std]` tanpa alokasi heap.
- FUTURE FIX: Integrasikan langsung dengan dual-slot EL0 page table switch di Stage-16.
-                "Buka-tutup app secepat kilat, state utuh!"
+ NOTE: Static `#![no_std]` `SpinLock`, zero heap allocations.
+ FUTURE FIX: Wire directly into dual-slot EL0 page-table switching in Stage-16.
+                "Blink-and-you-miss-it app switching, state 100% intact!"
                                                     - 20/11/2026: RozukenZ
  */
 struct LiveAppManager {
@@ -165,11 +164,11 @@ impl LiveAppManager {
             ActiveApp::Files => APP_FILES_PID,
             ActiveApp::Guard => APP_GUARD_PID,
             /*
-             KODE LAMA STAGE-31 (BUG — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+             LEGACY STAGE-31 BUG (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // | ActiveApp::Settings => HOME_LAUNCHER_PID,
-             // KENAPA DIGANTI DI STAGE-33:
-             // Memetakan Settings ke `HOME_LAUNCHER_PID` membuat Settings TIDAK pernah dianggap
-             // aplikasi yang bisa dibekukan (`FrozenPreserved`) atau tampil di PreviewScreen!
+             // WHY WE FIXED IT IN STAGE-33:
+             // Aliasing Settings to `HOME_LAUNCHER_PID` tricked the scheduler into thinking Settings was
+             // the launcher, so it NEVER froze (`FrozenPreserved`) and ghosted PreviewScreen!
              */
             ActiveApp::Settings => APP_SETTINGS_PID,
             ActiveApp::Music => APP_MUSIC_PID,
@@ -198,7 +197,7 @@ impl LiveAppManager {
             ActiveApp::Notes => 18,
             ActiveApp::Files => 22,
             ActiveApp::Guard => 26,
-            // KODE LAMA STAGE-31..35: Camera=24, Notes=14, Files=16, Guard=18, Settings=12
+            // LEGACY STAGE-31..35 ESTIMATES: Camera=24, Notes=14, Files=16, Guard=18, Settings=12
             ActiveApp::Settings => 16,
             ActiveApp::Music => 24,
             ActiveApp::Photos => 22,
@@ -313,36 +312,35 @@ impl LiveAppManager {
 
         /*
          Stage-36 Accurate Hardware Physical RAM Accounting (mm::summary() + FHD 42 MiB VRAM!):
-         KODE LAMA STAGE-17..35 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         LEGACY STAGE-17..35 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
          // let fdt_total = (mm::summary().total_usable_bytes / (1024 * 1024)) as u32;
          // self.snap.ram_total_mib = if fdt_total >= 64 { fdt_total } else { 512 };
-         // let mut used = 14u32; // <-- angka lama era layar 360x640 (belum menghitung 42 MiB FHD VRAM!)
+         // let mut used = 14u32; // <-- ancient 360x640-era number (totally forgot 42 MiB FHD VRAM!)
          //
-         // KENAPA DIPERBARUI DI STAGE-36:
-         // 1. Total RAM fisik harus menjumlahkan `usable + reserved` agar Orange Pi 5 terbaca tepat
-         //    `8192 MiB` (`8.00 GB`), bukan `7.95 GB`.
-         // 2. Baseline RAM nyata kini dihitung dari wilayah `Reserved` hardware (`mm::summary().total_reserved_bytes`,
-         //    mencakup Kernel 4 MiB + Dual EL0 Sandbox 4 MiB + 42 MiB FHD VRAM 5-permukaan + ASID/Workers ~4 MiB = ~54 MiB)
-         //    ditambah frame 4 KiB yang benar-benar dialokasikan di `BitmapFrameAllocator` + RAM tiap app aktif/beku!
+         // WHY WE UPDATED IT IN STAGE-36:
+         // 1. Physical RAM total tried summing `usable + reserved` so Orange Pi 5 would read a clean
+         //    `8192 MiB` (`8.00 GB`) instead of `7.95 GB`.
+         // 2. Real baseline RAM switched to hardware `Reserved` (`mm::summary().total_reserved_bytes`:
+         //    4 MiB Kernel + 4 MiB Dual EL0 Sandbox + 42 MiB 5-surface FHD VRAM + ~4 MiB ASID/Workers = ~54 MiB)
+         //    plus allocated 4 KiB frames in `BitmapFrameAllocator` + active/frozen app working sets!
          */
         /*
-         Stage-37 BUG FIX (RAM `8.02 / 8.04 GB` -> AKURAT `54-172 MB / 8.00 GB`!):
-         KODE LAMA STAGE-36 (BUG DOUBLE-COUNT & WINDOW MISMATCH — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+         Stage-37 BUG FIX (RAM `8.02 / 8.04 GB` -> HONEST `54-172 MB / 8.00 GB`!):
+         LEGACY STAGE-36 CODE (DOUBLE-COUNT & WINDOW-MISMATCH BUG — KEPT FOR LORE, DO NOT DELETE!):
          // let total_phys_mib =
          //     ((mem_sum.total_usable_bytes.saturating_add(mem_sum.total_reserved_bytes)) / (1024 * 1024)) as u32;
          // let alloc_frames = mem_sum.usable_frames.saturating_sub(mm::free_frame_count() as u64);
          // let alloc_mib = ((alloc_frames * 4) / 1024) as u32;
          // let mut used = reserved_mib.max(54).saturating_add(alloc_mib);
          //
-         // KENAPA MUNCUL BUG `8.02 / 8.04 GB` & BAGAIMANA STAGE-37 MEMPERBAIKINYA:
-         // 1. Di DTB Orange Pi 5 / QEMU `-m 8192M`, `total_usable_bytes` SUDAH mencakup seluruh 8192 MiB
-         //    (8.00 GB), sementara wilayah `Reserved` (48 MiB) berada DI DALAM rentang tersebut —
-         //    menjumlahkannya membuat total terhitung ganda menjadi `8240 MiB` (`8.04 GB`)!
-         // 2. `BitmapFrameAllocator` hanya mengelola jendela awal `MAX_MANAGED_FRAMES = 8192` frame (32 MiB),
-         //    bukan seluruh `2.097.152` frame (8 GB). Jadi `usable_frames - free_frame_count()`
-         //    menghasilkan `2.088.960` frame = `8160 MiB` (`7.97 GB`) seolah terpakai semua!
-         // 3. Kini kita memakai `mm::allocated_frame_count()` langsung dari allocator (`0` saat boot!)
-         //    + baseline nyata wilayah Reserved/FHD VRAM (`54 MiB`) + RAM tiap app aktif/beku!
+         // HOW `8.02 / 8.04 GB` HAPPENED (THE GREAT PHANTOM MEMORY LEAK) & STAGE-37'S FIX:
+         // 1. On Orange Pi 5 DTB / QEMU `-m 8192M`, `total_usable_bytes` ALREADY covers the full 8192 MiB
+         //    (8.00 GB) while `Reserved` (48 MiB) sits INSIDE it — adding them double-counted to `8240 MiB` (`8.04 GB`)!
+         // 2. `BitmapFrameAllocator` only tracks the initial `MAX_MANAGED_FRAMES = 8192` window (32 MiB),
+         //    not all `2,097,152` frames (8 GB). So `usable_frames - free_frame_count()` hallucinated
+         //    `2,088,960` used frames = `8160 MiB` (`7.97 GB`) — making our `#![no_std]` kernel look like Chrome!
+         // 3. Now we read `mm::allocated_frame_count()` directly (`0` at boot!) + real Reserved/FHD VRAM
+         //    baseline (`54 MiB`) + active/frozen per-app RAM!
          */
         let mem_sum = mm::summary();
         let total_phys_mib = (mem_sum.total_usable_bytes / (1024 * 1024)) as u32;
@@ -443,7 +441,7 @@ impl LiveAppManager {
             self.push_recent_front(app);
         }
         /*
-         KODE LAMA STAGE-50..90 (MEMATIKAN MUSIC & VIDEO SETIAP BUKA APP NON-MEDIA — DIKOMEN BUAT BELAJAR!):
+         LEGACY STAGE-50..90 CODE (RAGE-KILLED MUSIC & VIDEO ON EVERY NON-MEDIA APP OPEN — KEPT FOR LORE!):
          // match app {
          //     ActiveApp::Music => { self.snap.photos.video.playing = false; ... }
          //     ActiveApp::Photos => { self.snap.music.playing = false; ... }
@@ -454,11 +452,11 @@ impl LiveAppManager {
          //         virtio_snd::stop_playback();
          //     }
          // }
-         // KENAPA DIPERBARUI DI STAGE-91 (REQUEST USER):
-         // 1. Video PiP & Music Dynamic Island HARUS tetap berjalan & tampil di aplikasi mana pun
-         //    (Settings, Notes, Files, Camera, Store, Chat, Calculator, Browser, dll.)!
-         // 2. Mutual Audio Exclusivity hanya memutus media sebelumnya saat user BENAR-BENAR memutar
-         //    media yang berlawanan (`claim_audio_focus_for_music` <-> `claim_audio_focus_for_video`)!
+         // WHY WE FIXED IT IN STAGE-91:
+         // 1. Background Video PiP & Music Dynamic Island MUST keep vibing on top of ANY app
+         //    (Settings, Notes, Files, Camera, Store, Chat, Calculator, Browser, you name it)!
+         // 2. Mutual Audio Exclusivity only cuts the rival stream when the user ACTUALLY hits play
+         //    on the opposing media (`claim_audio_focus_for_music` <-> `claim_audio_focus_for_video`)!
          */
         self.snap.photos.video.island_controls_visible = false;
         self.snap.music.island_expanded = false;
@@ -816,11 +814,11 @@ impl LiveAppManager {
         ramfb::set_video_state(self.snap.photos.video);
         // Stage-43: `Close All` ALSO stops & resets Music + collapses Music Dynamic Island immediately!
         /*
-         KODE LAMA STAGE-29..42 (BUG CLOSE ALL — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
-         // hanya memanggil `ramfb::clear_app_preview(app)` tanpa mematikan `self.snap.music` / `virtio_snd`!
-         // KENAPA DIPERBAIKI DI STAGE-43:
-         // Saat user menekan `Close All` di PreviewScreen, semua aplikasi (termasuk Music) harus
-         // benar-benar ditutup, audio dihentikan, durasi direset ke 0, dan Dynamic Island langsung tertutup!
+         LEGACY STAGE-29..42 BUG (CLOSE ALL ZOMBIE MUSIC — KEPT FOR LORE & TRAUMA PREVENTION, DO NOT DELETE!):
+         // Only called `ramfb::clear_app_preview(app)` without killing `self.snap.music` / `virtio_snd`!
+         // WHY WE FIXED IT IN STAGE-43:
+         // Hitting `Close All` in PreviewScreen while music kept haunting the speakers was peak ghost OS.
+         // Now `Close All` nukes every app (including Music), halts audio, resets elapsed to 0, & collapses the Island!
          */
         self.snap.music.playing = false;
         self.snap.music.session_active = false;
@@ -3173,16 +3171,16 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
             let marquee_live = (on_home && island_expanded) || in_music_app;
             if is_playing || marquee_live {
                 /*
-                 KODE LAMA STAGE-38..66 (DYNAMIC ISLAND BEKU SAAT SENTUH/GESER + HANYA 4 FPS — DIKOMEN BUAT BELAJAR!):
+                 LEGACY STAGE-38..66 CODE (DYNAMIC ISLAND FROZE ON TOUCH + 4 FPS SLIDESHOW — KEPT FOR LORE!):
                  // if dt_ms >= 240 && !gesture.is_pressed() {
                  //     ...
                  //     if let Some(bars) = real_spectrum { mgr.snap.music.spectrum_bars = bars; }
                  // }
                  //
-                 // KENAPA DIGANTI DI STAGE-67 & STAGE-79:
-                 // 1. `!gesture.is_pressed()` menghentikan animasi Dynamic Island total saat jari menyentuh/menggeser!
-                 // 2. Interval `240 ms` (~4 FPS) membuat animasi bar kecil patah-patah! Kini memakai `33 ms` (~30 FPS)
-                 //    untuk Dynamic Island (termasuk looping marquee judul lagu!) & `50 ms` (~20 FPS) di Music App!
+                 // WHY WE NUKED IT IN STAGE-67 & STAGE-79:
+                 // 1. `!gesture.is_pressed()` turned the Dynamic Island into a statue the instant a finger touched glass!
+                 // 2. `240 ms` (~4 FPS) made equalizer bars look like dial-up internet! Now ticking at `33 ms` (~30 FPS)
+                 //    for Dynamic Island (including buttery looping song-title marquee!) & `50 ms` (~20 FPS) in Music App!
                  */
                 let target_tick_ms = if on_home { 33 } else { 50 };
                 let dt_ms = hardware_uptime_ms(last_music_tick_counter);
@@ -3315,17 +3313,16 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
         }
 
         /*
-         Stage-33 TouchMove Event Coalescing (Opsi A Performance Engine):
-         KODE LAMA STAGE-28..32 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         Stage-33 TouchMove Event Coalescing (Option A Performance Engine):
+         LEGACY STAGE-28..32 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
          // while let Some(ev) = virtio_touch::poll_touch_event() {
          //     match ev { ... }
          // }
-         // KENAPA DIGANTI DI STAGE-33:
-         // Ketika user menggeser jari / kursor dengan cepat di FHD 1080x1920, ring-buffer VirtIO-Input
-         // dapat menumpuk 10-30 event `TouchMove` selama 1 frame selesai dirender. Memproses semua
-         // `TouchMove` lama menyebabkan layar terasa "tertinggal / lag" mengejar posisi lama.
-         // Dengan **Event Coalescing**, seluruh `TouchMove` beruntun digabung menjadi 1 posisi TERBARU
-         // saja tanpa pernah membuang `TouchDown` / `TouchUp` (klik tetap 100% akurat)!
+         // WHY WE NUKED IT IN STAGE-33:
+         // Fast swipes on FHD 1080x1920 flood the VirtIO-Input ring with 10-30 `TouchMove` events per
+         // rendered frame. Draining stale positions one by one made the UI chase your finger like it owed
+         // it rent! **Event Coalescing** collapses consecutive `TouchMove`s into the single LATEST point
+         // without ever dropping a `TouchDown` / `TouchUp` (clicks stay 100% surgical)!
          */
         let mut pending_event: Option<TouchInputEvent> = None;
         loop {
@@ -3812,17 +3809,16 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                         let apps_st = LIVE_APP_MGR.lock().home_apps;
                         if let Some(icon_idx) = hit_test_home_icon_for_state(x, y, &apps_st) {
                             /*
-                             KODE LAMA STAGE-28..40 (PENYEBAB STALL 80 ms SAAT MULAI SWIPE DARI IKON — DIKOMEN BUAT BELAJAR!):
+                             LEGACY STAGE-28..40 CODE (80 ms SWIPE-START HICCUP — KEPT FOR LORE!):
                              // pressed_visual_active = true;
                              // long_press_candidate = Some(icon_idx);
                              // let mf = UiMotionFrame { pressed_home_icon: Some(icon_idx), ..UiMotionFrame::settled_home() };
                              // ramfb::render_smartphone_home_with_motion(85, security::is_active(), &mf);
                              //
-                             // KENAPA DIGANTI DI STAGE-41:
-                             // Memaksa render FHD penuh saat jari baru menyentuh ikon membuat fast-path VRAM Cache
-                             // dilewati (`pressed_home_icon.is_some()`), menimbulkan jeda 60-90 ms tepat saat user
-                             // mulai menggeser halaman Home Screen! Sekarang `long_press_candidate` tetap direkam
-                             // tanpa memblokir swipe pertama dengan full-screen re-render!
+                             // WHY WE NUKED IT IN STAGE-41:
+                             // Forcing a full FHD redraw on finger-down (`pressed_home_icon.is_some()`) bypassed
+                             // the VRAM Cache fast-path, injecting a brutal 60-90 ms micro-freeze right as you
+                             // started swiping! Now `long_press_candidate` arms silently with zero swipe tax!
                              */
                             long_press_candidate = Some(icon_idx);
                         }
@@ -4141,15 +4137,15 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
 /// Stage-32 Adaptive Frame Pacing: waits ONLY for the remaining budget of `target_ms` since `frame_start`!
 /// If rendering already exceeded `target_ms`, returns IMMEDIATELY (0 dead sleep -> much smoother animations!).
 /*
- KODE LAMA STAGE-28..31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-28..31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
  // fn wait_animation_frame_ms(ms: u64) {
  //     let start = read_hardware_counter();
  //     while hardware_uptime_ms(start) < ms { core::hint::spin_loop(); }
  // }
- // KENAPA DIGANTI DI STAGE-32:
- // Memanggil `wait_animation_frame_ms(24)` SETELAH render selesai membuat jeda ganda
- // (`waktu_render + 24 ms`!) sehingga animasi terasa patah-patah. Dengan `pace_animation_frame(frame_start, 16)`,
- // frame langsung lanjut tanpa tidur ekstra jika render memakan >= 16 ms!
+ // WHY WE NUKED IT IN STAGE-32:
+ // Blindly sleeping `24 ms` AFTER rendering caused double-penalty frame times (`render_ms + 24 ms`!),
+ // turning animations into stop-motion claymation. `pace_animation_frame(frame_start, 16)` only naps
+ // for leftover budget — if render took >= 16 ms, it returns immediately with zero wasted sleep!
  */
 /// Stage-49: Keeps the real `NVID v1` user video IMA-ADPCM soundtrack synchronized on open, seek, & loop!
 #[inline]
@@ -4243,15 +4239,15 @@ fn pump_background_audio_once() {
 /// Returns `true` immediately if the user touches/moves the screen so animations NEVER block new gestures!
 fn pace_animation_frame(frame_start: u64, target_ms: u64) -> bool {
     /*
-     KODE LAMA STAGE-36..46 (NON-INTERRUPTIBLE — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+     LEGACY STAGE-36..46 CODE (NON-INTERRUPTIBLE SLEEP — KEPT FOR LORE, DO NOT DELETE!):
      // pump_background_audio_once();
      // while hardware_uptime_ms(frame_start) < target_ms {
      //     arch::wait_for_interrupt();
      //     pump_background_audio_once();
      // }
-     // KENAPA DIGANTI DI STAGE-47:
-     // Loop animasi lama tidak pernah memeriksa `virtio_touch::has_pending_event()`, sehingga user
-     // terpaksa menunggu sampai seluruh frame selesai sebelum swipe/tap berikutnya direspons!
+     // WHY WE NUKED IT IN STAGE-47:
+     // Never checking `virtio_touch::has_pending_event()` meant animations held your finger hostage
+     // until every last frame finished — zero chill! Now any incoming touch preempts instantly!
      */
     pump_background_audio_once();
     if virtio_touch::has_pending_event() {
@@ -4370,7 +4366,7 @@ fn play_home_unlock_animation() {
         return;
     }
     /*
-     KODE LAMA STAGE-28..46 (PENYEBAB LAG SAAT UNLOCK — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+     LEGACY STAGE-28..46 CODE (1.5-SECOND UNLOCK LAG — KEPT FOR LORE & TRAUMA PREVENTION, DO NOT DELETE!):
      // let mut unlock = Spring1D::ios_default(0, SPRING_SCALE);
      // for _ in 0..10u32 {
      //     let frame_start = read_hardware_counter();
@@ -4386,12 +4382,11 @@ fn play_home_unlock_animation() {
      // ramfb::render_smartphone_home(85, security::is_active());
      // ramfb::prewarm_home_page_caches(85, security::is_active());
      //
-     // KENAPA DIGANTI DI STAGE-47 (INSTANT ZERO-LAG UNLOCK):
-     // Karena `home_entrance < SPRING_SCALE` di 10 frame animasi lama memaksa compositor MELEWATI
-     // fast-path Dual-Layer VRAM Cache dan me-render ulang seluruh FHD `1080x1920` dari nol 10x
-     // berturut-turut (~1,5 detik lag!) lalu memblokir lagi di `prewarm_home_page_caches()`.
-     // Sekarang 3 halaman Home sudah di-prewarm saat Lock Screen tampil, sehingga unlock langsung
-     // masuk Home Screen dalam 1 frame kilat (~3 ms) tanpa lag & langsung siap terima sentuhan!
+     // WHY WE NUKED IT IN STAGE-47 (INSTANT ZERO-LAG UNLOCK):
+     // `home_entrance < SPRING_SCALE` forced the compositor to dodge the Dual-Layer VRAM Cache and
+     // brute-force re-render 1080x1920 from scratch 10x in a row (~1.5s freeze!) and THEN stall again
+     // in `prewarm_home_page_caches()`. Now all 3 Home pages pre-warm quietly on the Lock Screen, so
+     // unlock slaps straight into Home in 1 glorious ~3 ms blit!
      */
     ramfb::render_smartphone_home(85, security::is_active());
 }
@@ -4521,7 +4516,7 @@ fn play_exit_switcher_animation(snap: AppSessionSnapshot) {
     }
 }
 
-/// Stage-51: Pure iOS Left-Edge Swipe-Back (`kiri -> kanan`) handler across ALL apps!
+/// Stage-51: Pure iOS Left-Edge Swipe-Back (`left -> right`) handler across ALL apps!
 /// Navigates back 1 level inside the active app; stays cleanly inside the app when already at root (pure iOS!).
 fn handle_ios_edge_swipe_back(had_pill_visual: bool) -> bool {
     let Some(app) = ramfb::active_app() else {
@@ -4579,15 +4574,15 @@ fn handle_swipe_up_home_from_drag(start_drag_px: i32) -> bool {
             return true;
         }
         /*
-         KODE LAMA STAGE-34 (BUG CONTROL CENTER — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+         LEGACY STAGE-34 BUG (CONTROL CENTER CARD-EXIT — KEPT FOR LORE, DO NOT DELETE!):
          // if app == ActiveApp::Switcher {
          //     play_exit_switcher_animation(snap);
          // } else {
-         //     play_app_exit_to_home_animation(app); // <-- BUG: ControlCenter & NotificationCenter ikut kena animasi kartu!
+         //     play_app_exit_to_home_animation(app); // <-- BUG: ControlCenter & NotificationCenter got shrunk like a standalone app card!
          // }
-         // KENAPA DIPERBAIKI DI STAGE-35 & STAGE-91:
-         // Control Center & Notification Center (`app.is_system_overlay()`) langsung kembali ke Home;
-         // dan minimize app asli kini meneruskan `start_drag_px` + `snap.quick.battery_pct` tanpa freeze!
+         // WHY WE FIXED IT IN STAGE-35 & STAGE-91:
+         // System shades (`app.is_system_overlay()`) dismiss straight back to Home; real app minimizes
+         // pass `start_drag_px` + `snap.quick.battery_pct` cleanly with zero freeze!
          */
         let (frozen_cnt, snap) = {
             let mut mgr = LIVE_APP_MGR.lock();
@@ -4629,15 +4624,14 @@ fn handle_swipe_up_to_switcher() -> bool {
         return true;
     }
     /*
-     KODE LAMA STAGE-17..46 (BUG CONTROL CENTER / NOTIFICATION CENTER — DIKOMEN BUAT BELAJAR!):
+     LEGACY STAGE-17..46 BUG (SHADE SWIPE-UP SUMMONED SWITCHER — KEPT FOR LORE!):
      // let exiting = ramfb::active_app();
      // let _ = LIVE_APP_MGR.lock().freeze_to_home();
-     // open_fullscreen_app(ActiveApp::Switcher); // <-- BUG: Swipe-up tinggi di Control Center /
-     //                                           //     Notification Center malah membuka PreviewScreen!
-     // KENAPA DIPERBAIKI DI STAGE-47:
-     // Control Center & Notification Center adalah shade sistem (`is_system_overlay()`), BUKAN
-     // aplikasi mandiri. Swipe-up pendek maupun tinggi di dalamnya HARUS selalu menutup panel
-     // kembali ke Home secara bersih tanpa pernah membuka PreviewScreen!
+     // open_fullscreen_app(ActiveApp::Switcher); // <-- BUG: Tall swipe-up inside Control Center /
+     //                                           //     Notification Center jumped straight into PreviewScreen!
+     // WHY WE FIXED IT IN STAGE-47:
+     // Control Center & Notification Center are system shades (`is_system_overlay()`), NOT standalone apps.
+     // Short or tall swipe-up inside them MUST just dismiss the shade back to Home cleanly!
      */
     let exiting = ramfb::active_app();
     if swipe_up_to_switcher_should_dismiss_only(exiting) {
@@ -4661,12 +4655,12 @@ fn handle_switcher_horizontal(delta: isize) -> bool {
     }
     let snap = LIVE_APP_MGR.lock().switcher_step(delta);
     /*
-     KODE LAMA STAGE-29..46 (10 FRAME LAMBAT & TIDAK BISA DIINTERUPSI — DIKOMEN BUAT BELAJAR!):
+     LEGACY STAGE-29..46 CODE (SLOWER 10-FRAME UNINTERRUPTIBLE SLIDE — KEPT FOR LORE!):
      // let mut slide = Spring1D::ios_default(start_x, 0);
      // for _ in 0..10u32 { slide.step(26); ... pace_animation_frame(frame_start, 12); }
-     // KENAPA DIGANTI DI STAGE-47:
-     // Menggunakan `Spring1D::ios_snappy` (maks 4 frame, early-exit saat `abs <= 6`) + langsung
-     // batal seketika jika `virtio_touch::has_pending_event()` sehingga swipe beruntun instan!
+     // WHY WE NUKED IT IN STAGE-47:
+     // Upgraded to `Spring1D::ios_snappy` (max 4 frames, early-exit at `abs <= 6`) + instant abort on
+     // `virtio_touch::has_pending_event()` so rapid-fire swipes feel telepathic!
      */
     if ramfb::is_active() {
         let start_x = if delta > 0 { 220 } else { -220 };
@@ -4786,13 +4780,13 @@ fn handle_home_apps_page_slide(delta: isize, drag_x: i32) -> bool {
                 -200
             };
             /*
-             KODE LAMA STAGE-37..46 (10 FRAME LAMBAT & MEMBLOKIR SWIPE BERIKUTNYA — DIKOMEN BUAT BELAJAR!):
+             LEGACY STAGE-37..46 CODE (10-FRAME SLUGGISH SWIPE BLOCKER — KEPT FOR LORE!):
              // let mut slide = Spring1D::ios_default(start_x, 0);
              // for _ in 0..10u32 { slide.step(26); ... pace_animation_frame(frame_start, 12); }
-             // KENAPA DIGANTI DI STAGE-47:
-             // User merasakan swipe kanan-kiri terasa lama karena harus menunggu 10 frame selesai.
-             // Kini memakai `Spring1D::ios_snappy` (maks 3 frame kilat, early-exit `abs <= 6`) dan
-             // LANGSUNG berhenti seketika saat user menyentuh layar lagi (`virtio_touch::has_pending_event()`)!
+             // WHY WE NUKED IT IN STAGE-47:
+             // Waiting 10 full frames between swipes felt like wading through molasses!
+             // Now `Spring1D::ios_snappy` (max 3 zippy frames, early-exit `abs <= 6`) bails out the
+             // microsecond your finger touches glass again (`virtio_touch::has_pending_event()`)!
              */
             let mut slide = Spring1D::ios_snappy(start_x, 0);
             for _ in 0..3u32 {
@@ -4926,8 +4920,8 @@ fn handle_in_app_action(app: ActiveApp, action: InAppAction) -> bool {
                     true
                 }
                 None => {
-                    // [Catatan Belajar] Return `false` saat digit 1..3 belum selesai supaya serial
-                    // tidak mencetak prompt `nitrogen-mobile>` berulang di baris yang sama!
+                    // [Dev Note] Return `false` on digits 1..3 so the UART shell doesn't spam
+                    // `nitrogen-mobile>` prompts across the same line mid-PIN!
                     ramfb::render_app_screen(ActiveApp::LockScreen, 85, security::is_active(), snap);
                     false
                 }
@@ -5216,15 +5210,15 @@ fn handle_settings_action(action: crate::ui::settings::SettingsAction) -> bool {
                 mgr.snap.settings.page = SettingsSubPage::Root;
             }
             /*
-             KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // SettingsAction::ToggleSearchCycle => {
              //     if cur.is_empty() { set_search_query("Display"); }
              //     else if cur == "Display" { set_search_query("Security"); }
              //     else { clear_search(); }
              // }
-             // KENAPA DIGANTI DI STAGE-34:
-             // User meminta Search pada Settings agar diketik sendiri secara bebas lewat keyboard
-             // sentuh QWERTY di layar maupun keyboard fisik/serial!
+             // WHY WE NUKED IT IN STAGE-34:
+             // Hardcoded demo queries had to go — users now type whatever they want via the on-screen
+             // Touch QWERTY keyboard or physical/serial keyboard!
              */
             SettingsAction::FocusSearch => {
                 mgr.snap.settings.search_focused = true;
@@ -5269,13 +5263,13 @@ fn handle_settings_action(action: crate::ui::settings::SettingsAction) -> bool {
                 mgr.snap.settings.page = SettingsSubPage::Category(cat);
             }
             /*
-             KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // SettingsAction::PrevPage => {
              //     if mgr.snap.settings.scroll_page > 0 { mgr.snap.settings.scroll_page -= 1; }
              // }
              // SettingsAction::NextPage => { ... }
-             // KENAPA DIGANTI DI STAGE-33:
-             // Settings memakai continuous vertical scrolling (`ScrollBy(dy)` & drag live)!
+             // WHY WE NUKED IT IN STAGE-33:
+             // Settings runs continuous vertical scrolling (`ScrollBy(dy)` & live drag) — page buttons RIP!
              */
             SettingsAction::ScrollBy(dy) => {
                 mgr.snap.settings.scroll_by(dy);
@@ -5373,12 +5367,12 @@ fn handle_settings_action(action: crate::ui::settings::SettingsAction) -> bool {
                     }
                     (SettingsCategory::DisplayAndBrightness, 1) => {
                         /*
-                         KODE LAMA STAGE-31..45 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+                         LEGACY STAGE-31..45 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
                          // mgr.snap.settings.dark_mode_on = !mgr.snap.settings.dark_mode_on;
-                         // KENAPA DIPERBARUI DI STAGE-46:
-                         // Toggle `Dark Appearance` di Settings sekarang langsung menyinkronkan
-                         // `SystemQuickState::dark_mode` & `ramfb::set_quick_state()` sehingga seluruh UI OS
-                         // (Settings, Photos, Control Center, Home Screen Glass) berubah Light <-> Dark serentak!
+                         // WHY WE UPGRADED IT IN STAGE-46:
+                         // Toggling `Dark Appearance` in Settings now syncs `SystemQuickState::dark_mode`
+                         // & `ramfb::set_quick_state()` so the ENTIRE OS (Settings, Photos, Control Center,
+                         // Home Screen Glass) flips Light <-> Dark in unison instead of half-baked vampire mode!
                          */
                         let next_dark = !(mgr.snap.quick.dark_mode || mgr.snap.settings.dark_mode_on);
                         mgr.snap.settings.dark_mode_on = next_dark;
@@ -6356,26 +6350,25 @@ fn handle_screen_tap(x: u16, y: u16) -> bool {
         }
         LauncherHitAction::RunDirectorySweepDemo => {
             /*
-             KODE LAMA STAGE-14..45 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             LEGACY STAGE-14..45 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // open_fullscreen_app(ActiveApp::Guard);
              //
-             // KENAPA DIGANTI DI STAGE-46:
-             // Slot 3 pada Home Screen memakai ikon `PhotosIcon.png` ("Photos"), sehingga mengetuknya
-             // sekarang langsung membuka aplikasi **NitrogenOS Native Photos + AI Editor** (`ActiveApp::Photos`)!
-             // Layar `AI Guard` tetap bisa dibuka kapan saja dari `Settings -> Privacy & Security`!
+             // WHY WE CHANGED IT IN STAGE-46:
+             // Home Slot 3 wears `PhotosIcon.png` ("Photos"), so tapping it now launches **NitrogenOS
+             // Native Photos + AI Editor** (`ActiveApp::Photos`)! `AI Guard` still chills in `Settings -> Privacy & Security`.
              */
             open_fullscreen_app(ActiveApp::Photos);
         }
         LauncherHitAction::RunEl0RansomwareDefense => {
             /*
-             KODE LAMA STAGE-14 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             LEGACY STAGE-14 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // LIVE_APP_MGR.lock().record_threat_halted(901, "EL0 RANSOM", 1);
              // let _ = arch::run_el0_ransomware_demo();
              //
-             // KENAPA DIGANTI DI STAGE-38:
-             // Slot 4 pada Home Screen memakai ikon `MusicIcon.png` ("Music"), sehingga mengetuknya
-             // sekarang langsung membuka aplikasi **NitrogenOS Native Music** (`ActiveApp::Music`)!
-             // Demo EL0 Ransomware tetap dapat dijalankan kapan saja via `demo-el0-ransom` atau `SideloadInstaller`!
+             // WHY WE CHANGED IT IN STAGE-38:
+             // Home Slot 4 wears `MusicIcon.png` ("Music"), so tapping it drops beats in **NitrogenOS
+             // Native Music** (`ActiveApp::Music`) instead of detonating a ransomware drill!
+             // EL0 Ransomware demo is still 1 command away via `demo-el0-ransom` or `SideloadInstaller`!
              */
             open_fullscreen_app(ActiveApp::Music);
         }
@@ -6388,13 +6381,12 @@ fn handle_screen_tap(x: u16, y: u16) -> bool {
         }
         LauncherHitAction::TriggerPermissionDemo => {
             /*
-             KODE LAMA STAGE-16 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             LEGACY STAGE-16 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // open_fullscreen_app(ActiveApp::Perms);
              //
-             // KENAPA DIGANTI DI STAGE-31:
-             // Ikon `Settings` di Home Screen kini langsung membuka aplikasi **Settings** Liquid Glass
-             // lengkap 16 kategori ala iOS x Android (`ActiveApp::Settings`), sementara menu
-             // `Permissions` tetap bisa dibuka langsung dari `Settings -> Privacy & Security` atau `Apps & Background`!
+             // WHY WE CHANGED IT IN STAGE-31:
+             // Tapping `Settings` now opens the full 16-category Liquid Glass **Settings** app
+             // (`ActiveApp::Settings`); `Permissions` lives neatly inside `Settings -> Privacy & Security` / `Apps & Background`!
              */
             open_fullscreen_app(ActiveApp::Settings);
         }
@@ -6514,12 +6506,11 @@ fn handle_screen_tap(x: u16, y: u16) -> bool {
         }
         LauncherHitAction::MusicIslandOpenApp => {
             /*
-             KODE LAMA STAGE-38..51 (1x TAP LANGSUNG BUKA APP MUSIC — DIKOMEN BUAT BELAJAR!):
+             LEGACY STAGE-38..51 CODE (SINGLE TAP JUMPED STRAIGHT INTO MUSIC APP — KEPT FOR LORE!):
              // open_fullscreen_app(ActiveApp::Music);
-             // KENAPA DIGANTI DI STAGE-52:
-             // User meminta saat Dynamic Island Musik ditekan DUA KALI (double-tap), Dynamic Island
-             // meluas menunjukkan informasi penuh (Thumbnail Musik, Judul, Penyanyi, Animasi Visualizer,
-             // & Durasi yang bisa digeser-geser)! Dari kartu luas itu, tap Thumbnail untuk masuk ke app Music.
+             // WHY WE UPGRADED IT IN STAGE-52:
+             // Double-tapping the compact Music Dynamic Island now expands it into the full OLED Media Card
+             // (Album Art, Track Title, Artist, Live Visualizer, & draggable scrubber)! Tap the Album Art to enter Music.
              */
             let now = read_hardware_counter();
             let is_double_tap = {
@@ -6869,11 +6860,11 @@ fn run_per_pid_asid_demo() {
     let notes = ProcessId(102);
 
     /*
-     KODE LAMA STAGE-23..88 (8 MiB Kernel Window -> User Pool di 0x4100_0000..0x4120_0000 — DIKOMEN BUAT BELAJAR!):
+     LEGACY STAGE-23..88 CODE (8 MiB Kernel Window -> User Pool at 0x4100_0000..0x4120_0000 — KEPT FOR LORE!):
      // let (asid_a, ttbr0_a) = tbl.create_space(cam, 0x4100_0000).unwrap();
      // let (asid_b, ttbr0_b) = tbl.create_space(notes, 0x4100_4000).unwrap();
-     // 0x4110_0000, 0x4110_1000, 0x4120_0000 kini terlindung penuh dalam 32 MiB Kernel EL1 Window (`0x4000_0000..0x41FF_FFFF`)!
-     STAGE-89 UPGRADE: Relokasi alamat fisik user demo ke pool EL0 baru (`0x4B40_0000` & `0x4B60_0000+`)!
+     // 0x4110_0000, 0x4110_1000, 0x4120_0000 are now locked inside the 32 MiB Kernel EL1 Window (`0x4000_0000..0x41FF_FFFF`)!
+     STAGE-89 UPGRADE: Relocated demo user physical pages to the fresh EL0 pool (`0x4B40_0000` & `0x4B60_0000+`)!
      */
     let (asid_a, ttbr0_a) = tbl.create_space(cam, 0x4B40_0000).unwrap();
     let (asid_b, ttbr0_b) = tbl.create_space(notes, 0x4B40_4000).unwrap();
@@ -7411,16 +7402,16 @@ fn build_demo_elf(machine: u16) -> [u8; 256] {
 
 /*
  Stage-25 Live Networking & AI Spyware Firewall Shell Routines (`net`, `arp-ping`, `demo-firewall`):
- - `net`: Menampilkan status hardware `virtio-net-device`, MAC address, IP HP `10.0.2.15`, jumlah
-   paket TX/RX nyata, serta penghitung paket Allowed/Blocked/Spyware Quarantined di kernel firewall.
- - `arp-ping`: Mengirim frame Ethernet II ARP Request (42 byte) sungguhan ke Gateway QEMU (`10.0.2.2`)
-   dan menunggu ARP Reply hardware hingga 500 ms menggunakan `CNTPCT_EL0`!
- - `demo-firewall`: Menguji 3 skenario paket IPv4/UDP nyata (Sideload HTTPS foreground -> ALLOW,
-   app crack background tanpa izin -> BLOCK, & Spyware C2 port `:4444` -> HALT + QUARANTINE LOG).
+ - `net`: Dumps `virtio-net-device` hardware status, MAC address, phone IP `10.0.2.15`, real TX/RX
+   frame counters, plus Allowed / Blocked / Spyware Quarantined firewall stats.
+ - `arp-ping`: Fires an actual 42-byte Ethernet II ARP Request at the QEMU Gateway (`10.0.2.2`)
+   and waits up to 500 ms for a live hardware ARP Reply via `CNTPCT_EL0`!
+ - `demo-firewall`: Stress-tests 3 real IPv4/UDP packet scenarios (Foreground Sideload HTTPS -> ALLOW,
+   sneaky background cracked app -> BLOCK, & Spyware C2 on `:4444` -> HALT + QUARANTINE LOG).
 
- NOTE: Menghormati tombol kill-switch Wi-Fi / 5G dari Control Center secara real-time!
- FUTURE FIX: Tambah perintah `dns <domain>` & `http-get` begitu stack TCP/DNS aktif di Stage-27+.
-                "ARP live tembus QEMU & spyware C2 langsung lumpuh!"
+ NOTE: Honors the Control Center Wi-Fi / 5G radio kill-switch in real time!
+ FUTURE FIX: Add `dns <domain>` & `http-get` once the TCP/DNS stack lands in Stage-27+.
+                "Live ARP punches through QEMU & spyware C2 gets folded instantly!"
                                                     - 21/11/2026: RozukenZ
  */
 
@@ -7613,15 +7604,15 @@ fn run_firewall_demo() {
 
 /*
  Stage-26 Live ARM64 SMP 4-Core Telemetry & Parallel Benchmark (`smp` & `smp-bench`):
- - `smp`: Menampilkan seluruh 4 core fisik CPU (`Core 0..3`), alamat `MPIDR_EL1` asli, status
-   online PSCI `CPU_ON`, peran Hidden Core Worker (`CORE-0..3`), jumlah job selesai, & berapa kali
-   core sekunder tidur hemat daya di `WFE` (0% CPU saat idle).
- - `smp-bench`: Menembakkan batch komputasi paralel serentak ke seluruh 4 core via `dsb ishst; sev`,
-   mengukur waktu eksekusi hardware (ms), dan memverifikasi checksum XOR 4-core terhadap referensi!
+ - `smp`: Lists all physical CPU cores (`Core 0..3`), real `MPIDR_EL1` IDs, PSCI `CPU_ON` status,
+   Hidden Core Worker roles (`CORE-0..3`), completed jobs, & how many times secondary cores napped
+   at 0% CPU in `WFE`.
+ - `smp-bench`: Blasts a parallel compute batch across all cores simultaneously via `dsb ishst; sev`,
+   times hardware execution (ms), and cross-checks the combined XOR checksum against ground truth!
 
- NOTE: 100% bebas heap & anti *false sharing* (tiap mailbox core di-align 64 byte!).
- FUTURE FIX: Ikat penjadwalan app EL0 multi-slot (`L2[2]` & `L2[3]`) agar jalan simultan di Core 1 & 2.
-                "Quad-Core ARM64 paralel murni di silikon!"
+ NOTE: 100% zero-heap & false-sharing proof (every core mailbox is 64-byte cacheline aligned!).
+ FUTURE FIX: Pin multi-slot EL0 apps (`L2[2]` & `L2[3]`) to run concurrently on Cores 1 & 2.
+                "Pure bare-metal Quad-Core ARM64 parallelism straight on silicon!"
                                                     - 21/11/2026: RozukenZ
  */
 
@@ -7693,16 +7684,16 @@ fn run_smp_benchmark() {
 
 /*
  Stage-27 Double-Buffered Compositor Telemetry (`ui-stats`) & Live RFC-1035 DNS Client (`dns <domain>`):
- - `ui-stats`: Melaporkan ukuran `BACK_BUFFER` (900 KiB), jumlah frame bebas-tearing yang sudah
-   dikomit ke `ramfb`, serta status aktif Smooth Anti-Aliased Typography & Rounded Squircle Corners.
- - `dns <domain>`: Memeriksa reputasi domain di `NetworkFirewall::inspect_dns_query()` (memblokir
-   domain C2/phishing seperti `steal-otp.xyz`!), lalu mengirim paket UDP DNS asli ke `10.0.2.3:53`
-   dan menampilkan alamat IPv4 live dari internet beserta RTT!
+ - `ui-stats`: Reports `BACK_BUFFER` size (900 KiB), tear-free frames committed to `ramfb`, plus
+   Smooth Anti-Aliased Typography & Rounded Squircle status.
+ - `dns <domain>`: Checks domain reputation in `NetworkFirewall::inspect_dns_query()` (instantly
+   smacking C2/phishing domains like `steal-otp.xyz`!), then sends a real UDP DNS query to `10.0.2.3:53`
+   and prints the live internet IPv4 + RTT!
 
- NOTE: Otomatis me-resolve MAC gateway lewat ARP jika belum ter-cache, jadi `dns google.com`
-       langsung jalan meski user belum mengetik `arp-ping` sebelumnya!
- FUTURE FIX: Tambah HTTP/HTTPS TLS client ringan di atas TCP state machine untuk uji fetch web live.
-                "Layar mulus anti-tearing + DNS internet live!"
+ NOTE: Auto-resolves gateway MAC via ARP on cold cache, so `dns google.com` works out of the box
+       even if you forgot to run `arp-ping` first!
+ FUTURE FIX: Bolt a lightweight HTTP/HTTPS TLS client on top of TCP for live web fetches.
+                "Tear-free glass compositor + real internet DNS from bare metal!"
                                                     - 21/11/2026: RozukenZ
  */
 

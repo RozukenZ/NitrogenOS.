@@ -291,12 +291,11 @@ impl El0AppHost {
         };
 
         /*
-         CATATAN AUDIT STAGE-81 (CELAH S9 & S11 — JANGAN ULANGI PADA JALUR PRODUKSI!):
-         Jalur `launch_bundle_certified` di atas memakai FNV-1a 64-bit dan memiliki cabang fallback
-         `origin == BinaryOrigin::VerifiedStore && store_sig == None` untuk kompatibilitas test Stage-73.
-         Untuk peluncuran produksi yang anti-pemalsuan & kebal collision, WAJIB gunakan
-         `launch_bundle_ed25519_strict()` di bawah ini yang memaksa 256-bit SHA-256 penuh & tanda tangan
-         Ed25519 asli (menolak `VerifiedStore` tanpa signature)!
+         STAGE-81 AUDIT NOTE (GAPS S9 & S11 — NEVER SHIP THIS PATH TO PRODUCTION!):
+         `launch_bundle_certified` above uses 64-bit FNV-1a and keeps a legacy fallback for
+         `origin == BinaryOrigin::VerifiedStore && store_sig == None` solely for Stage-73 tests.
+         Production launches MUST call `launch_bundle_ed25519_strict()` below, which enforces full
+         256-bit SHA-256 & genuine Ed25519 signatures (unsigned `VerifiedStore` gets instant boot)!
          */
         let inst = El0AppInstance {
             state: El0AppState::Running,
@@ -318,7 +317,7 @@ impl El0AppHost {
         Ok(inst)
     }
 
-    /// Stage-81 **STRICT PRODUCTION LAUNCH** (Closes Celah S9 & S11!):
+    /// Stage-81 **STRICT PRODUCTION LAUNCH** (Closes Gaps S9 & S11!):
     /// - Computes full **256-bit FIPS 180-4 SHA-256** (zero FNV-1a collision risk!).
     /// - **`BinaryOrigin::VerifiedStore` MUST present a valid 64-byte RFC 8032 Ed25519 Store signature**
     ///   (NEVER self-signs a Store MAC in kernel!).

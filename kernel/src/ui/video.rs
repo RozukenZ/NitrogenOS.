@@ -5,8 +5,8 @@
 //!    and draggable bottom duration scrubber bar!
 //! 2. Background Dynamic Island Video PiP (exact match to user mockup!):
 //!    - Rounded frosted card at top of Home Screen (`x = 58..302, y = 6..182 dp`)
-//!    - Top draggable/tappable video duration scrubber pill (`"Durasi video yang bisa digeser geser"`)
-//!    - Rounded live video viewport underneath (`"Video disini"`)
+//!    - Top draggable/tappable video duration scrubber pill (scrub-to-your-heart's-content!)
+//!    - Rounded live video viewport underneath (cinema in a pill!)
 //!    - **Tap-to-Reveal Controls:** Clean unobstructed video by default (`island_controls_visible == false`);
 //!      tapping the video reveals circular `-5s`, `Play/Pause`, `+5s`, Expand (`⤢`), and Close (`×`)!
 
@@ -189,16 +189,16 @@ pub struct VideoClipMeta {
 }
 
 /*
- KODE LAMA STAGE-48 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-48 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
  // pub const VIDEO_LIBRARY: [VideoClipMeta; VIDEO_LIBRARY_COUNT] = [
  //     VideoClipMeta { title: "Aurora Drift", duration_ms: 45_000, duration_label: "0:45", accent: Color::rgb(56, 189, 248) },
  //     VideoClipMeta { title: "Sunset Coast", duration_ms: 72_000, duration_label: "1:12", accent: Color::rgb(251, 146, 60) },
  //     VideoClipMeta { title: "Cyber Neon", duration_ms: 30_000, duration_label: "0:30", accent: Color::rgb(232, 121, 249) },
  // ];
- // KENAPA DIGANTI DI STAGE-49:
- // User menaruh video asli `assets/video/Douyin 2026.mp4` (`1280x720`, 0:32)! Kita masukkan sebagai
- // Clip #0 (`"Douyin 2026"`) supaya langsung jadi video utama di Photos Gallery, Full-Screen iOS
- // Video Player, dan Background Dynamic Island Video PiP lengkap dengan frame video & suara aslinya!
+ // WHY WE UPGRADED IT IN STAGE-49:
+ // Real footage > fake gradients! Dropped the real `assets/video/Douyin 2026.mp4` (`1280x720`, 0:32)
+ // right into Clip #0 (`"Douyin 2026"`) so Photos Gallery, Full-Screen iOS Video Player, and
+ // Background Dynamic Island PiP flex actual decoded video frames & real audio!
  */
 pub const VIDEO_LIBRARY: [VideoClipMeta; VIDEO_LIBRARY_COUNT] = [
     VideoClipMeta {
@@ -390,7 +390,7 @@ pub fn hit_test_dynamic_island_video_pip(
         return None;
     }
 
-    // 1. Top draggable duration scrubber pill ("Durasi video yang bisa digeser geser")
+    // 1. Top draggable duration scrubber pill (scrub-to-your-heart's-content!)
     if (ISLAND_SCRUB_Y.saturating_sub(2)..=ISLAND_SCRUB_Y + ISLAND_SCRUB_H + 4).contains(&y)
         && (ISLAND_SCRUB_X..=ISLAND_SCRUB_X + ISLAND_SCRUB_W).contains(&x)
     {
@@ -398,7 +398,7 @@ pub fn hit_test_dynamic_island_video_pip(
         return Some(VideoIslandAction::ScrubRatioX1000(ratio));
     }
 
-    // 2. Rounded Video Viewport ("Video disini")
+    // 2. Rounded Video Viewport (live cinema box)
     if (ISLAND_VIDEO_Y..=ISLAND_VIDEO_Y + ISLAND_VIDEO_H).contains(&y)
         && (ISLAND_VIDEO_X..=ISLAND_VIDEO_X + ISLAND_VIDEO_W).contains(&x)
     {
@@ -520,7 +520,7 @@ pub fn render_dynamic_island_video_pip(
     }
 
     /*
-     KODE LAMA STAGE-48 (BG ABU-ABU TERANG & TOMBOL PLAY PUTIH — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+     LEGACY STAGE-48 CODE (LIGHT GRAY BG & WHITE PLAY BUTTON — KEPT FOR LORE, DO NOT DELETE!):
      // let dark = quick.dark_mode;
      // let card_bg = if dark { Color::rgb(26, 30, 42) } else { Color::rgb(206, 214, 224) };
      // let card_border = if dark { Color::rgb(58, 66, 86) } else { Color::rgb(232, 238, 246) };
@@ -528,11 +528,10 @@ pub fn render_dynamic_island_video_pip(
      // let scrub_fill = if dark { Color::NITROGEN_ACCENT } else { Color::rgb(245, 247, 252) };
      // canvas.fill_rounded_rect_alpha(158 * s, 86 * s, 44 * s, 44 * s, 22 * s, Color::rgb(245, 248, 255), 76);
      //
-     // KENAPA DIGANTI DI STAGE-49 POLISH:
-     // User meminta Dynamic Island Video PiP menggunakan background **Hitam OLED Dynamic Island asli**
-     // (`Color::rgb(6, 9, 16)`) agar menyatu elegan dengan notch/Dynamic Island, serta tombol Play/Pause
-     // (dan aksen bar durasi) memakai **warna merah-oranye / coral khas aplikasi Music**
-     // (`MUSIC_ACCENT_RED_ORANGE` & `MUSIC_ACCENT_CORAL`) agar seluruh media player NitrogenOS serasi!
+     // WHY WE NUKED IT IN STAGE-49 POLISH:
+     // A light-gray Dynamic Island looked like a Band-Aid on an OLED forehead! Swapped to pitch-black
+     // **true OLED Dynamic Island** (`Color::rgb(6, 9, 16)`) with Music's signature red-orange/coral
+     // accents (`MUSIC_ACCENT_RED_ORANGE` & `MUSIC_ACCENT_CORAL`) so all media players share one cohesive drip!
      */
     let _ = quick;
     let card_bg = Color::rgb(6, 9, 16); // Authentic OLED Dynamic Island Pitch Black!
@@ -567,7 +566,7 @@ pub fn render_dynamic_island_video_pip(
         card_bg,
     );
 
-    // 2. Top Draggable Duration Scrubber Pill ("Durasi video yang bisa digeser geser"!)
+    // 2. Top Draggable Duration Scrubber Pill (live drag-to-seek!)
     canvas.fill_rounded_rect(
         ISLAND_SCRUB_X * s,
         ISLAND_SCRUB_Y * s,
@@ -602,7 +601,7 @@ pub fn render_dynamic_island_video_pip(
         false,
     );
 
-    // 3. Rounded Live Video Viewport ("Video disini" — `82..278, 44..172 dp`)
+    // 3. Rounded Live Video Viewport (live cinema box — `82..278, 44..172 dp`)
     render_video_frame(
         canvas,
         ISLAND_VIDEO_X,

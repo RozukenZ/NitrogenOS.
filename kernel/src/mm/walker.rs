@@ -5,17 +5,16 @@ use crate::mm::paging::{MapError, PageFlags, PageTable, VirtAddr};
 use crate::mm::{PhysAddr, PAGE_SIZE};
 
 /*
- Oke, kalau di Stage-2 kemarin `Stage2LeafMapper` baru sanggup megang 1 tabel L1 (jendela 2 MiB),
- sekarang kita naik kelas ke Full 4-Level Page Table Walker (`PML4 -> PDPT -> PD -> PT`)!
- Dengan ini NitrogenOS bisa memetakan alamat virtual 48-bit mana pun — baik area userspace bawah
- (`0x0000_0000_0040_0000`) maupun area kernel higher-half (`0xFFFF_FFFF_8000_0000`) sekaligus,
- tetap dengan aturan W^X super ketat!
+ Stage-2's `Stage2LeafMapper` only wrangled a single L1 table (2 MiB window) — now we graduate
+ to a Full 4-Level Page Table Walker (`PML4 -> PDPT -> PD -> PT`)!
+ Maps ANY canonical 48-bit virtual address — lower-half userspace (`0x0000_0000_0040_0000`) AND
+ higher-half kernel (`0xFFFF_FFFF_8000_0000`) alike — with strict W^X still swinging the banhammer!
 
- NOTE: Tabel-tabel intermediate (P3, P2, P1) disimpan di arena internal `MAX_PAGE_TABLES = 16`
-       biar 100% aman dari UB saat dites di host tanpa dereferensi alamat fisik mentah.
- FUTURE FIX: Setelah bootloader Limine/UEFI menyerahkan HHDM nyata dan CR3/TTBR1 aktif, ganti
-             arena statis ini dengan alokasi frame fisik langsung lewat `DirectMapOffset::phys_to_virt`.
-                "Naik kasta 4-level!"
+ NOTE: Intermediate tables (P3, P2, P1) live inside an internal arena (`MAX_PAGE_TABLES = 16`)
+       so host tests stay 100% UB-free without dereferencing raw physical pointers.
+ FUTURE FIX: Once Limine/UEFI hands over a real HHDM and CR3/TTBR1 goes live, swap this static
+             arena for real physical frames via `DirectMapOffset::phys_to_virt`.
+                "Promoted to 4-level paging royalty!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -49,13 +48,12 @@ impl DirectMapOffset {
     /// Converts a higher-half direct-mapped virtual address back to its physical address.
     pub const fn virt_to_phys(self, virt: VirtAddr) -> Option<PhysAddr> {
         /*
-         KODE LAMA YANG KENA ERROR `E0658` (DIKOMEN BUAT BELAJAR):
+         LEGACY CODE THAT ANGERED `rustc` WITH `E0658` (KEPT FOR LORE):
          // virt.as_u64().checked_sub(self.0).map(PhysAddr::new)
          //
-         // KENAPA ERROR DI RUST STABLE (`E0658`):
-         // Method `Option::map` memakai closure/function pointer generic dan belum stabil sebagai
-         // `const fn` di Rust stable. Di dalam `const fn`, pakai `match` manual jauh lebih aman
-         // dan 100% didukung oleh compiler!
+         // WHY STABLE RUST SCREAMS `E0658`:
+         // `Option::map` drags in closures/fn pointers that still aren't `const fn` on stable Rust.
+         // Inside `const fn`, a plain `match` keeps the compiler happy and zero-drama!
          */
         match virt.as_u64().checked_sub(self.0) {
             Some(phys) => Some(PhysAddr::new(phys)),
@@ -98,14 +96,13 @@ impl FourLevelPageTable {
         }
 
         /*
-         CONTOH DEREFERENSI ALAMAT FISIK LANGSUNG YANG BIKIN PAGE FAULT (DIKOMEN BUAT BELAJAR):
+         RAW PHYSICAL DEREF SPEEDRUN TO PAGE FAULT HELL (KEPT FOR LORE):
          // let p3_table = unsafe { &mut *(p4_entry.frame().start_address().as_u64() as *mut PageTable) };
          //
-         // KENAPA INI LANGSUNG CRASH DI HIGHER-HALF KERNEL:
-         // Begitu MMU nyala dan identity mapping bawah dilepas, alamat fisik mentah (misal 0x102000)
-         // gak lagi valid sebagai pointer virtual! Di hardware nyata kita WAJIB menambahkan
-         // `DirectMapOffset` (HHDM) dulu, sedangkan di arena Stage-6 ini slot index tabel disimpan
-         // di entry frame supaya aman dites di host maupun bare-metal.
+         // WHY THIS INSTA-NUKES A HIGHER-HALF KERNEL:
+         // Once the MMU is up and low identity maps are gone, raw physical addresses (like 0x102000)
+         // are NOT valid virtual pointers! Real hardware MUST add `DirectMapOffset` (HHDM) first;
+         // in this Stage-6 arena we stash the table slot index in the entry so host & bare-metal stay safe.
          */
         let intermediate_flags = if flags.contains(PageFlags::USER_ACCESSIBLE) {
             PageFlags::PRESENT

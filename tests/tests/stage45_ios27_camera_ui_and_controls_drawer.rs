@@ -17,7 +17,7 @@ fn ios27_camera_main_viewfinder_and_12_control_drawer_render_cleanly_at_fhd() {
     let mut snap = AppSessionSnapshot::new();
     snap.camera_shots = 2;
 
-    // 1. Main Camera View (Gambar 1): pure OLED black + gold-yellow active `1x` & `PHOTO`!
+    // 1. Main Camera View (Mockup 1): pure OLED black + gold-yellow active `1x` & `PHOTO`!
     {
         let mut canvas = FramebufferCanvas::from_slice(&mut fb, 360, 640, 360).unwrap();
         render_active_app(&mut canvas, ActiveApp::Camera, 85, true, 60_000, &snap);
@@ -26,7 +26,7 @@ fn ios27_camera_main_viewfinder_and_12_control_drawer_render_cleanly_at_fhd() {
     assert!(fb.contains(&CAM_YELLOW.to_bgra_u32()), "Active zoom `1x` & `PHOTO` must glow iOS gold-yellow");
     assert!(fb.contains(&Color::TEXT_PRIMARY.to_bgra_u32()), "White shutter disc must render");
 
-    // 2. Open 12-Control Liquid Glass Drawer (Gambar 2) and verify drawer sheet pixels appear!
+    // 2. Open 12-Control Liquid Glass Drawer (Mockup 2) and verify drawer sheet pixels appear!
     let main_non_black = fb.iter().filter(|&&p| (p & 0x00FF_FFFF) != 0).count();
     snap.camera.controls_drawer_open = true;
     {
@@ -48,7 +48,7 @@ fn ios27_camera_hit_tests_all_controls_zoom_modes_and_12_drawer_buttons() {
     assert_eq!(st.aspect, CameraAspect::Ratio4x3);
     assert!(st.grid_on);
 
-    // Main screen hitboxes (Gambar 1)
+    // Main screen hitboxes (Mockup 1)
     assert_eq!(hit_test_camera(&st, 180, 520), Some(CameraAction::ShutterCapture));
     assert_eq!(hit_test_camera(&st, 310, 515), Some(CameraAction::ToggleDrawer));
     assert_eq!(hit_test_camera(&st, 120, 450), Some(CameraAction::SelectZoom(0))); // .5
@@ -62,7 +62,7 @@ fn ios27_camera_hit_tests_all_controls_zoom_modes_and_12_drawer_buttons() {
     assert_eq!(hit_test_camera(&st, 316, 580), Some(CameraAction::ToggleFrontCamera));
     assert_eq!(hit_test_camera(&st, 180, 240), Some(CameraAction::FocusAt(180, 240)));
 
-    // 12-Control Liquid Glass Drawer hitboxes (Gambar 2)
+    // 12-Control Liquid Glass Drawer hitboxes (Mockup 2)
     st.controls_drawer_open = true;
     assert_eq!(hit_test_camera(&st, 76, 252), Some(CameraAction::CycleFlash));
     assert_eq!(hit_test_camera(&st, 180, 252), Some(CameraAction::ToggleDepth));

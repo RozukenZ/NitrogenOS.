@@ -2,16 +2,16 @@
 //! and the interactive `NitrogenSH` smartphone kernel command dispatcher.
 
 /*
- Test suite Stage-7 memastikan 3 fitur mobile terbaru berjalan mulus:
- 1. DTB `/memory@40000000` walker beneran bisa mem-parsing FDT struct + strings block untuk
-    mengekstrak alamat RAM (0x4000_0000) & ukuran 512 MiB ala HP ARM64 nyata!
- 2. `NitrogenSH` dispatcher menangani semua perintah (`help`, `sysinfo`, `mem`, `guard`,
-    `demo-attack`, `demo-sleep`, `halt`) tanpa panic dan menolak perintah asing dengan rapi.
- 3. Hardware timer frequency & uptime milidetik (`hardware_uptime_ms`) berjalan deterministik.
+ Stage-7 test suite verifying 3 shiny mobile features don't blow up:
+ 1. DTB `/memory@40000000` walker actually parses FDT struct + strings blocks to pull out real
+    ARM64 RAM base (`0x4000_0000`) & 512 MiB size!
+ 2. `NitrogenSH` dispatcher handles every command (`help`, `sysinfo`, `mem`, `guard`, `demo-attack`,
+    `demo-sleep`, `halt`) panic-free and politely roasts unknown commands.
+ 3. Hardware timer frequency & millisecond uptime (`hardware_uptime_ms`) tick deterministically.
 
- NOTE: Di QEMU ARM64 nyata, semua perintah ini langsung bisa diketik lewat terminal!
- FUTURE FIX: Tambah uji DTB `/cpus` untuk mendeteksi jumlah core big.LITTLE HP ARM64 di Stage-8.
-                "Siap main di NitrogenSH!"
+ NOTE: In live QEMU ARM64, you can type all of these straight into the serial terminal!
+ FUTURE FIX: Add DTB `/cpus` parsing in Stage-8 to detect ARM64 big.LITTLE core counts.
+                "NitrogenSH is open for business!"
                                                     - 20/11/2026: RozukenZ
  */
 

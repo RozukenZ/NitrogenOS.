@@ -9,15 +9,15 @@ use nitrogen_kernel::security::policy::{BinaryOrigin, ProcessId};
 use nitrogen_kernel::shell::{dispatch_command, ShellAction};
 
 /*
- Suite Uji Integrasi Stage-25 (VirtIO-Net Stack + AI Spyware Network Firewall):
- Memastikan frame Ethernet II / ARP / IPv4 (checksum RFC-1071) / UDP terbentuk secara presisi
- byte-demi-byte, seluruh aturan AI Spyware Firewall (Radio Kill-Switch, Sideload Foreground Allow,
- Background Exfil Block, & Spyware C2 Port/Payload Quarantine) bekerja akurat, dan perintah
- `net`, `arp-ping`, serta `demo-firewall` berjalan bersih di `NitrogenSH`!
+ Stage-25 Integration Suite (VirtIO-Net Stack + AI Spyware Network Firewall):
+ Verifies Ethernet II / ARP / IPv4 (RFC-1071 checksum) / UDP frames are forged byte-for-byte
+ accurately, every AI Spyware Firewall rule (Radio Kill-Switch, Foreground Sideload Allow,
+ Background Exfil Block, & Spyware C2 Port/Payload Quarantine) drops the hammer cleanly, and
+ `net`, `arp-ping`, plus `demo-firewall` behave in `NitrogenSH`!
 
- NOTE: Pengujian hardware live ARP Reply ke router 10.0.2.2 dilakukan langsung di QEMU ARM64.
- FUTURE FIX: Tambah uji TCP 3-way handshake & DNS parser saat Stage-27+ hadir.
-                "Paket valid 100%, spyware C2 langsung ketangkap!"
+ NOTE: Live hardware ARP Reply pings to gateway 10.0.2.2 are battle-tested in QEMU ARM64.
+ FUTURE FIX: Add TCP 3-way handshake & DNS parser tests when Stage-27+ drops.
+                "100% valid wire packets, C2 spyware caught red-handed!"
                                                     - 21/11/2026: RozukenZ
  */
 

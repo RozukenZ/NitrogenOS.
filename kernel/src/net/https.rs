@@ -128,11 +128,11 @@ impl HttpsTls13Channel {
     }
 
     /*
-     CATATAN AUDIT STAGE-81 (CELAH S12 — JANGAN ULANGI PADA PRODUKSI!):
-     `complete_handshake()` versi Stage-75 menerima `server_x25519_pub` langsung tanpa verifikasi
-     rantai sertifikat X.509v3 Root CA -> rentan serangan MITM di Wi-Fi publik!
-     Tetap dipertahankan hanya untuk kompatibilitas backward test Stage-75; seluruh jalur HTTPS
-     produksi WAJIB memakai `complete_handshake_verified()` di bawah ini!
+     STAGE-81 AUDIT NOTE (VULN S12 — DO NOT SHIP IN PROD!):
+     Stage-75 `complete_handshake()` blindly trusted `server_x25519_pub` with ZERO X.509v3 Root CA
+     chain verification — basically handing coffee-shop Wi-Fi MITM attackers a free lunch!
+     Kept strictly for Stage-75 backward test compat; ALL production HTTPS paths MUST call
+     `complete_handshake_verified()` right below!
      */
     /// Completes X25519 + HKDF-SHA256 key schedule using the handshake transcript bytes!
     pub fn complete_handshake(

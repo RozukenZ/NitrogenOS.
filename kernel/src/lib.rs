@@ -38,14 +38,14 @@ use crate::boot::BootInfo;
 pub const KERNEL_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /*
- Jadi Gini ini dibawah ini adalah pusat inisialisasi lintas-arsitektur `nitrogen_kernel_main`.
- Semua subsistem inti (UART, Memory Map + Frame Allocator, AI Security Guard, Budgeted Scheduler,
- Syscall Gate, Paging W^X, dan CoW VFS) diaktifkan secara berurutan di sini sebelum masuk idle loop.
+ Cross-architecture kernel mission control: `nitrogen_kernel_main`.
+ Fires up every core subsystem in order (UART, Memory Map + Frame Allocator, AI Security Guard,
+ Budgeted Scheduler, Syscall Gate, W^X Paging, and CoW VFS) before dropping into the main loop.
 
- NOTE: Saat ini masih berhenti di `arch::halt_loop()` karena belum masuk ke userspace EL0 / Ring-3.
- FUTURE FIX: Setelah Timer IRQ & Higher-Half Paging aktif di Stage-3, ganti `halt_loop()` jadi
-             loop preemptive dispatcher yang menjalankan init daemon & app sandbox pertama!
-                "Cihuuuuy"
+ NOTE: Originally parked at `arch::halt_loop()` before EL0 / Ring-3 userspace went live.
+ FUTURE FIX: Once Timer IRQ & Higher-Half Paging activate in Stage-3, swap `halt_loop()` for a
+             preemptive dispatcher running the init daemon & first app sandbox!
+                "All systems green — time to boot!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -58,15 +58,15 @@ pub fn nitrogen_kernel_main(boot_info: &BootInfo) -> ! {
 
     kprintln!("====================================================");
     /*
-     KODE LAMA STAGE-5 (DIKOMEN BUAT BELAJAR):
+     LEGACY STAGE-5 CODE (KEPT FOR LORE):
      // kprintln!(
      //     "  NitrogenOS Kernel v{} (Stage-5 ELF64 Loader + UI Font + Context Ready)",
      //     KERNEL_VERSION
      // );
      //
-     // KENAPA DIGANTI:
-     // Di Stage-6 semua subsistem sudah menyatu di `NitrogenRuntime` lengkap dengan 4-Level
-     // Page Table Walker (HHDM), assembly context switch x86_64/AArch64, dan ELF .bss zero-fill!
+     // WHY REPLACED:
+     // By Stage-6 every subsystem unified under `NitrogenRuntime` with a 4-Level Page Table
+     // Walker (HHDM), x86_64/AArch64 assembly context switch, and ELF `.bss` zero-fill!
      */
     kprintln!(
         "  NitrogenOS Mobile Kernel v{} (ARM64 Smartphone-First)",
@@ -148,11 +148,11 @@ pub fn nitrogen_kernel_main(boot_info: &BootInfo) -> ! {
                             kind: mm::MemoryKind::Usable,
                         });
                         /*
-                         KODE LAMA STAGE-14..60 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+                         LEGACY STAGE-14..60 CODE (KEPT FOR LORE — DO NOT DELETE!):
                          // length: 8 * 1024 * 1024, // 4 MiB Kernel + 4 MiB Dual EL0 Sandboxes
-                         // KENAPA DIPERLUAS DI STAGE-61:
-                         // 8 MiB Kernel EL1 (`0x4000_0000..0x407F_FFFF`) + 4 MiB Dual EL0 Sandboxes
-                         // (`0x4080_0000..0x40BF_FFFF`) = 12 MiB tercadang rapi sebelum ASID (`0x4100_0000`)!
+                         // WHY EXPANDED IN STAGE-61:
+                         // 8 MiB EL1 Kernel (`0x4000_0000..0x407F_FFFF`) + 4 MiB Dual EL0 Sandboxes
+                         // (`0x4080_0000..0x40BF_FFFF`) = 12 MiB reserved cleanly before ASID (`0x4100_0000`)!
                          */
                         effective_boot.push_region(mm::MemoryRegion {
                             base: mm::PhysAddr::new(mem.base),
@@ -275,19 +275,19 @@ pub fn nitrogen_kernel_main(boot_info: &BootInfo) -> ! {
         );
     }
 
-    // [Catatan Belajar] Sebelumnya boot langsung menampilkan Home Screen tanpa mengunci layar,
-    // sehingga PIN yang sudah disimpan di sektor #12 terlewati saat HP dinyalakan ulang!
-    // Sekarang seperti HP asli (iOS/Android), sistem selalu boot ke Lock Screen terlebih dahulu.
+    // [Dev Note] Earlier builds dumped straight onto the Home Screen unlocked, totally ghosting
+    // the salted Lock PIN persisted in sector #12 across reboots!
+    // Now, like a real phone (iOS/Android), the system ALWAYS boots locked to the Lock Screen first.
     shell::enter_boot_lock_screen();
     kprintln!("[lock] Smartphone boot terkunci (Lock Screen aktif — geser ke atas & masukkan PIN!).");
 
     /*
-     KODE LAMA STAGE-26 (DIKOMEN BUAT BELAJAR):
+     LEGACY STAGE-26 CODE (KEPT FOR LORE):
      // kprintln!("[runtime] Stage-26 True OS ready (ARM64 SMP 4-Core PSCI + VirtIO-Net + AI Firewall + Preemptive EL0)");
      // kprintln!("[boot] Stage-26 Mobile ARM64 ready. Starting NitrogenSH + WFI Interrupt Loop...");
-     // KENAPA DIGANTI:
-     // Di Stage-27 layar HP sudah memakai Double-Buffered Tear-Free Compositor + Smooth Anti-Aliased
-     // Font & Squircle Corners, plus klien UDP DNS RFC-1035 live ke 10.0.2.3 berpelindung AI Firewall!
+     // WHY REPLACED:
+     // By Stage-27 the screen upgraded to a Double-Buffered Tear-Free Compositor + Anti-Aliased
+     // Fonts & Squircle Corners, plus a live RFC-1035 UDP DNS client to 10.0.2.3 behind AI Firewall!
      */
     kprintln!(
         "[runtime] Stage-32 Orange Pi 5 (RK3588S) Flagship OS ready (8-Core big.LITTLE + 8GB RAM + SWAR FHD Liquid Glass + 16-Worker v2)"

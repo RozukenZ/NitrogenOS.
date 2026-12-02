@@ -4,16 +4,15 @@ use crate::mm::paging::VirtAddr;
 use crate::sandbox::{PrivilegeLevel, KERNEL_HIGHER_HALF_START};
 
 /*
- Bagian ini menyiapkan wadah register CPU (`TaskContext`) yang wajib disimpan dan dipulihkan
- setiap kali `SystemClock` memerintahkan perpindahan tugas (context switch), atau saat kernel
- pertama kali menerjunkan aplikasi dari Ring-0/EL1 menuju Ring-3/EL0!
+ CPU register bunker (`TaskContext`) saved and restored every time `SystemClock` demands a
+ context switch — or when the kernel first kicks an app out of Ring-0/EL1 into Ring-3/EL0!
 
- NOTE: Struct `TaskContext` sengaja didesain seragam lintas arsitektur (12 slot GPR callee-saved
-       + IP + SP + status flags) supaya unit test tetap jalan mulus di host, sementara rutin
-       assembly mentah `switch_context_asm` akan ditempel per-target di Stage-6.
- FUTURE FIX: Tambah fungsi naked assembly `switch_context_x86_64` & `switch_context_aarch64`
-             plus lazy FPU/NEON save hanya untuk aplikasi userspace yang butuh SIMD.
-                "Siap terjun ke userspace!"
+ NOTE: `TaskContext` stays uniform across architectures (12 callee-saved GPR slots + IP + SP +
+       status flags) so host unit tests fly cleanly, while raw `switch_context_asm` plugs in
+       per-target in Stage-6.
+ FUTURE FIX: Wire naked assembly `switch_context_x86_64` & `switch_context_aarch64` plus lazy
+             FPU/NEON save only for userspace apps that actually touch SIMD.
+                "Buckle up — dropping into userspace!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -47,15 +46,15 @@ pub struct TaskContext {
     pub stack_pointer: u64,
     pub flags_or_spsr: u64,
     /*
-     URUTAN FIELD LAMA STAGE-5 (DIKOMEN BUAT BELAJAR):
+     LEGACY STAGE-5 FIELD ORDER (KEPT AS A CAUTIONARY TALE):
      // pub privilege: PrivilegeLevel, // (1 byte)
-     // pub saved_gprs: [u64; 12],     // (8-byte aligned -> compiler menyelipkan 7 byte padding!)
+     // pub saved_gprs: [u64; 12],     // (8-byte aligned -> compiler sneaks in 7 padding bytes!)
      //
-     // KENAPA INI BERBAHAYA SAAT DISAMBUNG KE ASSEMBLY CONTEXT SWITCH:
-     // Di `#[repr(C)]`, menaruh field 1-byte (`u8`) sebelum array `u64` bikin compiler
-     // menyisipkan 7 byte padding tersembunyi sehingga offset `saved_gprs` bergeser dari 24
-     // ke 32! Kalau assembly baca `[rdi + 24]`, register CPU bakal ketukar sama sampah padding
-     // dan kernel langsung crash total! Menaruh `privilege` di akhir menghilangkan padding internal.
+     // WHY THIS OBLITERATES ASSEMBLY CONTEXT SWITCHES:
+     // In `#[repr(C)]`, parking a 1-byte `u8` before a `u64` array makes the compiler inject
+     // 7 invisible padding bytes, shifting `saved_gprs` from offset 24 to 32! Assembly reading
+     // `[rdi + 24]` then loads padding garbage straight into live CPU registers — instant kaboom.
+     // Moving `privilege` to the tail kills internal padding dead.
      */
     pub saved_gprs: [u64; 12],
     pub privilege: PrivilegeLevel,
@@ -87,13 +86,12 @@ impl TaskContext {
         }
 
         /*
-         CONTOH BUG KLASIK YANG BIKIN CPU LANGSUNG CRASH DI USERSPACE (DIKOMEN BUAT BELAJAR):
-         // // Langsung terima `stack_top` tanpa cek kelipatan 16 byte!
+         CLASSIC USERSPACE INSTA-CRASH BUG (KEPT FOR ARCHAEOLOGY):
+         // // Blindly accepting `stack_top` without checking 16-byte alignment!
          //
-         // KENAPA INI LANGSUNG MEMICU HARDWARE FAULT:
-         // Di AArch64, hardware CPU akan langsung melemparkan `SP Alignment Fault` jika register
-         // `SP` diakses dalam kondisi tidak kelipatan 16 byte (`stack_top & 0xF != 0`).
-         // Di x86_64, instruksi SSE/ABI userspace (`movaps`) juga langsung General Protection Fault!
+         // WHY SILICON IMMEDIATELY SLAPS YOU WITH A FAULT:
+         // AArch64 fires an `SP Alignment Fault` the instant `SP` is touched unaligned (`& 0xF != 0`).
+         // On x86_64, the first aligned SSE instruction (`movaps`) instantly throws a #GP fault!
          */
         if (stack_top.as_u64() & 0xF) != 0 {
             return Err(ContextError::UnalignedStackPointer);

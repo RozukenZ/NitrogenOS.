@@ -3,17 +3,16 @@
 //! gesture-only bottom bar) and EL1 Hardware Keystore stream cipher encryption/decryption!
 
 /*
- Test suite Stage-14 memastikan tampilan Home Screen HP baru NitrogenOS + Keystore EL1
- semuanya valid 100%:
- 1. `format_clock_hhmm()` memajukan jam digital dengan rapi dari `12:06` sesuai uptime hardware.
- 2. Seluruh 8 ikon APK squircle (`CAMERA`, `NOTES`, `FILES`, `GUARD`, `CRACK`, `EXPLT`, `FREEZE`,
-    `PERMS`) + 4 ikon Dock bawah + gesture bar iOS terpetakan akurat tanpa tombol navigasi Android.
- 3. `keystore::xor_keystream_in_place()` mengenkripsi payload sensitif sehingga tak terbaca mentah
-    di disk, lalu mendekripsinya kembali 100% utuh di EL1!
+ Stage-14 test suite verifying the shiny new NitrogenOS Home Screen + EL1 Keystore are 100% legit:
+ 1. `format_clock_hhmm()` ticks the digital clock cleanly from `12:06` using hardware uptime.
+ 2. All 8 squircle APK icons (`CAMERA`, `NOTES`, `FILES`, `GUARD`, `CRACK`, `EXPLT`, `FREEZE`,
+    `PERMS`) + 4 bottom Dock icons + iOS gesture bar hit-test dead-on with zero legacy nav buttons.
+ 3. `keystore::xor_keystream_in_place()` scrambles sensitive payloads so raw disk snoops see pure
+    garbage, then decrypts them back 100% intact inside EL1!
 
- NOTE: Jalankan `.\scripts\run-qemu-aarch64.ps1` untuk langsung melihat Home Screen flagship barunya!
- FUTURE FIX: Tambah animasi geser halaman app drawer di Stage-15.
-                "Makin cakep & aman!"
+ NOTE: Fire up `.\scripts\run-qemu-aarch64.ps1` to admire the new flagship Home Screen live!
+ FUTURE FIX: Add horizontal page-swipe animation for the app drawer in Stage-15.
+                "Cleaner UI, tighter vault!"
                                                     - 20/11/2026: RozukenZ
  */
 

@@ -69,12 +69,12 @@ fn entering_any_other_app_automatically_closes_all_dynamic_islands() {
     let apps = HomeAppsState::default_groups();
 
     /*
-     KODE LAMA STAGE-50..90 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-50..90 RULE (COMMENTED OUT FOR HISTORY — DO NOT DELETE!):
      // assert_eq!(owner, DynamicIslandOwner::None, "Entering {:?} MUST automatically close ALL Dynamic Islands!", other_app);
-     // KENAPA DIPERBARUI DI STAGE-91 (REQUEST USER):
-     // Dynamic Island Video PiP & Music background kini HARUS tetap berjalan & tampil di aplikasi
-     // non-media mana pun (Camera, Notes, Files, Settings, Guard, Store, Chat, dll.), dan hanya
-     // berganti eksklusif saat user memutar media yang berbeda (Video <-> Music)!
+     // WHY WE NUKED IT IN STAGE-91 (USER REQUEST):
+     // Killing background Music or Video PiP just because you opened Settings was pure villain behavior!
+     // Dynamic Island media MUST stay alive across any non-media app (Camera, Notes, Files, Settings,
+     // Guard, Store, Chat, etc.) and only swap exclusively when you switch media (Video <-> Music)!
      */
     for &other_app in &[
         ActiveApp::Camera,

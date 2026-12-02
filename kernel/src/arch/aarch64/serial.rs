@@ -75,12 +75,12 @@ fn mmio_write(offset: usize, value: u32) {
 /// Ensures both PL011 transmitter and receiver are enabled for early console & `NitrogenSH`.
 pub fn init() {
     /*
-     KODE LAMA STAGE-0..6 (DIKOMEN BUAT BELAJAR):
+     LEGACY STAGE-0..6 CODE (KEPT FOR LORE):
      // mmio_write(UART_CR_OFFSET, CR_UARTEN | CR_TXE);
      //
-     // KENAPA PERLU DITAMBAH `CR_RXE` DI STAGE-7:
-     // Tanpa bit `CR_RXE` (bit 9 pada UARTCR), PL011 hanya bisa mencetak output (TX)
-     // tapi tidak akan pernah menerima karakter ketikan user dari terminal QEMU!
+     // WHY `CR_RXE` HAD TO BE ADDED IN STAGE-7:
+     // Without `CR_RXE` (UARTCR bit 9), PL011 happily yells logs over TX all day
+     // while completely deaf to every keystroke you mash in the QEMU terminal!
      */
     mmio_write(UART_CR_OFFSET, CR_UARTEN | CR_TXE | CR_RXE);
     // Stage-22: Enable PL011 RX & RX-Timeout hardware interrupts (GICv2 SPI #33) to wake CPU from `wfi`!

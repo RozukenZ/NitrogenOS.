@@ -12,15 +12,15 @@ use crate::drivers::virtio::{
 };
 
 /*
- Sekarang layar potret 360x640 NitrogenOS bisa beneran DISENTUH / DIKLIK langsung pakai mouse
- di jendela QEMU Windows! Driver ini membaca paket `virtio_input_event` 8-byte (EV_ABS `0..32767`
- + EV_KEY `BTN_LEFT`/`BTN_TOUCH` + EV_SYN), lalu memetakannya presisi ke koordinat layar HP
- `(0..360, 0..640)` menjadi `TouchInputEvent::TouchDown`!
+ You can now actually POKE and CLICK the 360x640 NitrogenOS portrait screen straight from the
+ QEMU window on Windows! Reads 8-byte `virtio_input_event` packets (`EV_ABS 0..32767` +
+ `EV_KEY BTN_LEFT`/`BTN_TOUCH` + `EV_SYN`) and maps them pixel-accurate onto `(0..360, 0..640)`
+ as clean `TouchInputEvent::TouchDown` events.
 
- NOTE: Menggunakan polling non-blocking di loop `NitrogenSH` supaya ketikan serial & sentuhan
-       layar HP bisa dipakai berbarengan tanpa saling memblokir.
- FUTURE FIX: Pasang IRQ VirtIO-Input di GICv2 SPI + multi-touch pinch/swipe gesture recognizer.
-                "Layar sentuh HP nyala!"
+ NOTE: Non-blocking polling inside the `NitrogenSH` loop so serial typing and touch taps never
+       fight each other for the mic.
+ FUTURE FIX: Wire VirtIO-Input SPI IRQ in GICv2 + multi-touch pinch/swipe gesture recognizer.
+                "Touchscreen is live — poke away!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -107,9 +107,8 @@ impl TouchDecoder {
                     self.moved = false;
                     Some(TouchInputEvent::TouchUp { pointer_id: 0 })
                 } else if self.moved {
-                    // [Catatan Belajar] Sebelumnya `EV_SYN` saat hover/gerak mouse mengembalikan
-                    // `None`, sehingga kursor panah di layar QEMU tidak bisa mengikuti posisi mouse
-                    // laptop sebelum diklik! Sekarang langsung pancarkan `TouchMove` tiap koordinat berubah.
+                    // [Dev Note] Returning `None` on hover `EV_SYN` left the QEMU arrow cursor frozen
+                    // like a deer in headlights until you clicked. Emit `TouchMove` on every coord delta!
                     // } else { None }
                     self.moved = false;
                     Some(TouchInputEvent::TouchMove {
@@ -260,11 +259,11 @@ pub fn poll_touch_event() -> Option<TouchInputEvent> {
                 }
             }
             /*
-             KODE LAMA STAGE-11..35 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
-             // mmio_write32(base, REG_QUEUE_NOTIFY, 0); // dipanggil di DALAM loop untuk tiap sub-paket ABS_X/ABS_Y/EV_SYN!
-             // KENAPA DIGANTI DI STAGE-36:
-             // Memanggil MMIO notify 3x per 1 gerak mouse menyebabkan 3x VM-exit QEMU yang
-             // menumpuk overhead input seiring waktu. Dengan 1x notify batch setelah loop, overhead turun 3x!
+             LEGACY STAGE-11..35 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
+             // mmio_write32(base, REG_QUEUE_NOTIFY, 0); // spammed INSIDE the loop for every ABS_X/ABS_Y/EV_SYN sub-event!
+             // WHY REPLACED IN STAGE-36:
+             // Firing MMIO notify 3x per single mouse twitch caused 3x QEMU VM-exits that piled up input
+             // lag fast. One batched notify after the loop slashes overhead by 3x!
              */
             if recycled {
                 memory_barrier();

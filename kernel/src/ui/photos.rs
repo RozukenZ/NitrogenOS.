@@ -16,11 +16,12 @@ use crate::ui::SystemQuickState;
 
 /*
  Stage-46 Native iOS 26/27 Photos + AI Generative Extend Editor + System Light/Dark Mode!
- Seluruh lukisan foto (termasuk Patung Kuda Marmer Louvre di Aula Lantai Papan Catur Emas yang
- tampil di gambar referensi!), antarmuka AI Extend Outpainting (bingkai sudut + ikon gembok +
- blur emas lembut + tombol kuning `[ Extend ]`), hasil ekstensi layar penuh (`"Your photo has
- been extended."`), serta perpindahan tema **Light Mode / Dark Mode** berjalan 100% bare-metal
- `#![no_std]` integer tanpa heap allocation dan tajam di Full HD `1080x1920 @3x`!
+ Every single procedural masterpiece (including the Louvre Marble Horse Statue in the Golden
+ Checkerboard Hall straight from the reference mockup!), the AI Extend Outpainting UI (crop
+ brackets + lock icon + warm golden blur + gold `[ Extend ]` pill), the seamless full-width
+ extended reveal (`"Your photo has been extended."`), and instant **Light / Dark Mode** switching
+ all run 100% bare-metal `#![no_std]` pure integer with ZERO heap allocations and razor-sharp
+ Full HD `1080x1920 @3x` visuals — no Python ML server harmed in the making!
                                                      - 24/11/2026: RozukenZ
  */
 
@@ -179,12 +180,12 @@ pub struct PhotosAppState {
 impl PhotosAppState {
     pub const fn default_state() -> Self {
         /*
-         KODE LAMA STAGE-46 (LANGSUNG BUKA 1 FOTO EDITOR — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+         LEGACY STAGE-46 CODE (BOOTED STRAIGHT INTO 1 PHOTO EDITOR — KEPT FOR LORE, DO NOT DELETE!):
          // view: PhotosView::Editor,
-         // KENAPA DIGANTI DI STAGE-48:
-         // User meminta halaman awal aplikasi Photos HARUS berupa **kumpulan foto & video**
-         // (`PhotosView::Gallery`) terlebih dahulu — baru saat user mengetuk foto masuk ke AI Editor
-         // atau mengetuk video masuk ke iOS Video Player!
+         // WHY WE CHANGED IT IN STAGE-48:
+         // Dropping users straight into a single photo editor felt like opening a gallery blindfolded.
+         // Photos now lands on the full **Photos & Videos Gallery** (`PhotosView::Gallery`) first —
+         // tap a photo for the AI Editor, or tap a video for the iOS Video Player!
          */
         Self {
             view: PhotosView::Gallery,

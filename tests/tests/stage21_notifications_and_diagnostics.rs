@@ -2,18 +2,18 @@
 //! Live Hardware & Kernel Diagnostics (`ActiveApp::AboutDiagnostics`), and `notifs` / `about` commands!
 
 /*
- Test suite Stage-21 memastikan penutup milestone `v1.0-RC1` berjalan mulus tanpa cacat:
- 1. `GestureRecognizer`: geser turun dari pojok kiri atas (`start_x < 160, start_y <= 64`)
-    memancarkan `SwipeDownNotifications`, terpisah tegas dari pojok kanan atas (`SwipeDownControlCenter`).
- 2. `ActiveApp::NotificationCenter`: merender kartu notifikasi kernel & tombol `CLEAR ALL` / `ABOUT PHONE`.
- 3. `ActiveApp::AboutDiagnostics`: merender ringkasan ARM64, GICv2 IRQ, 11-Worker Fabric, & EL1 Keystore.
- 4. Perintah `notifs` & `about` di `NitrogenSH` lolos dispatch cleanly!
+ Stage-21 test suite locking in the `v1.0-RC1` finale with zero scuffed pixels:
+ 1. `GestureRecognizer`: top-left pull-down (`start_x < 160, start_y <= 64`) fires
+    `SwipeDownNotifications`, strictly quarantined from top-right (`SwipeDownControlCenter`).
+ 2. `ActiveApp::NotificationCenter`: draws kernel alert cards + `CLEAR ALL` / `ABOUT PHONE` buttons.
+ 3. `ActiveApp::AboutDiagnostics`: renders live ARM64, GICv2 IRQ, 11-Worker Fabric, & EL1 Keystore stats.
+ 4. `notifs` & `about` commands in `NitrogenSH` dispatch cleanly!
 
- NOTE: Di QEMU ARM64, geser turun dari pojok kiri atas (atau klik jam di kiri atas Home Screen)
-       untuk membuka Notification Center, lalu ketuk `ABOUT PHONE` untuk melihat diagnostik live!
- FUTURE FIX: Fokus selanjutnya pindah ke lapisan kernel mendalam (per-PID TTBR0, ELF loader nyata dari
-             disk, SMP multi-core PSCI, dan GPU compositor/font vektor)!
-                "Stage-21 v1.0-RC1 lengkap & terverifikasi!"
+ NOTE: In QEMU ARM64, pull down from top-left (or tap the top-left clock on Home) to drop
+       Notification Center, then tap `ABOUT PHONE` for live kernel flexes!
+ FUTURE FIX: Diving into deep kernel trenches next (per-PID TTBR0, real ELF loader from disk,
+             PSCI multi-core SMP, and vector GPU compositor)!
+                "Stage-21 v1.0-RC1 shipped & certified!"
                                                     - 21/11/2026: RozukenZ
  */
 

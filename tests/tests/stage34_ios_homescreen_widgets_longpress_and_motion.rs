@@ -9,16 +9,16 @@
 //! 5. Smooth Swipe-Up Animations for Exiting Apps, Summoning PreviewScreen, & Exiting PreviewScreen!
 
 /*
- Suite uji Stage-34 memverifikasi seluruh pembaruan modern iOS 26 Liquid Glass:
- - HomeScreen modern bebas kotak pembungkus kaku + Clock Widget + persentase baterai di sebelah baterai.
- - Geser mentok kiri membuka daftar Widgets (Clock, Weather, Calendar, Orange Pi 5 Battery, AI Guard).
- - Pindah aplikasi antar tab & Long-Press Pop-Up kecil tepat di samping ikon (`App Info`, `Move`, `Uninstall`).
- - Search Settings ketik bebas lewat Touch QWERTY Keyboard maupun keyboard fisik.
- - Animasi halus Swipe-Up keluar aplikasi, memanggil PreviewScreen, & keluar PreviewScreen!
+ Stage-34 test suite verifying the full iOS 26 Liquid Glass glow-up:
+ - Frameless modern HomeScreen (rigid wrapper box evicted!) + Clock Widget + battery % right next to the icon.
+ - Swiping all the way left slides in the Widgets shelf (Clock, Weather, Calendar, Orange Pi 5 Battery, AI Guard).
+ - Cross-tab app relocation & compact Long-Press Pop-Up right beside the icon (`App Info`, `Move`, `Uninstall`).
+ - Free-typed Settings Search via both Touch QWERTY Keyboard and physical keyboard.
+ - Silky Swipe-Up transitions for exiting apps, summoning PreviewScreen, & dismissing PreviewScreen!
 
- NOTE: Seluruh 35 suite lama tetap 100% lulus tanpa regresi.
- FUTURE FIX: Tambah drag-and-drop ikon langsung lintas tepi layar saat mode goyang (jiggle mode) di Stage-35.
-                "iOS 26 Liquid Glass Home + Widgets Kiri + Long-Press + Animasi Swipe-Up!"
+ NOTE: All 35 prior suites stay 100% green with zero regressions.
+ FUTURE FIX: Add cross-edge icon drag-and-drop in jiggle mode in Stage-35.
+                "iOS 26 Liquid Glass Home + Left Widgets + Long-Press + Silky Swipe-Up!"
                                                     - 23/11/2026: RozukenZ
  */
 

@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/c66c1daa4be5f375\out\stage91_minimize_fix_global_island_audio_focus_and_chat-c66c1daa4be5f375.d: tests\tests\stage91_minimize_fix_global_island_audio_focus_and_chat.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/c66c1daa4be5f375\out\libstage91_minimize_fix_global_island_audio_focus_and_chat-c66c1daa4be5f375.rmeta: tests\tests\stage91_minimize_fix_global_island_audio_focus_and_chat.rs
+
+tests\tests\stage91_minimize_fix_global_island_audio_focus_and_chat.rs:

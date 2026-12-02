@@ -3,20 +3,19 @@
 use crate::drivers::framebuffer::{Color, FramebufferCanvas};
 
 /*
- Biar tampilan NitrogenOS gak lagi kaku kayak terminal debug 8x8 huruf kapital semua,
- modul `font_modern` menghadirkan dua mesin tipografi `#![no_std]` murni integer (0 heap, 0 FPU):
+ Goodbye ALL-CAPS 8x8 debug-terminal vibes! `font_modern` ships two pure-integer `#![no_std]`
+ typography engines (0 heap, 0 FPU, zero excuses):
  1. **Geometric SDF Anti-Aliased Display Clock (`draw_ios_clock`)**:
-    Angka jam besar Lock Screen, Home Screen, & digit keypad PIN digambar langsung dari jarak
-    geometris (*Signed Distance Field* kapsul & elips) dengan anti-aliasing 1-piksel halus!
-    Hasilnya lengkungan angka `0..9` super mulus ala iOS SF Pro Display tanpa kotak piksel!
+    Lock Screen, Home Screen, and PIN keypad digits are sculpted directly from capsule/ellipse
+    Signed Distance Fields with 1px smooth anti-aliasing — silky iOS SF Pro curves with no chunky stairs.
  2. **Proportional Mixed-Case Sans-Serif (`draw_modern_text`)**:
-    Mendukung huruf besar & kecil (`A-Z`, `a-z`, `0-9`, tanda baca) dengan lebar karakter proporsional
-    alami (`i/l` ramping, `m/w` lebar) untuk teks tanggal `"Saturday, Nov 22"`, `"Swipe up to unlock"`,
-    `"Enter Passcode"`, dan label ikon `"Camera"`, `"Notes"`, `"Files"`, `"Shield"`, `"Settings"`!
+    Full `A-Z`, `a-z`, `0-9`, and punctuation with actual proportional kerning (`i/l` skinny, `m/w` chonky)
+    for `"Saturday, Nov 22"`, `"Swipe up to unlock"`, `"Enter Passcode"`, and app labels
+    `"Camera"`, `"Notes"`, `"Files"`, `"Shield"`, `"Settings"`.
 
- NOTE: 100% `#![no_std]` integer, aman di EL1 tanpa menyentuh register FP/NEON.
- FUTURE FIX: Tambah dukungan font vektor outline kustom dari aset `.otf`/bitmap SDF user.
-                "Tipografi halus proporsional ala flagship!"
+ NOTE: 100% integer `#![no_std]`, EL1-safe without ever poking FP/NEON registers.
+ FUTURE FIX: Support custom user `.otf` / SDF outline fonts later.
+                "Flagship proportional typography, no FPU harmed!"
                                                     - 22/11/2026: RozukenZ
  */
 

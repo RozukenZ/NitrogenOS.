@@ -6,18 +6,18 @@
 //! 3. Clean `NitrogenSH` dispatch of `elf-exec` & `demo-preempt`!
 
 /*
- Test suite Stage-24 menguji pemuatan aplikasi ELF64 ARM64 asli dari disk + kesiapan Preemptive EL0:
- 1. `store_demo_elfs_to_nfs2()` menyimpan `indie_app.elf` & `rogue_elf.elf` tersegel AEAD 128-bit
-    ke direktori nyata `/OnMyNitrogen/Downloads` pada `NitrogenFS` v2.
- 2. `load_elf_from_nfs2()` membaca balik, memverifikasi AEAD + header ELF64 `EM_AARCH64` + W^X,
-    dan mengekstrak tepat 6 instruksi `indie_app.elf` & 7 instruksi `rogue_elf.elf`!
- 3. Membalik 1 bit di disk pada `indie_app.elf` langsung ditolak `IntegrityTamperDetected`, dan
-    mengubah flag segmen jadi `PF_W | PF_X` langsung ditolak `WxSegmentForbidden`!
+ Stage-24 test suite proving real ARM64 ELF64 disk loading + Preemptive EL0 readiness:
+ 1. `store_demo_elfs_to_nfs2()` seals `indie_app.elf` & `rogue_elf.elf` with 128-bit AEAD into
+    real `/OnMyNitrogen/Downloads` on `NitrogenFS` v2.
+ 2. `load_elf_from_nfs2()` reads them back, checks AEAD + `EM_AARCH64` ELF64 header + W^X, and
+    extracts the exact 6 instructions of `indie_app.elf` & 7 instructions of `rogue_elf.elf`!
+ 3. Flipping 1 bit on disk in `indie_app.elf` insta-triggers `IntegrityTamperDetected`, and
+    flipping segment flags to `PF_W | PF_X` gets insta-slapped with `WxSegmentForbidden`!
 
- NOTE: Di QEMU ARM64 nyata, ketik `elf-exec` (eksekusi ELF64 dari disk!) dan `demo-preempt`
-       (2 infinite-loop EL0 dipotong paksa & ditukar 4x oleh GICv2 100Hz Timer IRQ!).
- FUTURE FIX: Lanjut ke Stage-25 (`VirtIO-Net` + AI Network Firewall anti-spyware/C2)!
-                "ELF64 dari disk + Preemptive EL0 nyata!"
+ NOTE: In live QEMU ARM64, run `elf-exec` (runs ELF64 straight off disk!) and `demo-preempt`
+       (2 infinite-loop EL0 tasks forcibly chopped & swapped 4x by GICv2 100Hz Timer IRQ!).
+ FUTURE FIX: Onward to Stage-25 (`VirtIO-Net` + AI Network Firewall vs spyware/C2)!
+                "ELF64 straight off disk + real Preemptive EL0!"
                                                     - 21/11/2026: RozukenZ
  */
 

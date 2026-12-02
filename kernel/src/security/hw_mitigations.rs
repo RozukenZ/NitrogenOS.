@@ -1,29 +1,28 @@
-//! Stage-82 (Fase A.3): **ARMv8.1–8.5 Hardware Exploit Mitigations (`PAN`, `PAC`, `BTI`, `MTE`,
+//! Stage-82 (Phase A.3): **ARMv8.1–8.5 Hardware Exploit Mitigations (`PAN`, `PAC`, `BTI`, `MTE`,
 //! `Spectre-BHB`), True Split `TTBR1_EL1` / `TTBR0_EL1` + Strict Hardware W^X, & Fault-Tolerant
 //! `copy_from_user` / `copy_to_user` (`uaccess` `.fixup` Table)**!
 //!
-//! Menutup total **Celah Red-Team S14** dari Audit Pasca-Stage 79:
+//! Slams the door on **Red-Team Vuln S14** from the Post-Stage-79 Audit:
 //! 1. **True Split `TTBR1_EL1` (Kernel Higher-Half) vs `TTBR0_EL1` (User Lower-Half) & KPTI:**
-//!    - Sebelumnya `TCR_EL1` memakai `EPD1 = 1` (identity-mapped tunggal di `TTBR0_EL1`) dan `L2[4..5]`
-//!      memakai `AP_EL0_RW` TANPA `UXN` (= **RWX di level silikon!**).
-//!    - Kini `SplitTtbrConfig` menyiapkan `TCR_EL1` split-VA (`T0SZ=25`, `T1SZ=25`, `EPD1=0`, `A1=0` ASID
-//!      di `TTBR0_EL1`), dan `StrictWxEl0Block` memecah wilayah EL0 ke halaman 4 KiB L3 dengan:
-//!      * Kode EL0: `AP_EL0_RO + PXN=1 + UXN=0` (Readable + Executable ONLY — anti self-modifying shellcode!)
-//!      * Data/Stack EL0: `AP_EL0_RW + PXN=1 + UXN=1` (Readable + Writable ONLY — anti stack/heap execution!)
+//!    - Old setup had `TCR_EL1` with `EPD1 = 1` (single identity map in `TTBR0_EL1`) and `L2[4..5]`
+//!      set to `AP_EL0_RW` WITHOUT `UXN` (= **silicon-level RWX, basically rolling out the red carpet for shellcode!**).
+//!    - Now `SplitTtbrConfig` arms split-VA `TCR_EL1` (`T0SZ=25`, `T1SZ=25`, `EPD1=0`, `A1=0` ASID
+//!      in `TTBR0_EL1`), and `StrictWxEl0Block` slices EL0 into 4 KiB L3 pages with:
+//!      * EL0 Code: `AP_EL0_RO + PXN=1 + UXN=0` (RX only — self-modifying shellcode gets cooked!)
+//!      * EL0 Data/Stack: `AP_EL0_RW + PXN=1 + UXN=1` (RW only — no executing off the stack/heap!)
 //! 2. **ARMv8.1–8.5 Hardware Exploit Mitigations (`HwMitigationController`):**
-//!    - **PAN (Privileged Access Never — ARMv8.1):** `SCTLR_EL1.SPAN=0` sehingga EL1 TIDAK BISA secara
-//!      tidak sengaja men-dereference memori EL0 kecuali di dalam jendela `uaccess`!
-//!    - **PAC (Pointer Authentication — ARMv8.3):** `APIAKey` 128-bit dari `HwTrngEntropyPool` + `EnIA/EnIB`
-//!      (mematikan serangan ROP!)
-//!    - **BTI (Branch Target Identification — ARMv8.5):** `BT0/BT1` + `GP` bit pada halaman kode (mematikan JOP!)
-//!    - **MTE (Memory Tagging Extension — ARMv8.5):** Deteksi kapabilitas `ID_AA64PFR1_EL1.MTE` untuk
-//!      penangkapan hardware *Use-After-Free* & *Buffer Overflow* di EL0!
-//!    - **Spectre-BHB (`CSV2`/`CSV3`):** Loop penghapus *Branch History Buffer* pada transisi `EL0 -> EL1`!
+//!    - **PAN (Privileged Access Never — ARMv8.1):** `SCTLR_EL1.SPAN=0` so EL1 can't accidentally
+//!      dereference EL0 memory outside an explicit `uaccess` window!
+//!    - **PAC (Pointer Authentication — ARMv8.3):** 128-bit `APIAKey` from `HwTrngEntropyPool` +
+//!      `EnIA/EnIB` (ROP chains? Skill issue, rejected!)
+//!    - **BTI (Branch Target Identification — ARMv8.5):** `BT0/BT1` + `GP` bit on code pages (JOP deleted!)
+//!    - **MTE (Memory Tagging Extension — ARMv8.5):** Probes `ID_AA64PFR1_EL1.MTE` for hardware
+//!      *Use-After-Free* & *Buffer Overflow* traps in EL0!
+//!    - **Spectre-BHB (`CSV2`/`CSV3`):** *Branch History Buffer* scrub loop on every `EL0 -> EL1` entry!
 //! 3. **Fault-Tolerant `copy_from_user_checked` / `copy_to_user_checked` (`.fixup` Recovery):**
-//!    - Memvalidasi secara ketat bahwa pointer EL0 berada di lower-half user VA (`USER_VA_MIN..USER_VA_MAX`),
-//!      bebas integer wrap (`ptr.checked_add(len)`), bebas alamat kernel (`>= 0xFFFF_0000_0000_0000` atau
-//!      `0x4000_0000..0x4080_0000`), & menolak pointer tak terpetakan dengan `Err(UaccessError)` tanpa
-//!      pernah memicu EL1 kernel panic!
+//!    - Strictly checks EL0 pointers stay in lower-half user VA (`USER_VA_MIN..USER_VA_MAX`),
+//!      zero integer wrap (`ptr.checked_add(len)`), zero kernel addresses (`>= 0xFFFF_0000_0000_0000`
+//!      or `0x4000_0000..0x4080_0000`), returning `Err(UaccessError)` instead of panic-ing EL1!
 
 use crate::security::crypto_std::GLOBAL_TRNG;
 
@@ -36,9 +35,9 @@ pub const USER_VA_MAX: u64 = 0x0000_007F_FFFF_F000;
 pub const KERNEL_HIGHER_HALF_BASE: u64 = 0xFFFF_FF80_0000_0000;
 
 /*
- KODE LAMA STAGE-82..88 (8 MiB):
+ LEGACY STAGE-82..88 (8 MiB window):
  // pub const KERNEL_PHYS_FORBIDDEN_END: u64 = 0x4080_0000;
- // STAGE-89: Diperluas ke 32 MiB (`0x4200_0000`) mengikuti ekspansi jendela Kernel EL1!
+ // STAGE-89: Bumped to 32 MiB (`0x4200_0000`) as the EL1 kernel window outgrew its tiny apartment!
  */
 /// EL1-only physical identity-mapped kernel RAM range (`0x4000_0000..0x4200_0000`, 32 MiB) forbidden to EL0!
 pub const KERNEL_PHYS_FORBIDDEN_START: u64 = 0x4000_0000;

@@ -15,23 +15,23 @@ use nitrogen_kernel::drivers;
 use nitrogen_kernel::drivers::mobile::MobileSocProfile;
 
 /*
- Nah, pas mau boot beneran di QEMU AArch64 (`-machine virt`), ada 3 jebakan klasik bare-metal:
- 1. Register stack `SP` awalnya 0 -> fungsi Rust langsung crash sebelum UART nyala.
- 2. `CPACR_EL1.FPEN` awalnya 0b00 -> kalau ada instruksi FP/SIMD dari `core`, CPU langsung trap!
- 3. `VBAR_EL1` awalnya 0x0 -> kalau terjadi exception apapun, CPU loncat ke alamat 0x0 dan
-    DIAM SERIBU BAHASA tanpa pesan error sama sekali!
+ Booting bare-metal on QEMU AArch64 (`-machine virt`) hands you 3 classic instant-death traps:
+ 1. `SP` starts at 0 -> Rust prologue faceplants before UART even says hello.
+ 2. `CPACR_EL1.FPEN` starts at 0b00 -> any sneaky FP/SIMD instruction from `core` traps immediately!
+ 3. `VBAR_EL1` starts at 0x0 -> any exception yeets the CPU to 0x0 and gives you the SILENT
+    TREATMENT with zero error output!
 
- Jadi di `_start` AArch64 bawah ini, kita langsung:
- - Mask DAIF & parkir secondary cores,
- - Pasang stack 64 KiB (`SP = __stack_top`),
- - Buka akses `CPACR_EL1.FPEN` (`0x0030_0000`),
- - Pasang tabel vektor nyata `__el1_vector_table` ke `VBAR_EL1` biar tiap exception langsung
-   mencetak `ESR_EL1`, `ELR_EL1`, dan `FAR_EL1` ke serial PL011,
- - Nol-kan `.bss`, lalu masuk `nitrogen_rust_entry()`!
+ So `_start` below immediately:
+ - Masks DAIF & parks secondary cores,
+ - Sets up a 64 KiB stack (`SP = __stack_top`),
+ - Unlocks `CPACR_EL1.FPEN` (`0x0030_0000`),
+ - Installs our real `__el1_vector_table` into `VBAR_EL1` so every trap dumps `ESR_EL1`,
+   `ELR_EL1`, and `FAR_EL1` straight to PL011 serial,
+ - Zeroes `.bss`, then jumps into `nitrogen_rust_entry()`!
 
- NOTE: Tabel vektor saat ini mengarahkan semua 16 slot EL1 ke pelapor diagnostik darurat.
- FUTURE FIX: Pisahkan slot IRQ (offset `0x280`) agar langsung memanggil `SystemClock::on_hardware_tick()`.
-                "Anti hang senyap di QEMU!"
+ NOTE: All 16 EL1 vector slots route to the emergency diagnostic reporter for now.
+ FUTURE FIX: Split the IRQ slot (offset `0x280`) to call `SystemClock::on_hardware_tick()` directly.
+                "No silent QEMU freezes on my watch!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -46,8 +46,8 @@ core::arch::global_asm!(
     "    b _start",             // 0x00: code0 — branch straight to _start
     "    nop",                  // 0x04: code1
     "    .quad 0x00080000",     // 0x08: text_offset (512 KiB)
-    // KODE LAMA STAGE-7..60: ".quad 0x00400000", // 4 MiB image_size (sisa 53 KiB di Stage-60!)
-    // KENAPA DINAIKKAN DI STAGE-61: Relokasi Kernel Ceiling ke 0x4080_0000 (+4 MiB ruang tumbuh!)
+    // LEGACY STAGE-7..60: ".quad 0x00400000", // 4 MiB image_size (only 53 KiB left by Stage-60!)
+    // WHY BUMPED IN STAGE-61: Kernel ceiling moved to 0x4080_0000 (+4 MiB breathing room!)
     "    .quad 0x00800000",     // 0x10: image_size (8 MiB — full EL1 kernel ceiling before 0x4080_0000!)
     "    .quad 0x0000000A",     // 0x18: flags (little-endian, 4K page granule, relocatable)
     "    .quad 0",              // 0x20: res2
@@ -59,22 +59,22 @@ core::arch::global_asm!(
     "_start:",
     // Preserve ARM64 smartphone bootloader DTB pointer passed in `x0` into callee-saved `x19`!
     /*
-     CATATAN BELAJAR ARM64 SMARTPHONE BOOT:
-     // Di versi sebelumnya, baris pertama langsung `mrs x0, mpidr_el1` yang MENIMPA register `x0`!
-     // Padahal standar boot HP ARM64 (Android ABL / U-Boot / QEMU virt) menaruh alamat fisik
-     // Device Tree Blob (.dtb) di `x0`. Jadi sekarang `x0` wajib diselamatkan ke `x19` dulu!
+     ARM64 SMARTPHONE BOOT LORE:
+     // Earlier builds opened with `mrs x0, mpidr_el1`, brutally clobbering `x0` on line 1!
+     // Every ARM64 mobile bootloader (Android ABL / U-Boot / QEMU virt) passes the physical
+     // Device Tree Blob (.dtb) address in `x0`. Rescue `x0` into `x19` FIRST or lose the DTB!
      */
     "    mov x19, x0",
     "    msr daifset, #0xf",
     "    mrs x0, mpidr_el1",
     // Stage-32 RK3588S 8-Core big.LITTLE fix: mask full 8-bit Aff0 (`#0xff`), NOT `#3`!
     /*
-     KODE LAMA STAGE-0..31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-0..31 CODE (KEPT FOR LORE — DO NOT DELETE!):
      // "    and x0, x0, #3",
-     // KENAPA HARUS DIGANTI DI STAGE-32 (8-CORE RK3588S):
-     // Pada 8-core (`-smp 8`), Core #4 memiliki MPIDR Aff0 = 4. Jika di-mask `#3`, `4 & 3 = 0`,
-     // sehingga Core #4 akan ikut masuk `_start` berbarengan dengan Core #0 (race stack!).
-     // Dengan `#0xff`, HANYA Core #0 yang boot utama dan Core #1..#7 parkir aman di `wfe`!
+     // WHY THIS HAD TO DIE IN STAGE-32 (8-CORE RK3588S):
+     // On 8-core (`-smp 8`), Core #4 has MPIDR Aff0 = 4. Masking with `#3` gave `4 & 3 = 0`,
+     // letting Core #4 crash the `_start` party alongside Core #0 (instant stack race carnage!).
+     // With `#0xff`, ONLY Core #0 boots and Cores #1..#7 politely chill in `wfe`!
      */
     "    and x0, x0, #0xff",
     "    cbnz x0, 2f",
@@ -351,10 +351,10 @@ pub extern "C" fn nitrogen_rust_entry(dtb_ptr: usize) -> ! {
         QEMU_VIRT_DTB_ADDR
     };
     /*
-     KODE LAMA STAGE-6..31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-6..31 CODE (KEPT FOR LORE — DO NOT DELETE!):
      // let boot_info = BootInfo::mobile_arm64(resolved_dtb, MobileSocProfile::Arm64MobileVirt);
-     // KENAPA DIGANTI DI STAGE-32:
-     // Target hardware permanen NitrogenOS sekarang adalah **Orange Pi 5 — Rockchip RK3588S**
+     // WHY REPLACED IN STAGE-32:
+     // Permanent silicon target locked to **Orange Pi 5 — Rockchip RK3588S**
      // (8GB LPDDR4/4X, 4x Cortex-A76 2.4GHz + 4x Cortex-A55 1.8GHz, Mali-G610 MP4, NPU 6 TOPS)!
      */
     let boot_info = BootInfo::mobile_arm64(resolved_dtb, MobileSocProfile::RockchipRk3588sOrangePi5);
@@ -362,7 +362,7 @@ pub extern "C" fn nitrogen_rust_entry(dtb_ptr: usize) -> ! {
 }
 
 /*
- KODE LAMA STAGE-0 UNTUK AARCH64 (DIKOMEN BUAT BELAJAR):
+ LEGACY STAGE-0 AARCH64 CODE (KEPT FOR ARCHAEOLOGY):
  // #[no_mangle]
  // #[link_section = ".text.boot"]
  // pub extern "C" fn _start() -> ! {
@@ -371,10 +371,10 @@ pub extern "C" fn nitrogen_rust_entry(dtb_ptr: usize) -> ! {
  //     nitrogen_kernel::nitrogen_kernel_main(&boot_info)
  // }
  //
- // KENAPA INI BISA DIAM SERIBU BAHASA SAAT DI-BOOT DI QEMU AARCH64:
- // Fungsi Rust non-naked langsung memakai stack (`sub sp, sp, #...`) di instruksi pertamanya
- // untuk menyimpan `BootInfo`. Karena QEMU AArch64 `virt` masuk ke ELF dengan `SP = 0`,
- // akses stack pertama langsung memicu synchronous exception sebelum UART sempat inisialisasi!
+ // WHY THIS GAVE YOU DEAD SILENCE ON QEMU AARCH64:
+ // Non-naked Rust functions immediately emit `sub sp, sp, #...` on instruction #1 to stash
+ // `BootInfo`. Since QEMU AArch64 `virt` drops into ELF with `SP = 0`, the very first stack
+ // touch triggered a synchronous fault before UART even woke up!
  */
 
 /// Stage-0 bare-metal entry point for non-AArch64 targets (e.g. `x86_64-unknown-none`).

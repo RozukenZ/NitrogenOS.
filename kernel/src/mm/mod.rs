@@ -2,14 +2,14 @@
 //! Stage-1 bitmap 4 KiB physical frame allocator, and Stage-2 virtual paging (W^X).
 
 /*
- Jadi Gini ini dibawah ini adalah pintu masuk modul Memory Management (`mm`) NitrogenOS.
- Di Stage-2 kita nambahin `paging` di sebelah `frame_allocator` supaya alamat virtual bisa
- dipetakan ke frame fisik sambil langsung menegakkan proteksi W^X (anti shellcode).
+ Front door to NitrogenOS Memory Management (`mm`).
+ Stage-2 pairs `paging` next to `frame_allocator` so virtual addresses map cleanly to physical
+ frames while enforcing strict W^X (shellcode injection strictly denied at the door).
 
- NOTE: Global `Stage2LeafMapper` belum diaktifkan ke CR3/TTBR1_EL1 karena bootloader UEFI/Limine
-       belum dipasang di emulator lokal.
- FUTURE FIX: Bikin `mm::init_virtual_memory()` yang load page table higher-half langsung ke hardware.
-                "Cihuuuuy"
+ NOTE: Global `Stage2LeafMapper` isn't slammed into `CR3`/`TTBR1_EL1` yet before UEFI/Limine
+       boot bring-up lands locally.
+ FUTURE FIX: Wire `mm::init_virtual_memory()` to load higher-half page tables straight into silicon.
+                "Memory fenced, W^X armed!"
                                                     - 20/11/2026: RozukenZ
  */
 

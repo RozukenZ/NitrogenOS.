@@ -3,22 +3,22 @@
 //! card, inline Airplane Mode switch, live Wi-Fi SSID, interactive sub-pages, & FHD 1080x1920 render!
 
 /*
- Suite uji Stage-31 memverifikasi seluruh komponen layar Settings baru sesuai referensi mockup user:
- 1. **Layout Mockup Halaman 1**:
-    - Pill `Icon` atas + Search Bar (Icon Search + Icon Mic + `Search`) + Kartu `Login Account`
-      (avatar lingkaran besar) + tepat 6 baris awal (`Airplane Mode` dgn switch inline, `Wi-Fi` dgn
+ Stage-31 test suite verifying every widget of the new Settings screen against the user's mockup:
+ 1. **Page 1 Mockup Layout**:
+    - Top `Icon` pill + Search Bar (Search icon + Mic icon + `Search`) + `Login Account` card
+      (big round avatar) + exact first 6 rows (`Airplane Mode` with inline switch, `Wi-Fi` with
       `"Nama Wifi"`, `Bluetooth`, `Cellular`, `Personal Hotspot`, `Battery`).
- 2. **Kelengkapan 16 Kategori iOS x Android (3 Halaman)**:
-    - Halaman 1 (6): Airplane Mode, Wi-Fi, Bluetooth, Cellular, Personal Hotspot, Battery.
-    - Halaman 2 (6): Notifications, Sounds & Haptics, Display & Brightness, Wallpaper & Style,
+ 2. **All 16 iOS x Android Categories (3 Pages)**:
+    - Page 1 (6): Airplane Mode, Wi-Fi, Bluetooth, Cellular, Personal Hotspot, Battery.
+    - Page 2 (6): Notifications, Sounds & Haptics, Display & Brightness, Wallpaper & Style,
       Home Screen, General.
-    - Halaman 3 (4): Privacy & Security, Face ID & Passcode, Apps & Background, Developer & System.
- 3. **Pencarian Live (`set_search_query`)**, **Hit-Test Akurat**, **Render Native FHD `1080x1920`**,
-    dan perintah shell **`settings`** + **`settings-search <kata>`**!
+    - Page 3 (4): Privacy & Security, Face ID & Passcode, Apps & Background, Developer & System.
+ 3. **Live Search (`set_search_query`)**, **Laser-Accurate Hit-Testing**, **Native FHD `1080x1920` Render**,
+    plus shell commands **`settings`** & **`settings-search <query>`**!
 
- NOTE: Seluruh 32 suite lama tetap 100% lulus tanpa regresi (`ActiveApp::Perms` tetap utuh!).
- FUTURE FIX: Hubungkan menu `Sounds & Haptics` langsung ke driver `VirtIO-Sound` di Stage-32!
-                "Settings lengkap 16 kategori ala iOS x Android Liquid Glass!"
+ NOTE: All 32 older suites stay 100% green with zero regressions (`ActiveApp::Perms` untouched!).
+ FUTURE FIX: Wire `Sounds & Haptics` straight into the `VirtIO-Sound` driver in Stage-32!
+                "All 16 Settings categories, iOS x Android Liquid Glass drip!"
                                                     - 23/11/2026: RozukenZ
  */
 
@@ -41,14 +41,14 @@ fn settings_app_contains_all_16_ios_and_android_categories_and_filters_live() {
     assert_eq!(st.wifi_ssid(), "Nitrogen-5G");
 
     /*
-     KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-31 PAGINATION (COMMENTED OUT FOR HISTORY — DO NOT DELETE!):
      // assert_eq!(SETTINGS_ROWS_PER_PAGE, 6);
      // assert_eq!(SETTINGS_TOTAL_PAGES, 3);
      // let (p0, pg0, total_p) = st.visible_page_categories();
      // st.scroll_page = 1; ... st.scroll_page = 2; ...
-     // KENAPA DIGANTI DI STAGE-33:
-     // Settings kini memakai **Continuous Vertical Scrolling** (`scroll_y` + `filtered_categories()`)
-     // tanpa pagination Next/Prev Page sehingga seluruh 16 kategori berurutan mulus!
+     // WHY WE NUKED IT IN STAGE-33:
+     // Settings graduated to **Continuous Vertical Scrolling** (`scroll_y` + `filtered_categories()`) —
+     // no more clunky Next/Prev Page buttons, just all 16 categories gliding down like butter!
      */
     let (all, total) = st.filtered_categories();
     assert_eq!(total, 16);
@@ -101,11 +101,11 @@ fn settings_hit_tests_match_mockup_geometry_and_subpage_navigation() {
     let mut st = SettingsAppState::default_state();
 
     /*
-     KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-31 FAKE SEARCH CYCLE (COMMENTED OUT FOR HISTORY — DO NOT DELETE!):
      // assert_eq!(hit_test_settings(&st, 38, 68), Some(SettingsAction::ToggleSearchCycle));
      // assert_eq!(hit_test_settings(&st, 220, 68), Some(SettingsAction::ToggleSearchCycle));
-     // KENAPA DIGANTI DI STAGE-34:
-     // Search Settings kini mode ketik bebas (`FocusSearch` + Touch QWERTY Keyboard + keyboard fisik)!
+     // WHY WE UPGRADED IT IN STAGE-34:
+     // Settings Search now supports real free-typing (`FocusSearch` + Touch QWERTY + physical keyboard)!
      */
     assert_eq!(hit_test_settings(&st, 38, 68), Some(SettingsAction::FocusSearch));
     assert_eq!(hit_test_settings(&st, 82, 68), Some(SettingsAction::ToggleMic));
@@ -143,12 +143,12 @@ fn settings_hit_tests_match_mockup_geometry_and_subpage_navigation() {
     );
 
     /*
-     KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-31 PAGE BUTTONS (COMMENTED OUT FOR HISTORY — DO NOT DELETE!):
      // assert_eq!(hit_test_settings(&st, 310, 602), Some(SettingsAction::NextPage));
      // assert_eq!(hit_test_settings(&st, 50, 602), Some(SettingsAction::PrevPage));
-     // KENAPA DIGANTI DI STAGE-33:
-     // Di `scroll_y = 0`, area `y = 602` adalah baris ke-7 (`Notifications`) yang mengintip,
-     // dan scrolling ke bawah membawa seluruh kategori ke layar!
+     // WHY IT GOT REPLACED IN STAGE-33:
+     // At `scroll_y = 0`, `y = 602` is now row #7 (`Notifications`) peeking up from below —
+     // just scroll down like a normal human to reach the rest!
      */
     assert_eq!(
         hit_test_settings(&st, 180, 602),

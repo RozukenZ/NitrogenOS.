@@ -3,17 +3,17 @@
 use core::arch::asm;
 
 /*
- Di Stage-9 ini Hardware MMU ARM64 kita naik level dari blok raksasa 1 GiB jadi tabel L1 -> L2
- (blok 2 MiB) supaya memori Kernel dan Userspace EL0 beneran terpisah di level SILIKON CPU:
+ Stage-9 ARM64 Hardware MMU leveled up from chonky 1 GiB blocks to L1 -> L2 (2 MiB blocks)
+ so Kernel and EL0 Userspace are actually divorced at the SILICON level:
  - L1[0] (`0x0000_0000..0x3FFF_FFFF`): Device MMIO (PL011, GICv2, fw_cfg) -> EL1 ONLY, PXN+UXN!
- - L1[1] -> menunjuk ke `EARLY_L2_TABLE` (512 x 2 MiB = 1 GiB RAM):
+ - L1[1] -> points to `EARLY_L2_TABLE` (512 x 2 MiB = 1 GiB RAM):
    * L2[0..1] (`0x4000_0000..0x403F_FFFF`, 4 MiB): Kernel + Framebuffer + Stack -> EL1 ONLY (`AP=0b00`, `UXN=1`)!
-   * L2[2]    (`0x4040_0000..0x405F_FFFF`, 2 MiB): **Hardware EL0 Userspace Sandbox** -> `AP_EL0_RW` + **`PXN=1`** (Kernel tidak boleh eksekusi kode user, User boleh eksekusi di sini, User TIDAK BISA baca/tulis Kernel!)
-   * L2[3..255] (`0x4060_0000..0x5FFF_FFFF`): Sisa 506 MiB RAM HP + QEMU DTB -> EL1 ONLY (`AP=0b00`, `UXN=1`)!
+   * L2[2]    (`0x4040_0000..0x405F_FFFF`, 2 MiB): **Hardware EL0 Userspace Sandbox** -> `AP_EL0_RW` + **`PXN=1`** (Kernel can't exec user code, User can exec here, User touches Kernel = instant Data Abort!)
+   * L2[3..255] (`0x4060_0000..0x5FFF_FFFF`): Remaining 506 MiB mobile RAM + QEMU DTB -> EL1 ONLY (`AP=0b00`, `UXN=1`)!
 
- NOTE: Masih identity-mapped pada `TTBR0_EL1` agar integrasi DMA `ramfb` & EL0 demo mulus.
- FUTURE FIX: Pecah tiap sandbox aplikasi jadi `TTBR0_EL1` 4 KiB terpisah per-PID dengan ASID.
-                "Kernel & User terpisah di silikon!"
+ NOTE: Still identity-mapped on `TTBR0_EL1` so `ramfb` DMA & EL0 demos don't throw a tantrum.
+ FUTURE FIX: Split every app sandbox into its own 4 KiB per-PID `TTBR0_EL1` with ASID.
+                "Kernel & User separated in silicon — no custody battles!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -66,48 +66,48 @@ pub unsafe fn enable_early_mmu() {
     (*l1).entries[0] = 0x0000_0000 | UXN | PXN | ACCESS_FLAG | ATTR_IDX_DEVICE | BLOCK_VALID;
 
     /*
-     KODE LAMA STAGE-8 (DIKOMEN BUAT BELAJAR):
+     LEGACY STAGE-8 CODE (KEPT FOR ARCHAEOLOGY):
      // (*l1).entries[1] = 0x4000_0000 | ACCESS_FLAG | SH_INNER_SHAREABLE | ATTR_IDX_NORMAL | BLOCK_VALID;
      //
-     // KENAPA DI-UPGRADE KE TABEL L2 (2 MiB BLOCKS) DI STAGE-9:
-     // Kalau seluruh 1 GiB RAM pakai 1 entry L1 saja, kita gak bisa membedakan mana halaman
-     // Kernel (EL1-only) dan mana halaman Userspace (EL0)! Dengan L2 Table di bawah ini,
-     // hanya blok L2[2] (`0x4040_0000`) yang diberi izin `AP_EL0_RW` + `PXN=1`, sedangkan memori
-     // kernel & MMIO tetap terkunci rapat untuk EL1!
+     // WHY WE UPGRADED TO L2 TABLE (2 MiB BLOCKS) IN STAGE-9:
+     // Shoving an entire 1 GiB of RAM into one L1 entry means the CPU can't tell Kernel (EL1-only)
+     // from Userspace (EL0) apart — basically handing user apps the root keys! With the L2 table
+     // below, only L2[2] (`0x4040_0000`) gets `AP_EL0_RW` + `PXN=1`, while kernel RAM & MMIO stay
+     // locked tight behind EL1 gates.
      */
     for idx in 0..512usize {
         let phys = RAM_BASE + (idx as u64) * BLOCK_2MIB;
         /*
-         KODE LAMA STAGE-9..60 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
-         // if idx == 2 || idx == 3 { // L2[2] 0x4040_0000 & L2[3] 0x4060_0000 (Kernel max hanya 4 MiB!)
-         // KENAPA DIRELOKASI DI STAGE-61:
-         // Akhir ELF kernel sudah mencapai `0x403F_2AA0` (sisa 53 KiB sebelum 0x4040_0000).
-         // Dengan memindahkan Dual EL0 Sandbox ke L2[4] (`0x4080_0000`) & L2[5] (`0x40A0_0000`),
-         // Kernel EL1-only kini memiliki jendela lega 8 MiB (`0x4000_0000..0x407F_FFFF`, +4 MiB ruang napas!),
-         // tetap 4 MiB aman di bawah ASID tables (`0x4100_0000`) & FHD VRAM (`0x4200_0000`)!
+         LEGACY STAGE-9..60 CODE (KEPT FOR LORE — DO NOT DELETE!):
+         // if idx == 2 || idx == 3 { // L2[2] 0x4040_0000 & L2[3] 0x4060_0000 (Kernel capped at 4 MiB!)
+         // WHY RELOCATED IN STAGE-61:
+         // Kernel ELF end crept all the way to `0x403F_2AA0` (53 KiB shy of slamming into 0x4040_0000).
+         // Moving Dual EL0 Sandbox to L2[4] (`0x4080_0000`) & L2[5] (`0x40A0_0000`) gave EL1 Kernel
+         // an 8 MiB window (`0x4000_0000..0x407F_FFFF`, +4 MiB breathing room) while staying 4 MiB
+         // clear of ASID tables (`0x4100_0000`) & FHD VRAM (`0x4200_0000`)!
          */
         /*
-         KODE LAMA STAGE-61..81 (BLOK L2[4..5] RWX TANPA UXN — MELANGGAR STRICT HARDWARE W^X CELAH S14!):
+         LEGACY STAGE-61..81 CODE (L2[4..5] RWX BLOCKS WITHOUT UXN — VIOLATES STRICT W^X CVE S14!):
          // if idx == 4 || idx == 5 {
          //     (*l2).entries[idx] =
          //         phys | PXN | ACCESS_FLAG | SH_INNER_SHAREABLE | AP_EL0_RW | ATTR_IDX_NORMAL | BLOCK_VALID;
          // }
          //
-         // CATATAN AUDIT STAGE-82 (JANGAN ULANGI!):
-         // Memetakan blok 2 MiB EL0 dengan `AP_EL0_RW` tanpa `UXN` membuat seluruh 2 MiB bersifat RWX
-         // (Writable + Executable) di level silikon! Kini L2[4] & L2[5] dipecah menjadi tabel L3 4 KiB
-         // dengan penegakan Strict Hardware W^X: seluruh halaman dimulai `RW + UXN=1 + PXN=1`, dan halaman
-         // kode hanya di-flip menjadi `AP_EL0_RO + UXN=0 + PXN=1` tepat sebelum `eret`!
+         // STAGE-82 AUDIT NOTE (NEVER DO THIS AGAIN!):
+         // RWX pages? Yeah nah, this isn't 1998. Mapping 2 MiB EL0 blocks with `AP_EL0_RW` and no
+         // `UXN` makes the whole 2 MiB Writable + Executable in silicon! Now L2[4] & L2[5] split
+         // into 4 KiB L3 tables enforcing Strict Hardware W^X: pages start `RW + UXN=1 + PXN=1`,
+         // and code pages flip to `AP_EL0_RO + UXN=0 + PXN=1` right before `eret`!
          */
         /*
-         KODE LAMA STAGE-61..88 (EL0 SANDBOX DI L2[4..5] `0x4080_0000` — JENDELA KERNEL HANYA 8 MiB!):
+         LEGACY STAGE-61..88 CODE (EL0 SANDBOX AT L2[4..5] `0x4080_0000` — TINY 8 MiB KERNEL CEILING!):
          // if idx == 4 || idx == 5 { ... }
          //
-         // KENAPA DIPERLUAS DI STAGE-89 (JENDELA KERNEL 8 MiB -> 32 MiB!):
-         // Kernel EL1-only diperluas 4x menjadi **32 MiB penuh (`0x4000_0000..0x41FF_FFFF`, `L2[0..15]`)**!
-         // Dual Hardware EL0 Sandbox Strict-W^X L3 dipindah bersih ke **`L2[88]` (`0x4B00_0000`) &
-         // `L2[89]` (`0x4B20_0000`)**, tepat setelah 32 MiB Media RAM (`0x4900_0000..0x4AFF_FFFF`),
-         // memberi ruang napas +26.9 MiB bebas untuk pertumbuhan kernel!
+         // WHY EXPANDED IN STAGE-89 (8 MiB -> 32 MiB KERNEL CEILING!):
+         // 32 MiB ceiling now, kernel can finally breathe (`0x4000_0000..0x41FF_FFFF`, `L2[0..15]`)!
+         // Dual Hardware EL0 Strict-W^X L3 sandboxes moved cleanly to **`L2[88]` (`0x4B00_0000`) &
+         // `L2[89]` (`0x4B20_0000`)**, right past 32 MiB Media RAM (`0x4900_0000..0x4AFF_FFFF`),
+         // unlocking +26.9 MiB of free headroom for future kernel bloat!
          */
         if idx == 88 || idx == 89 {
             let l3_tbl = if idx == 88 {

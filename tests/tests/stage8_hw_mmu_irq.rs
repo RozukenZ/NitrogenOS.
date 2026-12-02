@@ -1,14 +1,14 @@
 //! Stage-8 integration tests verifying Hardware MMU/GICv2 abstraction hooks & `irq` shell command.
 
 /*
- Test suite Stage-8 memastikan API hardware MMU (`is_hardware_mmu_active`), counter IRQ GICv2
- (`hardware_irq_tick_count`), serta perintah `irq` baru di `NitrogenSH` terintegrasi rapi tanpa
- merusak host test suite!
+ Stage-8 test suite confirming hardware MMU hooks (`is_hardware_mmu_active`), GICv2 IRQ counter
+ (`hardware_irq_tick_count`), and the shiny `irq` command in `NitrogenSH` play nice without
+ blowing up the host test suite!
 
- NOTE: Pengujian nyala fisik `SCTLR_EL1.M=1` & `GICv2 PPI #30` 100Hz diverifikasi langsung di
-       QEMU ARM64 lewat `.\scripts\run-qemu-aarch64.ps1`.
- FUTURE FIX: Tambah simulasi IRQ preemptive context switch antar 2 task EL0 di Stage-9.
-                "MMU + GICv2 100Hz ready!"
+ NOTE: Real bare-metal `SCTLR_EL1.M=1` & 100Hz `GICv2 PPI #30` ignition is verified live in
+       QEMU ARM64 via `.\scripts\run-qemu-aarch64.ps1`.
+ FUTURE FIX: Add preemptive IRQ context-switch tests between 2 EL0 tasks in Stage-9.
+                "MMU + 100Hz GICv2 locked and loaded!"
                                                     - 20/11/2026: RozukenZ
  */
 

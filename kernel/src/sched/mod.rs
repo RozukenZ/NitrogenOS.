@@ -13,21 +13,20 @@ use crate::drivers::mobile::PowerThermalState;
 use crate::security::policy::{BinaryOrigin, ProcessId, ProcessSecurityContext};
 
 /*
- Ini rahasia inti kenapa HP NitrogenOS bisa terasa sehalus & seirit iOS meskipun bebas sideload:
- 1. **Freeze-on-Switch & Instant Resume Tanpa Restart:**
-    Begitu user pindah dari App A ke App B, kalau App A tidak punya izin background, App A
-    LANGSUNG DI-HALT (`TaskState::FrozenPreserved`, 0% CPU!) sambil menyimpan seluruh
-    `TaskContext` (PC, SP, register) + memotong cache RAM berlebih. Saat user balik ke App A,
-    langsung lanjut dari posisi persis terakhir tanpa reload/restart!
+ Secret sauce behind iOS-smooth battery life WITHOUT locking out sideloading:
+ 1. **Freeze-on-Switch & Zero-Restart Instant Resume:**
+    The nanosecond you swipe from App A to App B, if App A lacks background clearance it eats an
+    instant 0% CPU deep-freeze (`TaskState::FrozenPreserved`), stashing its full `TaskContext`
+    (PC, SP, regs) and trimming bloated cache frames. Swipe back -> resumes right where you left off!
  2. **Micro-Quota Background Execution (Opt-In Only):**
-    Hanya app yang diizinkan user (`background_permitted == true`) yang boleh hidup di balik
-    layar — itu pun dicekik ketat dengan `MICRO_BG_CPU_BUDGET` (2 tick) & batas RAM `max_bg_frames`
-    (4 frame) supaya aplikasi foreground yang sedang dibuka tetap 100% mulus tanpa delay!
+    Only explicitly permitted apps (`background_permitted == true`) get to breathe off-screen — and
+    even then on a brutal `MICRO_BG_CPU_BUDGET` (2 ticks) + `max_bg_frames` (4 frames) leash so the
+    foreground app stays silky smooth at zero lag!
 
- NOTE: Transisi context disimpan langsung di TCB (`saved_context: Option<TaskContext>`).
- FUTURE FIX: Tambahkan kompresi halaman RAM (zRAM-lite) untuk app `FrozenPreserved` yang sudah
-             lama tidak dibuka > 30 menit agar kapasitas multitasking makin luas.
-                "Ngebut tanpa delay, hemat RAM maksimal!"
+ NOTE: Context snapshots live right inside the TCB (`saved_context: Option<TaskContext>`).
+ FUTURE FIX: Add lightweight zRAM page compression for `FrozenPreserved` apps idle > 30 min so
+             multitasking scales to absurd levels.
+                "0% CPU background freeze, battery thanks you!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -469,13 +468,13 @@ impl TaskScheduler {
     }
 
     /*
-     Fitur wajib buat OS HP biar baterai irit sekelas iOS: begitu layar HP mati (`screen_on = false`),
-     baterai tinggal <= 20% tanpa cas, atau suhu SoC tembus 43°C, semua aplikasi background langsung
-     dibekukan (`BackgroundThrottled`) — tapi aplikasi foreground & AI Security Guard tetap jalan!
+     Mandatory mobile battery survival mode: screen turns off (`screen_on = false`), battery hits
+     <= 20% unplugged, or SoC bakes past 43°C? Every background app gets cryo-frozen immediately
+     (`BackgroundThrottled`) — while foreground + AI Security Guard stay wide awake!
 
-     NOTE: Belum menyimpan wakeup timer untuk push notification background tertentu.
-     FUTURE FIX: Tambah whitelist push-wakeup singkat (1-2 detik) untuk pesan chat/telepon masuk.
-                    "Baterai awet seharian!"
+     NOTE: Push-notification wakeup timers aren't wired in yet.
+     FUTURE FIX: Whitelist brief 1-2s push wakeups for incoming chats/calls.
+                    "All-day battery, zero background vampires!"
                                                         - 20/11/2026: RozukenZ
      */
 

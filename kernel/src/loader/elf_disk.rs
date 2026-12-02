@@ -10,30 +10,30 @@ use crate::vfs::nitrogenfs::BlockBackend;
 use crate::vfs::nitrogenfs_v2::{NfsDirId, NitrogenFsV2, NFS2_MAX_FILE_BYTES};
 
 /*
- Stage-24 menandai titik balik NitrogenOS dari "kernel dengan array opcode statis" menjadi
- OS sejati yang **menyimpan, membaca, memverifikasi W^X, & mengeksekusi biner ELF64 ARM64 asli
- langsung dari disk `NitrogenFS` v2 (`VirtIO-Blk`)**!
- - `indie_app.elf`: biner sideload bersih (`PF_R | PF_X`, masuk ke `/OnMyNitrogen/Downloads`
-   tersegel AEAD 128-bit!), dibaca dari disk, diparse header ELF64-nya, lalu dijalankan nyata di EL0!
- - `rogue_elf.elf`: biner crack sideload (`PF_R | PF_X`) yang bebas dipasang & dimuat dari disk,
-   lalu begitu mengeksekusi `svc #0` ransomware langsung dilumpuhkan AI Security Guard!
+ Stage-24 marks NitrogenOS's glow-up from "kernel with hardcoded opcode arrays" into a real OS
+ that **persists, reads, W^X-verifies, & executes genuine ARM64 ELF64 binaries straight off
+ `NitrogenFS` v2 (`VirtIO-Blk`) disk**!
+ - `indie_app.elf`: clean sideload (`PF_R | PF_X`, stored in 128-bit AEAD-sealed
+   `/OnMyNitrogen/Downloads`), read from disk, ELF64-parsed, and executed for real in EL0!
+ - `rogue_elf.elf`: cracked sideload (`PF_R | PF_X`) free to install & load from disk — until it
+   fires a ransomware `svc #0` and gets body-slammed on sight by AI Security Guard!
 
- NOTE: Seluruh proses parse & ekstraksi berjalan `#![no_std]` tanpa heap memakai buffer stack.
- FUTURE FIX: Tambah dukungan dynamic linking / `.data` + `.bss` multi-segmen untuk APK ELF penuh!
-                "Aplikasi ELF64 nyata dari disk jalan langsung di EL0!"
+ NOTE: Entire parse & extract pipeline runs `#![no_std]` zero-heap on stack buffers.
+ FUTURE FIX: Add dynamic linking / multi-segment `.data` + `.bss` for full-fat ELF apps!
+                "Real ELF64 binaries off disk, running live in EL0!"
                                                     - 21/11/2026: RozukenZ
  */
 
 /*
- KODE LAMA STAGE-24..60 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-24..60 CODE (KEPT FOR LORE — DO NOT DELETE!):
  // pub const EL0_SLOT_A_ENTRY: u64 = 0x4040_0000;
  // pub const EL0_SLOT_B_ENTRY: u64 = 0x4060_0000;
- KODE LAMA STAGE-61..88 (8 MiB Kernel Window — DIKOMEN BUAT BELAJAR!):
+ LEGACY STAGE-61..88 CODE (8 MiB Kernel Window — KEPT FOR LORE!):
  // pub const EL0_SLOT_A_ENTRY: u64 = 0x4080_0000;
  // pub const EL0_SLOT_B_ENTRY: u64 = 0x40A0_0000;
- // KENAPA DIRELOKASI DI STAGE-89:
- // Kernel EL1 RAM diperluas 4x menjadi 32 MiB (`0x4000_0000..0x41FF_FFFF`, +26.9 MiB free headroom!),
- // sehingga Dual Strict-W^X L3 EL0 Hardware Sandbox dipindah ke L2[88..89] (`0x4B00_0000` & `0x4B20_0000`)!
+ // WHY RELOCATED IN STAGE-89:
+ // EL1 Kernel RAM went 4x to 32 MiB (`0x4000_0000..0x41FF_FFFF`, +26.9 MiB free headroom!),
+ // so Dual Strict-W^X L3 EL0 Hardware Sandboxes packed up for L2[88..89] (`0x4B00_0000` & `0x4B20_0000`)!
  */
 pub const EL0_SLOT_A_ENTRY: u64 = 0x4B00_0000;
 pub const EL0_SLOT_B_ENTRY: u64 = 0x4B20_0000;

@@ -1,21 +1,21 @@
-//! Stage-85 (Fase B.3): **Per-CPU (`TPIDR_EL1`) Preemptive 8-Core big.LITTLE Energy-Aware Scheduler
+//! Stage-85 (Phase B.3): **Per-CPU (`TPIDR_EL1`) Preemptive 8-Core big.LITTLE Energy-Aware Scheduler
 //! (`EasSmpScheduler`) + Blocking `IoMux` (`epoll`-class) + ANR Watchdog + Crash Minidump +
 //! Battery-Aware `BgTaskScheduler`**!
 //!
-//! Menutup celah concurrency & multitasking dari Audit Pasca-Stage 79:
-//! 1. **Per-CPU Kernel Control Block (`PerCpuBlock`, 8 blok untuk Core 0..7 RK3588S di `TPIDR_EL1`)**:
-//!    - Menghapus bug global tunggal `EL1_RETURN_SP`/`EL1_RETURN_LR`! Setiap core punya kernel stack,
-//!      active TID, preempt counter, & per-CPU runqueue independen.
+//! Closes the concurrency & multitasking gaps from the Post-Stage-79 Audit:
+//! 1. **Per-CPU Kernel Control Block (`PerCpuBlock`, 8 blocks for RK3588S Core 0..7 in `TPIDR_EL1`)**:
+//!    - Kills the single-global `EL1_RETURN_SP`/`EL1_RETURN_LR` race-condition nightmare! Every core
+//!      gets its own kernel stack, active TID, preempt counter, & independent runqueue.
 //! 2. **Energy-Aware big.LITTLE Placement (Orange Pi 5 RK3588S)**:
 //!    - `Core 0..3`: **LITTLE `Cortex-A55` @ 1.8 GHz** -> `BackgroundSync`, `UtilityIo`, & thermal-derated tasks.
 //!    - `Core 4..7`: **BIG `Cortex-A76` @ 2.4 GHz** -> `UiInteractive`, `AudioRealtime`, `GameHighPerf`
-//!      (otomatis migrasi ke LITTLE bila suhu SoC `>= 85°C`!).
-//!    - Preemptive `250 Hz` (`4 ms`) timer tick + **SMP Work-Stealing** antar core!
-//! 3. **App Lifecycle Flagship:**
-//!    - **`BlockingIoMux` (`epoll`-class):** Thread tidur `0% CPU` menunggu gabungan FD/Socket/Timer/IPC!
-//!    - **`AnrWatchdog` + `CrashMinidump`:** Tangkap app hang `> 5000 ms` + rekam `ESR/FAR/ELR/SP` + 16-frame backtrace!
-//!    - **`BgTaskScheduler` (iOS `BGTaskScheduler` / Android `WorkManager`):** Hanya izinkan background job
-//!      saat kondisi baterai/charging/Wi-Fi/suhu aman!
+//!      (auto-migrates to LITTLE the moment SoC hits `>= 85°C` — no pocket hand-warmers here!).
+//!    - Preemptive `250 Hz` (`4 ms`) timer tick + cross-core **SMP Work-Stealing**!
+//! 3. **Flagship App Lifecycle:**
+//!    - **`BlockingIoMux` (`epoll`-class):** Thread sleeps at `0% CPU` waiting on any mix of FD/Socket/Timer/IPC!
+//!    - **`AnrWatchdog` + `CrashMinidump`:** Busts UI hangs `> 5000 ms` + snaps `ESR/FAR/ELR/SP` + 16-frame backtrace!
+//!    - **`BgTaskScheduler` (iOS `BGTaskScheduler` / Android `WorkManager`):** Only clears background jobs
+//!      when battery/charging/Wi-Fi/thermal budgets all say green!
 
 use crate::loader::dyn_linker::MAX_BACKTRACE_FRAMES;
 use crate::security::policy::ProcessId;

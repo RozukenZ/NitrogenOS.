@@ -1,13 +1,13 @@
 //! Hardware architecture abstraction layer (`x86_64`, `aarch64`, and host test stub).
 
 /*
- Nah, modul `arch` ini sengaja dibikin terpisah per arsitektur + dikasih `interrupts` dan `timer`
- supaya logika inti kernel (scheduler, security guard, sandbox) gak perlu pusing mikirin bedanya
- instruksi Intel/AMD vs ARM64 di HP.
+ Clean arch-isolation firewall (`x86_64`, `aarch64`, plus `interrupts` & `timer`) so the core
+ kernel (scheduler, AI security guard, sandbox) never has to lose sleep over Intel/AMD vs ARM64
+ instruction quirks.
 
- NOTE: Di host test, `arch::stub` aktif otomatis jadi kita bebas ngejalanin `cargo test` di Windows.
- FUTURE FIX: Tambah submodul `context_switch` (simpan/pulihkan register GPR & SP) untuk x86_64 & ARM64.
-                "Aman sentosa"
+ NOTE: On host tests, `arch::stub` auto-engages so `cargo test` runs happily on Windows.
+ FUTURE FIX: Add `context_switch` (save/restore GPRs & SP) for both x86_64 & ARM64.
+                "Clean separation, zero arch spaghetti!"
                                                     - 20/11/2026: RozukenZ
  */
 

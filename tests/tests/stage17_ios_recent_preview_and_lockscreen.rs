@@ -3,19 +3,19 @@
 //! gestures, bottom opened-APK strip, live RAM used/total bar, and Lock Screen sleep mode!
 
 /*
- Test suite Stage-17 memastikan pengalaman multitasking ala iOS di NitrogenOS berjalan mulus:
- 1. `downsample_to_preview()` menangkap layar asli aplikasi sebelum dibekukan (`360x640` -> `90x144`)
-    dan `render_active_app_with_preview()` melukis preview mini 2x (`180x288`) di tengah layar
-    Recent Apps lengkap dengan barisan ikon APK bawah + meteran `RAM USED / TOTAL RAM`.
- 2. `GestureRecognizer::on_up_with_context()`: mengenali `SwipeUpToSwitcher`, `SwipeLeft`,
-    `SwipeRight`, dan `SwipeUpCard` (geser kartu ke atas untuk menutup app & membebaskan RAM!).
- 3. Lock Screen (`ActiveApp::LockScreen`): mengetuk Dynamic Island di Home Screen atau perintah
-    `lock` di `NitrogenSH` menampilkan layar kunci dengan kebijakan hemat daya tidur!
+ Stage-17 test suite confirming our iOS-grade multitasking glides like butter:
+ 1. `downsample_to_preview()` snaps the app's live screen right before freeze (`360x640` -> `90x144`)
+    and `render_active_app_with_preview()` blits a crisp 2x mini preview (`180x288`) onto Recent Apps
+    alongside the bottom APK strip + `RAM USED / TOTAL RAM` gauge.
+ 2. `GestureRecognizer::on_up_with_context()`: nails `SwipeUpToSwitcher`, `SwipeLeft`, `SwipeRight`,
+    and `SwipeUpCard` (yeet the card upward to murder the app & reclaim RAM!).
+ 3. Lock Screen (`ActiveApp::LockScreen`): tapping Dynamic Island on Home Screen or running `lock`
+    in `NitrogenSH` drops straight into sleep-mode Lock Screen!
 
- NOTE: Di QEMU ARM64, coba buka `CAMERA`, jepret Shutter 2x, lalu geser ke atas dari pill bawah
-       (atau dari Home Screen geser ke atas!) untuk melihat preview asli kamera sebelum dibekukan!
- FUTURE FIX: Tambah enkripsi kunci PIN/biometrik saat membuka Lock Screen di Stage-18.
-                "Recent Apps + live preview + RAM bar persis flagship!"
+ NOTE: In QEMU ARM64, open `CAMERA`, snap 2 shots, then swipe up from the bottom pill (or from Home)
+       to see the real pre-freeze camera snapshot staring right back at you!
+ FUTURE FIX: Add PIN/biometric key unlock for Lock Screen in Stage-18.
+                "Recent Apps + live previews + RAM bar = pure flagship energy!"
                                                     - 20/11/2026: RozukenZ
  */
 

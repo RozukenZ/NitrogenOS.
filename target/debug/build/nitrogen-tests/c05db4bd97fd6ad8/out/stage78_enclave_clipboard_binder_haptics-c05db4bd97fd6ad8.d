@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/c05db4bd97fd6ad8\out\stage78_enclave_clipboard_binder_haptics-c05db4bd97fd6ad8.d: tests\tests\stage78_enclave_clipboard_binder_haptics.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/c05db4bd97fd6ad8\out\libstage78_enclave_clipboard_binder_haptics-c05db4bd97fd6ad8.rmeta: tests\tests\stage78_enclave_clipboard_binder_haptics.rs
+
+tests\tests\stage78_enclave_clipboard_binder_haptics.rs:

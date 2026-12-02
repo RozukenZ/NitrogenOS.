@@ -9,10 +9,10 @@
 pub const N7_KIT_ABI_VERSION: u32 = 0x0001_0000;
 
 /*
- CATATAN AUDIT STAGE-87 (BATAS LAMA 64 PERINTAH / 32 BYTE TEKS — JANGAN DIPAKAI UNTUK APP BESAR!):
- `MAX_AURA_CMDS = 64` & `MAX_AURA_TEXT_LEN = 32` dipertahankan untuk kompatibilitas Aura UI v1
- (Stage-55..86). Seluruh aplikasi modern (Chat, Browser, Store, Feed) WAJIB memakai
- **`aura_ui::v2::AuraShmDisplayStream`** (Shared-Memory buffer dinamis tanpa batas 64 cmd / 32B teks!).
+ STAGE-87 AUDIT NOTE (LEGACY 64-CMD / 32-BYTE TEXT CAP — DO NOT USE FOR REAL APPS!):
+ `MAX_AURA_CMDS = 64` & `MAX_AURA_TEXT_LEN = 32` survive strictly for Aura UI v1 (Stage-55..86)
+ backward compat. Every modern app (Chat, Browser, Store, Feeds) MUST use
+ **`aura_ui::v2::AuraShmDisplayStream`** — dynamic Shared-Memory stream with ZERO 64-cmd / 32B chokeholds!
  */
 /// Maximum commands per single-frame `AuraDisplayList` (Aura UI v1 compact fixed buffer).
 pub const MAX_AURA_CMDS: usize = 64;

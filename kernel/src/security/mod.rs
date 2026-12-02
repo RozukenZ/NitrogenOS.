@@ -18,14 +18,14 @@ pub mod permissions;
 pub mod policy;
 
 /*
- KODE LAMA STAGE-0..79 (SPINLOCK BIASA NON-IRQ-SAFE — RISIKO ISR DEADLOCK CELAH S14!):
+ LEGACY STAGE-0..79 (PLAIN NON-IRQ-SAFE SPINLOCK — ISR DEADLOCK SPEEDRUN, VULN S14!):
  // use crate::sync::SpinLock;
  // static GLOBAL_SECURITY_GUARD: SpinLock<AiSecurityGuard<BootstrapNeuralPolicy>> = ...;
  // static GLOBAL_PERMISSIONS: SpinLock<permissions::PermissionTable> = ...;
  //
- // CATATAN AUDIT STAGE-82 (JANGAN ULANGI!):
- // Lock keamanan global yang dapat disentuh dari syscall/IRQ wajib memakai `IrqSpinLock`
- // agar `DAIF.I` di-mask selama critical section (0% risiko self-deadlock!).
+ // STAGE-82 AUDIT NOTE (NEVER DO THIS AGAIN!):
+ // Any global security lock touched by syscalls/IRQs MUST use `IrqSpinLock` so `DAIF.I`
+ // stays masked in the critical section — 0% self-deadlock, 100% sanity.
  */
 use crate::sync::IrqSpinLock;
 
@@ -246,13 +246,13 @@ pub fn can_write_protected_path(pid: ProcessId, domain: ProtectedPathClass) -> b
 
 /*
  Stage-18: Live Threat Quarantine History Ring-Buffer + Persistent EL1 PIN Vault State!
- Menyimpan 4 serangan terakhir yang berhasil di-Halt/Purge (PID, label ancaman, file CoW pulih)
- untuk ditampilkan langsung di layar `AI GUARD` & perintah `guard`, plus memverifikasi & menyimpan
- PIN 4-digit layar kunci dalam bentuk hash tersalt di sektor #12 `VirtIO-Blk`.
+ Keeps the last 4 clapped threats (PID, threat tag, CoW-restored files) ready for the `AI GUARD`
+ screen & `guard` command, plus stores/verifies the 4-digit lock PIN as a salted hash on
+ `VirtIO-Blk` sector #12.
 
- NOTE: Ring-buffer statis 4 entri (`no_std`, nol heap) + fallback default PIN `2026` bila belum di-set.
- FUTURE FIX: Tambah enkripsi log karantina ke sektor disk persisten agar audit keamanan tahan reboot.
-                "Riwayat ancaman transparan, PIN aman!"
+ NOTE: Static 4-slot ring buffer (`no_std`, zero heap) + fallback default PIN `2026` until set.
+ FUTURE FIX: Encrypt quarantine logs to persistent disk so receipts survive reboots.
+                "Receipts transparent, PIN bulletproof!"
                                                     - 20/11/2026: RozukenZ
  */
 

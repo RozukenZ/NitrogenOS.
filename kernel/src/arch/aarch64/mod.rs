@@ -13,23 +13,23 @@ use core::arch::asm;
 pub const ARCH_NAME: &str = "aarch64-unknown-none";
 
 /*
- Jadi Gini ini dibawah ini adalah inisialisasi awal khusus ARM64 (target utama HP/Mobile).
- Modul `vectors` (VBAR_EL1) sudah siap di Stage-2 buat nampung tabel exception EL1.
+ Early bring-up specifically for ARM64 (our primary mobile target).
+ The `vectors` (`VBAR_EL1`) module is staged from Stage-2 to host the EL1 exception table.
 
- NOTE: `vectors::load_vbar_el1()` belum dipanggil otomatis sebelum stub assembly 16 slot terisi.
- FUTURE FIX: Pasang EL1 vector stubs + GICv2/GICv3 & ARM Generic Timer di Stage-3.
-                "Cihuuuuy"
+ NOTE: `vectors::load_vbar_el1()` isn't auto-called until all 16 assembly stubs are populated.
+ FUTURE FIX: Wire EL1 vector stubs + GICv2/GICv3 & ARM Generic Timer in Stage-3.
+                "Let's cook!"
                                                     - 20/11/2026: RozukenZ
  */
 pub fn early_init() {
     serial::init();
     /*
-     KODE YANG BELUM BOLEH DIAKTIFKAN DULU (DIKOMEN BUAT BELAJAR):
+     FORBIDDEN EARLY-BOOT SPELL (COMMENTED OUT FOR SCIENCE):
      // unsafe { asm!("msr daifclr, #0xf", options(nomem, nostack)); }
      //
-     // KENAPA ERROR / CRASH KALAU DINYALAKAN SEKARANG:
-     // Membuka mask DAIF sebelum `VBAR_EL1` diisi tabel vektor executable bakal bikin
-     // CPU ARM64 lompat ke alamat `0x0` (instruksi nol / undefined) saat IRQ pertama masuk!
+     // WHY UNCOMMENTING THIS INSTANTLY NUKE-CRASHES THE KERNEL:
+     // Unmasking DAIF before `VBAR_EL1` points to an executable vector table sends the ARM64 CPU
+     // yeeting straight to address `0x0` (undefined zeroes) the millisecond the first IRQ hits!
      */
 }
 
@@ -100,12 +100,12 @@ pub fn enable_hardware_mmu_and_timer() -> bool {
         mmu::enable_early_mmu();
     }
     /*
-     KODE LAMA STAGE-8..40 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
-     // gic::init_timer_irq(100); // 100 Hz = 10 ms per wake-up `wfi` (terlalu kasar buat touch/drag!)
-     // KENAPA DINAIKKAN KE 250 Hz DI STAGE-41:
-     // Loop sentuh `virtio_touch` & pacing animasi memakai `wfi` (0% CPU). Di 100 Hz (10 ms),
-     // input drag & animasi 16 ms terkuantisasi ke kelipatan 10-20 ms sehingga terasa patah-patah!
-     // Di 250 Hz (4 ms/tick), input kursor & animasi pegas 2.5x lebih presisi namun tetap hemat CPU `wfi`!
+     LEGACY STAGE-8..40 CODE (KEPT FOR LORE — DO NOT DELETE!):
+     // gic::init_timer_irq(100); // 100 Hz = 10 ms per `wfi` wake-up (way too crunchy for touch/drag!)
+     // WHY BUMPED TO 250 Hz IN STAGE-41:
+     // The `virtio_touch` loop & animation pacing nap on `wfi` (0% CPU). At 100 Hz (10 ms),
+     // 16 ms frames & drag input got quantized into clunky 10-20 ms chunks!
+     // At 250 Hz (4 ms/tick), cursor & spring animations feel 2.5x snappier while still napping on `wfi`!
      */
     gic::init_timer_irq(250);
     mmu::is_mmu_enabled()

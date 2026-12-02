@@ -3,17 +3,17 @@
 //! real package wipe, and IPC UI notification).
 
 /*
- Jadi Gini ini dibawah ini adalah simulasi skenario nyata penuh NitrogenOS dari hulu ke hilir:
- - User bebas sideload 2 aplikasi (`com.indie.notes` yg bersih & `com.crack.free_pro` yg ternyata
-   nyembunyiin ransomware).
- - Aplikasi bersih jalan lancar + kirim IPC tanpa hambatan.
- - Aplikasi crack begitu nyerang foto user langsung di-Halt, fotonya di-rollback utuh 100%,
-   paket aplikasinya dihapus paksa dari PackageRegistry (gak bisa dibuka ulang!), dan sistem
-   mengirim pesan IPC `PurgeCompleted` ke UI!
+ Full end-to-end NitrogenOS drama simulation, from sideload to exorcism:
+ - User freely sideloads 2 apps (`com.indie.notes` = wholesome angel, `com.crack.free_pro` = Trojan
+   carrying ransomware in a trench coat).
+ - The clean app runs smooth and chats over IPC with zero drama.
+ - The moment the cracked app touches user photos, it gets insta-halted, photos roll back 100%
+   bit-for-bit, its package gets nuked from PackageRegistry (no respawn allowed!), and the kernel
+   beams a `PurgeCompleted` IPC flex straight to the UI!
 
- NOTE: Semua masih berjalan di host test harness (`cargo test -p nitrogen-tests`).
- FUTURE FIX: Pasang uji end-to-end serupa di dalam QEMU x86_64 & AArch64 setelah Stage-4.
-                "Cihuuuuy"
+ NOTE: Still running on the host test harness (`cargo test -p nitrogen-tests`).
+ FUTURE FIX: Run this exact courtroom drama inside QEMU x86_64 & AArch64 after Stage-4.
+                "Sideload freely, purge ruthlessly!"
                                                     - 20/11/2026: RozukenZ
  */
 

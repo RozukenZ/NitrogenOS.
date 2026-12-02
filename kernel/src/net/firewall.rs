@@ -4,20 +4,20 @@ use crate::net::{OutboundPacketMeta, ETHERTYPE_ARP};
 use crate::security::policy::{BinaryOrigin, ProcessId};
 
 /*
- Ini dia jawaban untuk celah keamanan #6 (Spyware / Pencuri OTP / Trojan C2 di jaringan):
- Setiap paket keluar yang mencoba melintas ke `virtio_net` wajib melewati pemeriksaan O(1)
- super ringan di `NetworkFirewall::inspect_outbound()`:
- 1. **Airplane / Radio-Off Kill Switch**: Jika Wi-Fi & 5G mati, semua paket app langsung ditolak!
- 2. **Kebebasan Sideload Foreground**: App sideload normal di foreground (HTTPS 443, DNS 53, NTP 123,
-    atau ARP sistem) langsung **ALLOWED** dengan 0 delay!
- 3. **Blokir Exfiltration Diam-Diam di Background**: App yang tidak punya izin `NetworkBackground`
-    (terutama app crack/unsigned!) tidak boleh mengirim paket diam-diam saat di background!
- 4. **Deteksi Port C2 / Reverse Shell (`4444`, `1337`, `6667`, `31337`)**: Langsung divonis
-    **`HaltAndQuarantineSpyware`** — blokir paket + catat ke Quarantine Log AI Security Guard!
+ Direct smackdown for security gap #6 (Spyware / OTP stealers / Trojan C2 phoning home):
+ Every outbound packet heading for `virtio_net` passes an O(1) bouncer check in
+ `NetworkFirewall::inspect_outbound()`:
+ 1. **Airplane / Radio-Off Kill Switch**: Wi-Fi & 5G off? Every app packet hits a brick wall!
+ 2. **Foreground Sideload Freedom**: Sideload all you want — legit foreground traffic (HTTPS 443,
+    DNS 53, NTP 123, system ARP) cruises through **ALLOWED** at zero latency!
+ 3. **Silent Background Exfil Block**: No `NetworkBackground` clearance (especially cracked/unsigned
+    apps)? Zero sneaky background phoning home allowed — FAFO at runtime!
+ 4. **C2 / Reverse-Shell Port Trap (`4444`, `1337`, `6667`, `31337`)**: Instant verdict
+    **`HaltAndQuarantineSpyware`** — packet dropped + perp logged straight to AI Guard Quarantine!
 
- NOTE: Murni perbandingan integer O(1) tanpa heap atau regex berat — ramah baterai HP!
- FUTURE FIX: Tambah inspeksi SNI TLS & daftar reputasi domain DNS real-time di Stage-26+.
-                "Spyware pencuri OTP & C2 mati kutu di gerbang TX!"
+ NOTE: Pure O(1) integer checks, zero heap, zero bloated regex — battery stays happy!
+ FUTURE FIX: Add TLS SNI inspection & live DNS reputation filtering in Stage-26+.
+                "OTP stealers & C2 beacons get ratio'd at the TX gate!"
                                                     - 21/11/2026: RozukenZ
  */
 

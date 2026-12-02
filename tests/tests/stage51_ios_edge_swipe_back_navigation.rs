@@ -1,4 +1,4 @@
-//! Stage-51 Integration Tests: Pure iOS-Style Left-Edge Swipe-Back (`kiri -> kanan`)
+//! Stage-51 Integration Tests: Pure iOS-Style Left-Edge Swipe-Back (`left -> right`)
 //! Across ALL NitrogenOS Apps (Zero Back Buttons + Live Emerging Glass Edge Pill + Stay on App Root)!
 
 use nitrogen_kernel::audio::MusicViewMode;

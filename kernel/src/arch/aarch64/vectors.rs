@@ -3,16 +3,16 @@
 use core::arch::asm;
 
 /*
- Jadi Gini ini dibawah ini adalah fondasi Exception Vector Table untuk AArch64 (ARM64) di level
- EL1 (Kernel Mode). Di ARM64, alamat tabel vektor wajib 2048-byte aligned (11 bit bawah harus 0),
- kalau nggak aligned nanti register `VBAR_EL1` mengabaikan bit bawah dan lompat ke alamat nyasar!
+ Foundation for the AArch64 EL1 (Kernel Mode) Exception Vector Table.
+ ARM64 demands 2048-byte alignment (bottom 11 bits MUST be zero) — misalign it and `VBAR_EL1`
+ silently chops off the low bits and yeets your CPU into random memory on the first trap!
 
- NOTE: Ini baru menyediakan descriptor layout 2 KiB-aligned dan fungsi `load_vbar_el1`.
-       Entry assembly `b handler` untuk 16 slot (Sync/IRQ/FIQ/SError x 4 exception levels)
-       akan dipasang bareng ARM Generic Timer di Stage-3.
- FUTURE FIX: Tambah blok `.balign 0x80` global_asm! vector stubs + baca `ESR_EL1`/`FAR_EL1`
-             biar trap ARM64 langsung masuk ke `arch::interrupts::handle_exception()`.
-                "Cihuuuuy"
+ NOTE: Provides the 2 KiB-aligned descriptor layout and `load_vbar_el1`.
+       The 16 assembly `b handler` slots (Sync/IRQ/FIQ/SError x 4 exception levels) land
+       alongside the ARM Generic Timer in Stage-3.
+ FUTURE FIX: Add `.balign 0x80` `global_asm!` vector stubs + read `ESR_EL1`/`FAR_EL1`
+             so ARM64 traps route straight into `arch::interrupts::handle_exception()`.
+                "Align to 2 KiB or wake up in EL1 Abort purgatory!"
                                                     - 20/11/2026: RozukenZ
  */
 

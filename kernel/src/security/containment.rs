@@ -3,13 +3,13 @@
 use crate::security::policy::{BinaryOrigin, ProcessId, ProtectedPathClass, ThreatClass};
 
 /*
- KODE LAMA STAGE-0..79 (TABEL HALT & PURGE HANYA 64 SLOT — RENTAN DENIAL-OF-CONTAINMENT CELAH S7!):
+ LEGACY STAGE-0..79 (64-SLOT HALT & PURGE TABLE — DENIAL-OF-CONTAINMENT SPEEDRUN, VULN S7!):
  // pub const MAX_HALTED_TASKS: usize = 64;
  // pub const MAX_PURGE_QUEUE: usize = 64;
  //
- // CATATAN AUDIT STAGE-80 (JANGAN ULANGI!):
- // Jika 64 PID sempat di-halt dan tidak pernah di-reclaim, `halt_task()` gagal menghentikan malware ke-65!
- // Kini kapasitas diperluas 4x ke 256 slot + tersedia `reclaim_purged_pid()` untuk reklamasi PID mati!
+ // STAGE-80 AUDIT NOTE (DO NOT REPEAT!):
+ // If 64 PIDs got halted and never reclaimed, `halt_task()` just shrugged and let malware #65 walk right in!
+ // Now bumped 4x to 256 slots + `reclaim_purged_pid()` recycles dead PIDs — jail's never full!
  */
 /// Maximum concurrently halted malicious tasks tracked in the fixed-size kernel table.
 pub const MAX_HALTED_TASKS: usize = 256;

@@ -592,12 +592,12 @@ impl AppEcosystemRegistry {
         origin: BinaryOrigin,
     ) -> Result<InstalledAppBundle, AppBundleError> {
         /*
-         KODE LAMA STAGE-53..74 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         LEGACY STAGE-53..74 CODE (KEPT FOR ARCHAEOLOGY — DO NOT DELETE!):
          // let (manifest, _elf) = AppBundleManifest::parse_and_verify(blob)?;
-         // KENAPA DIGANTI DI STAGE-75:
-         // `AppBundleManifest::parse_and_verify` hanya menerima `NAPP v1`. Dengan memakai
-         // `AppBundleV2::parse_and_verify(blob)?`, `AppEcosystemRegistry` kini mendukung instalasi
-         // langsung baik bundel lama `NAPP v1` maupun bundel multi-aset modern `NAPP v2` dari Store!
+         // WHY UPGRADED IN STAGE-75:
+         // `AppBundleManifest::parse_and_verify` only spoke `NAPP v1`. Switching to
+         // `AppBundleV2::parse_and_verify(blob)?` lets `AppEcosystemRegistry` swallow both
+         // legacy `NAPP v1` and modern multi-asset `NAPP v2` Store bundles in one gulp!
          */
         let manifest = AppBundleV2::parse_and_verify(blob)?.manifest;
         if self.find_by_bundle_id(manifest.bundle_id()).is_some() {

@@ -6,19 +6,19 @@
 //! 4. PIN-derived EL1 Vault Session Key unlock & zero-scrub on lock!
 
 /*
- Test suite Stage-22 menguji 4 perbaikan sistem inti pasca audit arsitektur:
- 1. `IrqSpinLock`: mengunci & melepaskan eksklusif tanpa deadlock (menjaga IRQ mask RAII).
- 2. `keystore` AEAD 128-bit: mengubah 1 bit saja di ciphertext, tag, atau nomor sektor langsung
-    ditolak `aead_open_sector() == false` secara *constant-time*.
- 3. `NitrogenFS` AEAD: kerusakan/manipulasi 1 bit mentah pada disk menghasilkan
-    `Err(BlkError::IntegrityTamperDetected)` lalu `rollback_user_files()` memulihkannya otomatis!
- 4. PIN Vault Session Key: terkunci & nol di awal -> terbuka otomatis saat `verify_lock_pin`
-    sukses -> langsung dihapus nol kembali saat `lock_and_scrub_vault()` dipanggil!
+ Stage-22 test suite proving 4 post-audit kernel hardening upgrades actually hold the line:
+ 1. `IrqSpinLock`: exclusive lock/unlock with zero deadlocks (RAII IRQ mask protection).
+ 2. 128-bit `keystore` AEAD: flipping even 1 measly bit in ciphertext, tag, or sector ID gets
+    insta-rejected (`aead_open_sector() == false`) in *constant-time*.
+ 3. `NitrogenFS` AEAD: 1-bit raw disk tampering trips `Err(BlkError::IntegrityTamperDetected)`,
+    and `rollback_user_files()` snaps it right back automatically!
+ 4. PIN Vault Session Key: starts locked & zeroed -> unlocks on valid `verify_lock_pin` ->
+    gets memory-nuked back to zeros the moment `lock_and_scrub_vault()` fires!
 
- NOTE: Di QEMU ARM64 nyata, ketik `power` atau `irq` untuk melihat counter nyata ARM64 `WFI`
-       low-power sleeps & PL011 UART0 RX IRQ #33!
- FUTURE FIX: Per-PID 4 KiB `TTBR0_EL1` page tables + multi-block `NitrogenFS` v2 di Stage-23!
-                "Zero busy-wait WFI + anti-deadlock + AEAD 128-bit!"
+ NOTE: In live QEMU ARM64, run `power` or `irq` to watch real ARM64 `WFI` nap counters & PL011
+       UART0 RX IRQ #33 in action!
+ FUTURE FIX: Per-PID 4 KiB `TTBR0_EL1` page tables + multi-block `NitrogenFS` v2 in Stage-23!
+                "Zero busy-wait WFI + deadlock-proof + 128-bit AEAD!"
                                                     - 21/11/2026: RozukenZ
  */
 

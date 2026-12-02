@@ -1,15 +1,15 @@
-//! Stage-81 (Fase A.2): **Industry-Standard Cryptography, Hardware TRNG Pool, RFC 8439 ChaCha20-Poly1305
+//! Stage-81 (Phase A.2): **Industry-Standard Cryptography, Hardware TRNG Pool, RFC 8439 ChaCha20-Poly1305
 //! Sector AEAD, Memory-Hard Argon2id PIN KDF, ASN.1 DER X.509v3 TLS Chain + Pinning, & Verified Boot**!
 //!
-//! Menutup total **Celah Red-Team S8–S13** dari Audit Pasca-Stage 79:
-//! - **S8 (`DEVICE_MASTER_KEY` Statis di ROM):** `HwTrngEntropyPool` + `seal_sector_chacha20_poly1305()`
-//!   memakai kunci perangkat unik 256-bit dari TRNG hardware / Enclave (ZERO static master key!).
-//! - **S9 (Private Key di ROM):** Klien hanya menyimpan 32-byte Ed25519 Public Key untuk Store & Verified Boot!
-//! - **S10 (Custom 8-Round ARX + PIN `10 ms` Brute-Force + Weak RNG):** Diganti penuh dengan **RFC 8439
+//! Nukes **Red-Team Vulns S8–S13** from the Post-Stage-79 Audit into orbit:
+//! - **S8 (Static `DEVICE_MASTER_KEY` in ROM):** `HwTrngEntropyPool` + `seal_sector_chacha20_poly1305()`
+//!   pulls a unique 256-bit device key from hardware TRNG / Enclave (hardcoded key in ROM? Couldn't be us anymore!).
+//! - **S9 (Private Key in ROM):** Client stores ONLY the 32-byte Ed25519 Public Key for Store & Verified Boot!
+//! - **S10 (Custom 8-Round ARX + `10 ms` PIN Brute-Force + Weak RNG):** Replaced wholesale with **RFC 8439
 //!   ChaCha20-Poly1305 AEAD**, **Memory-Hard Argon2id-Lite (`16 KiB` working RAM)**, & **Fortuna SHA-256 TRNG Pool**!
-//! - **S12 (TLS 1.3 Tanpa Verifikasi Rantai X.509 -> Rentan MITM):** Parser **ASN.1 DER X.509v3** lengkap
+//! - **S12 (TLS 1.3 Without X.509 Chain Verify -> Free MITM Buffet):** Full **ASN.1 DER X.509v3** parser
 //!   (CN/SAN wildcard match + RTC validity check + Ed25519 CA signature + SPKI SHA-256 pinning)!
-//! - **S13 (Zero Verified Boot & Anti-Rollback):** `VerifiedBootChain` memverifikasi tanda tangan Ed25519
+//! - **S13 (Zero Verified Boot & Anti-Rollback):** `VerifiedBootChain` checks Ed25519 signatures across
 //!   `BootROM -> TF-A/U-Boot -> Kernel ELF -> System dm-verity` + monotonic `rollback_index`!
 
 use crate::net::tls13::{chacha20_block, chacha20_xor, poly1305_mac, Sha256};
@@ -663,7 +663,7 @@ pub fn parse_x509_der(der: &[u8]) -> Result<ParsedX509Cert, X509Error> {
     })
 }
 
-/// **FULL ZERO-TRUST X.509v3 VERIFICATION (Kills MITM Celah S12!):**
+/// **FULL ZERO-TRUST X.509v3 VERIFICATION (Kills MITM Vuln S12!):**
 /// 1. Parses ASN.1 DER leaf certificate
 /// 2. Verifies RTC wall-clock validity (`not_before <= now_unix_secs <= not_after`)
 /// 3. Verifies exact / wildcard SAN or CN hostname match

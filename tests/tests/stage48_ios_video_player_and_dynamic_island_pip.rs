@@ -92,7 +92,7 @@ fn background_dynamic_island_video_requires_tap_before_revealing_play_and_5s_con
         Some(LauncherHitAction::VideoIsland(VideoIslandAction::ToggleControls))
     );
 
-    // 2. Top duration bar ("Durasi video yang bisa digeser geser") is ALWAYS scrubbable!
+    // 2. Top duration bar (the draggable video scrub bar) is ALWAYS scrubbable!
     let scrub_hit = hit_test_dynamic_island_video_pip(&video, 180, 24);
     assert!(matches!(scrub_hit, Some(VideoIslandAction::ScrubRatioX1000(r)) if (450..=550).contains(&r)));
     video.seek_ratio_x1000(island_scrub_ratio_for_x(180));

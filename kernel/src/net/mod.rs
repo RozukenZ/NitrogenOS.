@@ -10,17 +10,16 @@ pub mod websocket;
 pub mod wifi;
 
 /*
- Akhirnya NitrogenOS punya stack jaringan murni `#![no_std]` tanpa heap (`Ethernet II -> ARP ->
- IPv4 -> UDP`) yang langsung terhubung ke driver hardware `virtio_net` dan dijaga oleh **AI Spyware
- Network Firewall**!
- Dengan stack ringan ini kita bisa:
- 1. Mengirim paket **ARP Request** nyata ke gateway QEMU (`10.0.2.2`) & menerima **ARP Reply**!
- 2. Membangun & memverifikasi header **IPv4 + Checksum RFC-1071 + UDP** secara presisi!
- 3. Memeriksa setiap paket keluar di level kernel untuk menangkap **spyware / pencuri OTP / C2**!
+ NitrogenOS finally rocks a pure `#![no_std]`, zero-heap network stack (`Ethernet II -> ARP ->
+ IPv4 -> UDP`) bolted straight onto `virtio_net` and guarded by the **AI Spyware Network Firewall**!
+ With this lean stack we can:
+ 1. Fire real **ARP Requests** at the QEMU gateway (`10.0.2.2`) & catch live **ARP Replies**!
+ 2. Craft & validate **IPv4 + RFC-1071 Checksum + UDP** headers down to the bit!
+ 3. Inspect every outbound packet in kernel space to body-slam **spyware / OTP stealers / C2**!
 
- NOTE: Default subnet QEMU user-mode NAT: HP = `10.0.2.15`, Gateway = `10.0.2.2`, DNS = `10.0.2.3`.
- FUTURE FIX: Tambah state machine TCP + TLS 1.3 ringan & DNS resolver asinkron di tahap berikutnya.
-                "Jaringan nyata + firewall anti-spyware di kernel!"
+ NOTE: Default QEMU user-mode NAT subnet: Phone = `10.0.2.15`, Gateway = `10.0.2.2`, DNS = `10.0.2.3`.
+ FUTURE FIX: Add lightweight TCP + TLS 1.3 state machine & async DNS resolver next.
+                "Real packets + kernel anti-spyware firewall — zero bloat!"
                                                     - 21/11/2026: RozukenZ
  */
 

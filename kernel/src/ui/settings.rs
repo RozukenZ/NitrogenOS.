@@ -10,59 +10,58 @@ use crate::ui::assets;
 use crate::ui::{AppSessionSnapshot, SystemQuickState};
 
 /*
- Ini dia layar **Settings** lengkap ala HP flagship modern (gabungan kerapian iOS Liquid Glass +
- kelengkapan pengaturan Android & sistem NitrogenOS) yang mengikuti persis layout referensi user:
- 1. **Baris Atas (`Icon` Pill)**: Status pill kaca melayang (notif bell, jam, privacy dot, sinyal,
-    Wi-Fi, & aset `BatteryIcon` + `BatteryFillIcon` warna dinamis).
- 2. **Search Bar Kaca (`y = 44..94 dp`)**:
-    - 2 tombol lingkaran kaca di kiri: **Icon Search** (kaca pembesar) + **Icon Mic** (mikrofon).
-    - Label `"Search"` (atau teks filter live ketika pencarian aktif via tap / `settings-search <kata>`!).
- 3. **Kartu Akun Besar (`y = 100..210 dp`)**:
-    - Lingkaran avatar besar **Photo profile Account** di kiri + `"Login Account"` (atau `"RozukenZ"`
-      saat sudah login!) di kanan -> tap untuk membuka halaman akun Nitrogen ID & Cloud Sync.
- 4. **16 Kategori Pengaturan Lengkap (3 Halaman Scrollable + Sub-Halaman Interaktif!)**:
-    - **Halaman 1 (Persis 6 baris di mockup referensi!)**:
-      1. `Airplane Mode` (tombol switch ON/OFF interaktif langsung sinkron ke AI Firewall kill-switch!)
-      2. `Wi-Fi` (menampilkan `"Nama Wifi"` aktual seperti `"Nitrogen-5G"` / `"Off"`)
-      3. `Bluetooth` (`On` / `Off` + daftar perangkat terpasang)
+ Behold the full flagship **Settings** screen (iOS Liquid Glass polish + Android/NitrogenOS knob-twiddling
+ freedom), built pixel-for-pixel off the user reference layout:
+ 1. **Top Row (`Icon` Pill)**: Floating glass status pill (notif bell, clock, privacy dot, signal,
+    Wi-Fi, & dynamically color-coded `BatteryIcon` + `BatteryFillIcon`).
+ 2. **Glass Search Bar (`y = 44..94 dp`)**:
+    - 2 circular glass buttons on the left: **Search Icon** (magnifying glass) + **Mic Icon**.
+    - `"Search"` placeholder (or live filter text when typing via tap / `settings-search <query>`!).
+ 3. **Hero Account Card (`y = 100..210 dp`)**:
+    - Big circular **Profile Avatar** on the left + `"Login Account"` (or `"RozukenZ"` once signed in!)
+      on the right -> tap to open Nitrogen ID & Cloud Sync.
+ 4. **All 16 Settings Categories (Smooth Continuous Scroll + Interactive Sub-Pages!)**:
+    - **Top 6 (exact match to reference mockup!)**:
+      1. `Airplane Mode` (live ON/OFF switch wired straight into the AI Firewall radio kill-switch!)
+      2. `Wi-Fi` (shows active SSID like `"Nitrogen-5G"` / `"Off"`)
+      3. `Bluetooth` (`On` / `Off` + paired gear list)
       4. `Cellular` (`5G` / `Off` + Data Roaming & 5G Auto)
       5. `Personal Hotspot` (`Off` / `Active` + SSID `Nitrogen-Hotspot`)
-      6. `Battery` (`85%` + Battery Health, Low Power Eco Freeze, & simulasi daya)
-    - **Halaman 2 (Pengalaman, Layar, Suara & General)**:
+      6. `Battery` (`85%` + Battery Health, Low Power Eco Freeze, & charge simulator)
+    - **Experience, Display, Sound & General**:
       7. `Notifications`
       8. `Sounds & Haptics` (Ringtone `Nitrogen_Zenith`, `Keyboard1Sounds`, `BootUpSounds`, Silent & Haptics)
-      9. `Display & Brightness` (Brightness live, `FHD 1080x1920 @3x`, Liquid Glass Blur, Dark Appearance)
+      9. `Display & Brightness` (live Brightness, `FHD 1080x1920 @3x`, Liquid Glass Blur, Dark Appearance)
       10. `Wallpaper & Style` (`BubbleGalaxy 24-bit`, Clock `Segoe UI Light`)
       11. `Home Screen & Groups` (Swipeable All Apps + 4 Custom Groups + Quick Dock)
       12. `General` (About Phone, Software Update, Date & Time, Storage NFS v2, Language & Region)
-    - **Halaman 3 (Privasi, Keamanan, Aplikasi & Sistem Inti)**:
+    - **Privacy, Security, Apps & Core System**:
       13. `Privacy & Security` (AI Security Guard, App Permissions, Quarantine Log, EL1 AEAD-128)
       14. `Face ID & Passcode` (Salted PIN Vault Sector #12, Lock Screen Immediately)
       15. `Apps & Background` (Freeze-on-Switch 0% CPU, BG Quotas, Free Sideload APK Installer)
       16. `Developer & System` (4-Core ARM64 SMP, 16-Worker Fabric v2, FHD VRAM `0x4200_0000`)
 
- NOTE: Seluruh state & filter pencarian 100% zero-heap (`#![no_std]`) memakai fixed array!
- FUTURE FIX: Hubungkan `Sounds & Haptics` langsung ke driver `VirtIO-Sound` di Stage-32 agar
-             preview ringtone `Nitrogen_Zenith.mp3` & bunyi tombol berbunyi live di speaker!
-                "Settings lengkap iOS x Android bergaya Liquid Glass FHD!"
+ NOTE: 100% zero-heap (`#![no_std]`) fixed arrays for all state & live search filtering!
+ FUTURE FIX: Wire `Sounds & Haptics` straight to `VirtIO-Sound` in Stage-32 so `Nitrogen_Zenith.mp3`
+             & key clicks actually sing out of the speakers!
+                "Full iOS x Android Settings in FHD Liquid Glass — zero bloat!"
                                                     - 23/11/2026: RozukenZ
  */
 
 pub const SETTINGS_ITEM_COUNT: usize = 16;
 /*
- KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
  // pub const SETTINGS_ROWS_PER_PAGE: usize = 6;
  // pub const SETTINGS_TOTAL_PAGES: usize = 3; // 6 + 6 + 4 = 16 items
  // const SUBTLE_TEXT: Color = Color::rgb(176, 192, 220);
  // const HOME_PILL: Color = Color::rgb(226, 232, 240);
  // const ICON_CIRCLE_DARK: Color = Color::rgb(68, 76, 94);
  //
- // KENAPA DIGANTI DI STAGE-33:
- // 1. User meminta background layar Settings memakai warna **abu-abu bersih** (`SETTINGS_BG_GRAY`)
- //    seperti desain mockup (bukan blur gelap wallpaper) sehingga jauh lebih kontras, ringan
- //    (0 ms blur!), dan nyaman dibaca di FHD 1080x1920!
- // 2. Sistem pagination `< Prev` / `Next >` diganti menjadi **Smooth Vertical Scrolling** kontinu
- //    (`scroll_y: i32`) dengan clipping header/footer presisi + scrollbar iOS di sisi kanan!
+ // WHY WE NUKED IT IN STAGE-33:
+ // 1. Swapped the dark blurred wallpaper backdrop for clean neutral gray (`SETTINGS_BG_GRAY`) to match
+ //    the mockup — higher contrast, 0 ms blur tax, and way easier on the eyes at FHD 1080x1920!
+ // 2. `< Prev` / `Next >` pagination felt like browsing a 2004 forum! Replaced with continuous
+ //    **Smooth Vertical Scrolling** (`scroll_y: i32`), crisp header/footer clipping, & a right-edge iOS scrollbar!
  */
 pub const SETTINGS_ROW_HEIGHT_DP: usize = 56;
 pub const SETTINGS_ROW_PITCH_DP: usize = 62;
@@ -240,12 +239,12 @@ pub enum SettingsSubPage {
 pub struct SettingsAppState {
     pub page: SettingsSubPage,
     /*
-     KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
      // /// Current root page (`0`, `1`, or `2` covering all 16 items!).
      // pub scroll_page: u8,
-     // KENAPA DIGANTI DI STAGE-33:
-     // Diganti menjadi offset vertikal kontinu `scroll_y: i32` (dalam satuan logical dp)
-     // sehingga layar Settings bisa di-scroll mulus naik-turun mengikuti jari/kursor!
+     // WHY WE NUKED IT IN STAGE-33:
+     // Replaced clunky page-flipping with continuous vertical offset `scroll_y: i32` (logical dp)
+     // so Settings scrolls like a real flagship phone instead of an e-reader!
      */
     /// Stage-33 Continuous vertical scroll offset in logical `dp` (`0..=max_scroll_y()`).
     pub scroll_y: i32,
@@ -253,7 +252,7 @@ pub struct SettingsAppState {
     pub search_focused: bool,
     /// Voice search mic indicator active.
     pub mic_listening: bool,
-    /// Optional ASCII search filter query (`settings-search <kata>` or tap Search).
+    /// Optional ASCII search filter query (`settings-search <query>` or tap Search).
     pub search_query: [u8; 16],
     pub search_len: usize,
     /// Login Account state (`false` -> `"Login Account"`, `true` -> `"RozukenZ"`).
@@ -282,7 +281,7 @@ impl SettingsAppState {
     pub const fn default_state() -> Self {
         Self {
             page: SettingsSubPage::Root,
-            // KODE LAMA STAGE-31: scroll_page: 0,
+            // LEGACY STAGE-31 CODE: scroll_page: 0,
             scroll_y: 0,
             search_focused: false,
             mic_listening: false,
@@ -300,7 +299,7 @@ impl SettingsAppState {
             notif_lock_preview_on: true,
             silent_mode_on: false,
             haptics_on: true,
-            // KODE LAMA STAGE-31..45: dark_mode_on: true, (sekarang sinkron ke SystemQuickState::dark_mode default Light Mode!)
+            // LEGACY STAGE-31..45 CODE: dark_mode_on: true, (now synced to SystemQuickState::dark_mode defaulting to Light Mode!)
             dark_mode_on: false,
             liquid_glass_blur_on: true,
             home_badges_on: true,
@@ -327,7 +326,7 @@ impl SettingsAppState {
         let len = trimmed.len().min(16);
         self.search_query[..len].copy_from_slice(&trimmed[..len]);
         self.search_len = len;
-        // KODE LAMA STAGE-31: self.scroll_page = 0;
+        // LEGACY STAGE-31 CODE: self.scroll_page = 0;
         self.scroll_y = 0;
         self.page = SettingsSubPage::Root;
     }
@@ -373,7 +372,7 @@ impl SettingsAppState {
     }
 
     /*
-     KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
      // /// Returns up to 6 categories visible on the current `scroll_page`.
      // pub fn visible_page_categories(&self) -> ([Option<SettingsCategory>; SETTINGS_ROWS_PER_PAGE], usize, usize) {
      //     let (all, total) = self.filtered_categories();
@@ -388,9 +387,9 @@ impl SettingsAppState {
      //     }
      //     (slice, pg, total_pages)
      // }
-     // KENAPA DIGANTI DI STAGE-33:
-     // Dengan smooth scrolling, seluruh 16 kategori berada dalam satu daftar vertikal kontinu
-     // sehingga batas scroll dihitung langsung dari tinggi total konten dikurangi viewport (`622 dp`)!
+     // WHY WE NUKED IT IN STAGE-33:
+     // Smooth scrolling puts all 16 categories in one continuous vertical feed, so max scroll is just
+     // total content height minus the `622 dp` viewport — simple math, zero page slicing!
      */
 
     /// Stage-33: Maximum continuous vertical scroll distance (`dp`) for the currently filtered list.
@@ -441,13 +440,11 @@ fn contains_ascii_icase(haystack: &str, needle: &str) -> bool {
 pub enum SettingsAction {
     BackToRoot,
     /*
-     KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
      // ToggleSearchCycle,
-     // KENAPA DIGANTI DI STAGE-34:
-     // User meminta Search pada Settings agar bisa **diketik sendiri** oleh pengguna (bukan
-     // di-klik lalu langsung muncul teks hardcode "Display"/"Security"!).
-     // Kini mengetuk Search membuka mode ketik (`FocusSearch`) lengkap dengan Touch QWERTY
-     // Keyboard di layar + input langsung dari keyboard fisik/serial!
+     // WHY WE NUKED IT IN STAGE-34:
+     // Fake-cycling hardcoded `"Display"` / `"Security"` strings on tap was pure demo-ware shenanigans!
+     // Tapping Search now opens real typing (`FocusSearch`) with an on-screen Touch QWERTY + physical/serial keyboard!
      */
     FocusSearch,
     DismissKeyboard,
@@ -459,12 +456,11 @@ pub enum SettingsAction {
     ToggleAirplaneInline,
     OpenCategory(SettingsCategory),
     /*
-     KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
      // PrevPage,
      // NextPage,
-     // KENAPA DIGANTI DI STAGE-33:
-     // Settings kini memakai Smooth Vertical Scrolling kontinu (`ScrollBy(i32)` & live drag),
-     // bukan lagi loncat-loncat halaman `< Prev` / `Next >`!
+     // WHY WE NUKED IT IN STAGE-33:
+     // Settings runs continuous Smooth Vertical Scrolling (`ScrollBy(i32)` & live drag) — R.I.P. `< Prev` / `Next >`!
      */
     ScrollBy(i32),
     /// Interactive action on row `0..=4` inside the currently open Settings sub-page!
@@ -548,7 +544,7 @@ pub fn hit_test_settings(state: &SettingsAppState, x: u16, y: u16) -> Option<Set
                 return Some(SettingsAction::OpenAccount);
             }
             /*
-             KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // // 3. Bottom Page Navigation Bar (`y: 590..616`)
              // if (590..=616).contains(&y) {
              //     if x < 175 { return Some(SettingsAction::PrevPage); }
@@ -560,9 +556,8 @@ pub fn hit_test_settings(state: &SettingsAppState, x: u16, y: u16) -> Option<Set
              //     let row_idx = (y - 220) / 61;
              //     ...
              // }
-             // KENAPA DIGANTI DI STAGE-33:
-             // Seluruh 16 baris kini bisa diakses terus-menerus cukup dengan menggeser (`scroll_y`)
-             // tanpa tombol Next Page / Prev Page!
+             // WHY WE NUKED IT IN STAGE-33:
+             // All 16 rows are now continuously reachable by dragging (`scroll_y`) — no more Next/Prev button mashing!
              */
             // 3. All Continuous Scrollable Settings Rows (`content_y >= 220`, pitch `62 dp`, height `56 dp`)
             if content_y >= SETTINGS_LIST_START_Y_DP as i32 && (12..=348).contains(&x) {
@@ -617,7 +612,7 @@ pub fn render_settings_screen(
     let lh = h / s;
 
     /*
-     KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
      // // 1. O(1) Pre-Blurred Liquid Glass Wallpaper Backdrop + subtle dark frost veil so white glass pops!
      // if canvas.has_blur_backdrop() {
      //     canvas.copy_full_blur_backdrop();
@@ -629,9 +624,9 @@ pub fn render_settings_screen(
      // }
      // canvas.fill_rounded_rect_alpha(0, 0, w, h, 0, Color::rgb(8, 13, 28), 86);
      //
-     // KENAPA DIGANTI DI STAGE-33:
-     // User meminta background Settings berwarna **abu-abu** (`SETTINGS_BG_GRAY = rgb(206, 211, 218)`)
-     // persis desain mockup + 10x lebih cepat karena cukup satu `canvas.clear(...)` tanpa alpha scrim!
+     // WHY WE NUKED IT IN STAGE-33:
+     // Clean neutral gray (`SETTINGS_BG_GRAY = rgb(206, 211, 218)`) matches the mockup AND runs 10x faster —
+     // one single `canvas.clear(...)` with zero 2M-pixel alpha scrim tax!
      */
     // 1. Adaptive Light (`SETTINGS_BG_GRAY`) / Dark (`SETTINGS_BG_DARK`) Backdrop!
     let theme = SettingsTheme::for_dark(quick.dark_mode || state.dark_mode_on);
@@ -965,7 +960,7 @@ fn render_settings_root(
     }
 
     /*
-     KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
      // // 4. Compact Bottom Page / Scroll Navigation Strip (`y = 590..616 dp`)
      // let mut pg_buf = [0u8; 24];
      // let pg_label = format_page_indicator(&mut pg_buf, pg + 1, total_pages);
@@ -973,8 +968,8 @@ fn render_settings_root(
      // draw_ui_text_centered(canvas, 110, 140, 596, pg_label, ...);
      // if pg + 1 < total_pages { draw_ui_text(canvas, lw - 74, 596, "Next >", ...); }
      //
-     // KENAPA DIGANTI DI STAGE-33:
-     // User secara eksplisit meminta Settings memakai **scrolling mulus** bukan `< Prev` / `Next >`!
+     // WHY WE NUKED IT IN STAGE-33:
+     // Real phones scroll smoothly — `< Prev` / `Next >` pagination has officially been sent to the shadow realm!
      */
 }
 
@@ -1150,14 +1145,14 @@ fn render_category_subpage(
         }
         SettingsCategory::WallpaperAndStyle => {
             /*
-             KODE LAMA STAGE-31..62 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             LEGACY STAGE-31..62 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // draw_subpage_info_row(canvas, 0, "Active Wallpaper", "BubbleGalaxy.png (24-bit RGB888)", theme.accent, theme);
              // draw_subpage_info_row(canvas, 1, "Boot Emblem", "NitrogenOS.png (144x144 BGRA)", Color::SAFE_EMERALD, theme);
              // draw_subpage_info_row(canvas, 2, "Clock Typography", "Segoe UI Light 200px Anti-Aliased", theme.subtle, theme);
              // draw_subpage_info_row(canvas, 3, "Dynamic Battery Icon", "Blue / Green / Orange / Red Fill", ...);
-             // KENAPA DIGANTI DI STAGE-63:
-             // Menghubungkan langsung 4 preset `.ntheme` live on-the-fly (0 restart!) sehingga user
-             // dapat mengetuk baris 0..3 di Settings -> Wallpaper & Style untuk mengganti warna aksen sistem!
+             // WHY WE UPGRADED IT IN STAGE-63:
+             // Wired 4 live `.ntheme` presets on-the-fly (0 restarts!) so tapping rows 0..3 in
+             // Settings -> Wallpaper & Style repaints the entire OS accent palette instantaneously!
              */
             let cur = crate::ui::theme_engine::current_theme();
             let active_name = cur.name_str();
@@ -1249,13 +1244,13 @@ fn draw_subpage_header(canvas: &mut FramebufferCanvas<'_>, title: &str, theme: &
     let s = canvas.dpi_scale();
     let lw = canvas.width() / s;
     /*
-     KODE LAMA STAGE-31..50 (TOMBOL `< Settings` — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+     LEGACY STAGE-31..50 CODE (`< Settings` BUTTON — KEPT FOR LORE & TRAUMA PREVENTION, DO NOT DELETE!):
      // draw_gray_card_scrolled(canvas, 12, 46, 118, 38, 19, theme);
      // draw_ui_text_centered(canvas, 12, 118, 58, "< Settings", UiFontSize::Small, theme.accent, 255, false);
      // draw_ui_text_centered(canvas, 134, lw.saturating_sub(146), 56, title, UiFontSize::Medium, theme.text, 255, false);
-     // KENAPA DIGANTI DI STAGE-51:
-     // NitrogenOS bebas tombol Back! Navigasi kembali menggunakan gestur geser kiri -> kanan ala iOS,
-     // sehingga judul sub-halaman kini tampil bersih penuh di tengah atas.
+     // WHY WE NUKED IT IN STAGE-51:
+     // NitrogenOS is a Back-button-free zone! Pure iOS left -> right edge swipe-back lets the sub-page
+     // title breathe cleanly dead-center up top.
      */
     draw_ui_text_centered(canvas, 16, lw.saturating_sub(32), 54, title, UiFontSize::Large, theme.text, 255, false);
     // Subtle iOS flagship accent indicator beneath centered sub-page title (ZERO Back button!)
@@ -1571,7 +1566,7 @@ fn format_ram_summary<'a>(buf: &'a mut [u8; 32], used: u32, total: u32) -> &'a s
 }
 
 /*
- KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
  // fn format_page_indicator<'a>(buf: &'a mut [u8; 24], cur: usize, total: usize) -> &'a str {
  //     let mut n = 0usize;
  //     for &b in b"Page ".iter() { if n < buf.len() { buf[n] = b; n += 1; } }
@@ -1580,9 +1575,8 @@ fn format_ram_summary<'a>(buf: &'a mut [u8; 32], used: u32, total: u32) -> &'a s
  //     n = push_u32(buf, n, total as u32);
  //     core::str::from_utf8(&buf[..n]).unwrap_or("Page 1 / 3")
  // }
- // KENAPA DIGANTI DI STAGE-33:
- // Indikator "Page 1 / 3" tidak lagi dipakai karena Settings kini menggunakan continuous smooth scroll +
- // scrollbar vertikal di sisi kanan!
+ // WHY WE NUKED IT IN STAGE-33:
+ // `"Page 1 / 3"` got retired the second continuous smooth scrolling + the right-edge iOS scrollbar landed!
  */
 
 fn push_u32(buf: &mut [u8], mut off: usize, mut val: u32) -> usize {

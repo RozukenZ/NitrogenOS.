@@ -32,25 +32,25 @@ use crate::ui::assets::AppIconAssetId;
 use crate::ui::motion::{UiMotionFrame, SPRING_SCALE};
 
 /*
- Akhirnya tampilan NitrogenOS beneran kerasa kayak OS Handphone beneran — gak lagi kotak debug
- yang monoton! Desain Stage-14 ini menggabungkan estetika bersih iOS + kebebasan ikon APK Android:
- 1. **Wallpaper Gradien Aurora Malam** (deep indigo -> midnight blue dengan aura lembut di atas).
- 2. **Status Bar HP Asli di Paling Atas**: jam kecil, Dynamic Pill + titik hijau AI Guard di tengah,
-    **4 bar sinyal jaringan seluler**, **ikon Wi-Fi**, & **ikon baterai lengkap dengan isi daya**.
- 3. **Jam Besar Bold 4x (`12:06`) & Tanggal** di tengah atas + widget AI Shield minimalis.
- 4. **Grid 4x2 Ikon APK Squircle Berwarna** lengkap dengan gambar ikon pixel mini (`CAM`, `NOTES`,
-    `FILES`, `GUARD`, `CRACK`, `EXPLT`, `FREEZ`, `PERMS`) + label di bawah setiap kotak ikon.
- 5. **Frosted Glass Dock Bawah + HANYA Gesture Pill ala iOS** (TIDAK ADA tombol Back/Home/Task!).
+ NitrogenOS finally looks & feels like an actual flagship smartphone — goodbye depressing debug boxes!
+ Stage-14 fuses clean iOS glass minimalism with full Android APK icon freedom:
+ 1. **Midnight Aurora Gradient Wallpaper** (deep indigo -> midnight blue with a soft zenith glow).
+ 2. **Real Top Phone Status Bar**: compact clock, Dynamic Pill + green AI Guard dot dead center,
+    **4-bar cellular signal**, **Wi-Fi wave icon**, & **live-fill battery icon**.
+ 3. **Hero Bold 4x Clock (`12:06`) & Date** up top + minimalist AI Shield widget.
+ 4. **Colorful 4x2 Squircle APK Icon Grid** packed with custom mini pixel art (`CAM`, `NOTES`,
+    `FILES`, `GUARD`, `CRACK`, `EXPLT`, `FREEZ`, `PERMS`) + crisp labels underneath.
+ 5. **Frosted Glass Bottom Dock + PURE iOS Gesture Pill** (ZERO crusty Back/Home/Task buttons!).
 
- NOTE: Seluruh gambar ikon, gradien, & frosted glass dirender murni integer `#![no_std]` tanpa GPU 3D.
- FUTURE FIX: Tambah animasi transisi geser halaman & app-drawer swipe-up di Stage-15!
-                "Keren kayak HP flagship beneran!"
+ NOTE: Every icon, gradient, & frosted glass panel is 100% pure-integer `#![no_std]` — no 3D GPU crutch!
+ FUTURE FIX: Add silky page-swipe transitions & swipe-up app drawer in Stage-15!
+                "Looks & feels like a real flagship phone!"
                                                     - 20/11/2026: RozukenZ
  */
 
 const CARD_BG: Color = Color::rgb(19, 27, 45);
-// [Catatan Belajar] Konstanta border kotak flat Stage-10 ini sudah diganti oleh
-// frosted-glass alpha (`DOCK_GLASS`) & aksen modal (`NITROGEN_ACCENT`), jadi dinonaktifkan agar 0 warning.
+// [Dev Note] Legacy Stage-10 flat-box border retired in favor of frosted-glass alpha (`DOCK_GLASS`)
+// & modal accent (`NITROGEN_ACCENT`) — commented out so clippy stays happy (0 warnings!).
 // const CARD_BORDER: Color = Color::rgb(52, 72, 108);
 const DOCK_GLASS: Color = Color::rgb(255, 255, 255);
 const ISLAND_BLACK: Color = Color::rgb(6, 9, 16);
@@ -58,8 +58,8 @@ const SUBTLE_TEXT: Color = Color::rgb(168, 184, 212);
 const HOME_PILL: Color = Color::rgb(226, 232, 240);
 
 // Vibrant Flagship App Squircle Palette
-// [Catatan Belajar] Pakai `Color::NITROGEN_ACCENT` (sky cyan khas NitrogenOS) agar identitas
-// warna brand tetap hadir di Home Screen sekaligus menjaga kontrak visual test Stage-10.
+// [Dev Note] Uses `Color::NITROGEN_ACCENT` (signature NitrogenOS sky cyan) so brand drip stays
+// front and center on Home while keeping the Stage-10 visual test contract green!
 // const APP_CAM: Color = Color::rgb(14, 165, 233); // Sky Cyan
 const APP_CAM: Color = Color::NITROGEN_ACCENT; // Official Nitrogen Sky Cyan
 const APP_NOTES: Color = Color::rgb(245, 158, 11); // Warm Amber
@@ -70,8 +70,8 @@ const APP_EXPLOIT: Color = Color::rgb(139, 92, 246); // Violet Lock
 const APP_FREEZE: Color = Color::rgb(6, 182, 212); // Frost Teal
 const APP_PERMS: Color = Color::rgb(100, 116, 139); // Titanium Slate
 const DOCK_PHONE: Color = Color::rgb(34, 197, 94);
-// [Catatan Belajar] Warna fallback dock Stage-14 ini kini digantikan oleh aset PNG asli user
-// (`CallIcon.png`, `MessageIcon.png`, `CameraIcon.png`, `FilesIcon.png`) di `QUICK APPs`!
+// [Dev Note] Legacy Stage-14 dock fallback colors superseded by custom user PNG assets
+// (`CallIcon.png`, `MessageIcon.png`, `CameraIcon.png`, `FilesIcon.png`) inside `QUICK APPs`!
 // const DOCK_MSG: Color = Color::rgb(59, 130, 246);
 // const DOCK_WEB: Color = Color::rgb(99, 102, 241);
 
@@ -148,7 +148,7 @@ pub struct HomeAppsState {
     pub app_installed: [bool; 8],
     /// Stage-34: Active Long-Press small pop-up menu next to app slot `0..8` (`App Info`, `Move`, `Uninstall`).
     pub context_menu_app: Option<usize>,
-    /// Stage-34: Active APK Details (`Rincian APK`) card for app slot `0..8`.
+    /// Stage-34: Active APK Details (`App Info`) card for app slot `0..8`.
     pub app_info_modal: Option<usize>,
     /// Stage-70: Live App Library Search Bar query buffer (zero-heap ASCII).
     pub search_buf: [u8; 24],
@@ -518,7 +518,7 @@ pub enum LauncherHitAction {
     CloseAppGroup,
     /// Stage-29: Cycle Home pages via the bottom page-dot pill.
     ToggleAppsPage,
-    /// Stage-34: Long-Press Context Pop-Up -> open `App Info` (Rincian APK) for slot `0..8`.
+    /// Stage-34: Long-Press Context Pop-Up -> open `App Info` (APK Details) for slot `0..8`.
     ContextAppInfo(usize),
     /// Stage-34: Long-Press Context Pop-Up -> move app slot `0..8` to the other Home tab!
     ContextMoveApp(usize),
@@ -526,7 +526,7 @@ pub enum LauncherHitAction {
     ContextUninstallApp(usize),
     /// Stage-34: Dismiss active Long-Press Context Pop-Up or APK Info modal cleanly.
     DismissHomeOverlay,
-    /// Stage-38: Gambar 3 Live Music Dynamic Island controls right on the Home Screen!
+    /// Stage-38: Mockup 3 Live Music Dynamic Island controls right on the Home Screen!
     MusicIslandPlayPause,
     MusicIslandOpenApp,
     MusicIslandSkipNext,
@@ -558,10 +558,10 @@ pub struct N7Tab2AppTile {
 }
 
 /*
- KODE LAMA STAGE-66..89 (6 Native Tab 2 Apps 3x2 — DIKOMEN BUAT BELAJAR!):
+ LEGACY STAGE-66..89 CODE (6 Native Tab 2 Apps 3x2 — KEPT FOR LORE!):
  // pub const N7_TAB2_NATIVE_APPS: [N7Tab2AppTile; 6] = [ ... ];
- STAGE-90 UPGRADE: Diperluas menjadi 8 Native Apps dalam grid 4x2 rapi di dalam Crystal Glass Panel #1 (`y=100..264`),
- tanpa pernah tumpang tindih dengan Panel #2 App Groups (`y=282..512`)!
+ STAGE-90 UPGRADE: Expanded to 8 Native Apps in a tidy 4x2 grid inside Crystal Glass Panel #1 (`y=100..264`),
+ zero collision with Panel #2 App Groups (`y=282..512`)!
  */
 pub const N7_TAB2_NATIVE_APPS: [N7Tab2AppTile; 8] = [
     N7Tab2AppTile {
@@ -711,7 +711,7 @@ pub fn resolve_dynamic_island_owner(
     video: &video::VideoPlayerState,
 ) -> DynamicIslandOwner {
     /*
-     KODE LAMA STAGE-50..90 (MEMATIKAN DYNAMIC ISLAND SAAT BUKA APP NON-MEDIA — DIKOMEN BUAT BELAJAR!):
+     LEGACY STAGE-50..90 CODE (KILLED DYNAMIC ISLAND ON NON-MEDIA APP OPEN — KEPT FOR LORE!):
      // if n > 0 {
      //     if let Some(newest) = recent_apps[0] {
      //         if newest != ActiveApp::Music && newest != ActiveApp::Photos {
@@ -719,10 +719,9 @@ pub fn resolve_dynamic_island_owner(
      //         }
      //     }
      // }
-     // KENAPA DIUBAH DI STAGE-91 (REQUEST USER):
-     // Dynamic Island Video PiP & Music background HARUS tetap berjalan & tampil di aplikasi mana pun
-     // (seperti iOS flagship nyata!), dan hanya berganti/berhenti saat user memutar media lain
-     // (putar Video -> Music berhenti; putar Music -> Video berhenti!).
+     // WHY WE CHANGED IT IN STAGE-91:
+     // Background Video PiP & Music Dynamic Island MUST keep playing across ANY app (just like a real
+     // flagship iPhone!) and only hand off when you play the opposing media (Video kills Music, Music kills Video!).
      */
     let music_ready = music.show_in_dynamic_island();
     let video_ready = video.show_in_dynamic_island();
@@ -804,7 +803,7 @@ pub fn hit_test_launcher_with_owner(
     }
 }
 
-/// Stage-38: Context-aware Home Screen hit-tester including the interactive Music Dynamic Island (Gambar 3)!
+/// Stage-38: Context-aware Home Screen hit-tester including the interactive Music Dynamic Island (Mockup 3)!
 pub fn hit_test_launcher_full(
     x: u16,
     y: u16,
@@ -1060,8 +1059,8 @@ fn hit_test_home_search_keyboard(x: usize, y: usize) -> Option<LauncherHitAction
 
 const fn action_for_asset_icon(icon: AppIconAssetId) -> LauncherHitAction {
     match icon {
-        // KODE LAMA STAGE-29..45: AppIconAssetId::Camera | AppIconAssetId::Photos => LauncherHitAction::LaunchIndieCamEl0,
-        // KENAPA DIGANTI DI STAGE-46: Ikon `Photos` di App Groups kini langsung membuka native `ActiveApp::Photos`!
+        // LEGACY STAGE-29..45 CODE: AppIconAssetId::Camera | AppIconAssetId::Photos => LauncherHitAction::LaunchIndieCamEl0,
+        // WHY WE CHANGED IT IN STAGE-46: Tapping `Photos` in App Groups now opens native `ActiveApp::Photos`!
         AppIconAssetId::Camera => LauncherHitAction::LaunchIndieCamEl0,
         AppIconAssetId::Photos => LauncherHitAction::RunDirectorySweepDemo,
         AppIconAssetId::Notes | AppIconAssetId::Message => LauncherHitAction::SaveAndReadPersistentNote,
@@ -1255,7 +1254,7 @@ pub fn render_mobile_launcher_with_state(
     );
 }
 
-/// Stage-29 Home Screen renderer matching Gambar 1 (`ICON` pill + Liquid Glass `CLOCK` + swipeable
+/// Stage-29 Home Screen renderer matching Mockup 1 (`ICON` pill + Liquid Glass `CLOCK` + swipeable
 /// `ALL APPs here` with custom-named Groups + `QUICK APPs` Glass Dock!).
 pub fn render_mobile_launcher_with_motion(
     canvas: &mut FramebufferCanvas<'_>,
@@ -1591,15 +1590,15 @@ pub fn render_switcher_single_card_foreground_only_hd(
         draw_ui_text(canvas, rx, hdr_y + 5, ram_str, UiFontSize::Small, Color::NITROGEN_ACCENT, 255, false);
 
         /*
-         KODE LAMA STAGE-42/43 (INSET 11 DP + KOTAK SIKU + 90x144 NEAREST-NEIGHBOR — DIKOMEN BUAT BELAJAR!):
+         LEGACY STAGE-42/43 CODE (11 DP INSET + SHARP BOX + 90x144 NEAREST-NEIGHBOR — KEPT FOR LORE!):
          // canvas.draw_glass_panel(34 * s, card_top_dp * s, 292 * s, 460 * s, 24 * s, ...);
          // blit_preview_scaled_clipped(canvas, inner_x, (card_top_dp + 12) * s, 270 * s, 432 * s, t);
          //
-         // KENAPA DIGANTI DI STAGE-44:
-         // 1. Thumbnail 90x144 yang diperbesar 9.7x nearest-neighbor terlihat sangat patah-patah/pecah!
-         // 2. Inset 11 dp tanpa rounded corner membuat preview tidak memenuhi bubble rounded kartu!
-         // Sekarang memakai snapshot HD `540x960` (2x2 box-averaged) + `blit_preview_rounded_bilinear`
-         // yang mengisi 100% bubble `292x460 dp` (`r = 24 dp`) dengan sudut melengkung halus & rim kaca!
+         // WHY WE NUKED IT IN STAGE-44:
+         // 1. Stretching a 90x144 thumbnail 9.7x with nearest-neighbor looked like Game Boy Advance soup!
+         // 2. A boxy 11 dp inset refused to hug the rounded card bubble!
+         // Now `540x960` HD snapshots (2x2 box-averaged) + `blit_preview_rounded_bilinear` fill 100% of
+         // the `292x460 dp` (`r = 24 dp`) bubble edge-to-edge with buttery corners & a specular glass rim!
          */
         let card_x = 34 * s;
         let card_y = card_top_dp * s;
@@ -1680,7 +1679,7 @@ pub fn render_switcher_footer_only(
     apply_brightness_overlay(canvas, snap.quick.brightness_pct);
 }
 
-/// Stage-38 Home Screen renderer supporting the live Reactive Music Dynamic Island (Gambar 3)!
+/// Stage-38 Home Screen renderer supporting the live Reactive Music Dynamic Island (Mockup 3)!
 #[allow(clippy::too_many_arguments)]
 pub fn render_mobile_launcher_with_music(
     canvas: &mut FramebufferCanvas<'_>,
@@ -1756,37 +1755,34 @@ pub fn render_mobile_launcher_with_media(
     let clock_str = core::str::from_utf8(&clock_bytes).unwrap_or("12:06");
 
     /*
-     KODE LAMA STAGE-29/30 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-29/30 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
      // draw_liquid_glass_status_pill(canvas, clock_str, guard_active, quick, true, notif_count > 0);
      // // Large Lower Liquid Glass `ALL APPs here` Container (`y = 278..544 dp`)
      // canvas.draw_glass_panel(12 * s, ay * s, aw * s, 266 * s, 26 * s, ...);
      //
-     // KENAPA DIGANTI DI STAGE-34:
-     // User memberi masukan bahwa HomeScreen kotak-kotak lama terasa terlalu jadul — ingin
-     // tampil modern ala iOS 26 Liquid Glass: status bar frameless + Dynamic Island + persentase
-     // baterai di sebelah ikon baterai, jam Liquid Glass dijadikan Widget di atas, ikon aplikasi
-     // mengambang langsung di atas wallpaper tanpa kotak pembungkus besar, tab kiri paling pojok
-     // menampilkan daftar Widgets, & long-press ikon memunculkan pop-up kecil di samping ikon!
+     // WHY WE NUKED IT IN STAGE-34:
+     // The old boxy container screamed "2012 tablet launcher". Rebuilt to pure iOS 26 Liquid Glass:
+     // frameless status bar + Dynamic Island + battery % next to the icon, Liquid Glass Clock Widget,
+     // floating wallpaper icons with zero giant wrapper box, Far-Left Widgets tab, & Haptic Long-Press pop-up!
      */
-    // 2. Modern Frameless iOS 26 Status Bar + Stage-38 Live Reactive Music Dynamic Island (Gambar 3!)
+    // 2. Modern Frameless iOS 26 Status Bar + Stage-38 Live Reactive Music Dynamic Island (Mockup 3!)
     draw_ios_frameless_status_bar(canvas, clock_str, guard_active, quick, notif_count > 0, music_state);
 
     /*
-     KODE LAMA STAGE-34..36 (SATU HALAMAN SAJA SAAT SWIPE — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+     LEGACY STAGE-34..36 CODE (SINGLE-PAGE SWIPE — KEPT FOR LORE & TRAUMA PREVENTION, DO NOT DELETE!):
      // let slide_x = motion.home_apps_offset_x.clamp(-240, 240);
      // if apps_state.page == HOME_PAGE_WIDGETS {
      //     draw_widgets_today_page(canvas, clock_str, quick, ram_mib, slide_x);
      // } else if apps_state.page == HOME_PAGE_MAIN {
-     //     ... // hanya render halaman aktif, sisi sebelahnya kosong sampai jari dilepas!
+     //     ... // only rendered the active page — empty void beside it until finger release!
      // } else {
-     //     ... // Tab 2 saja
+     //     ... // Tab 2 only
      // }
      //
-     // KENAPA DIGANTI DI STAGE-37 (TRUE SIDE-BY-SIDE CONTINUOUS CAROUSEL):
-     // User merasa kurang bagus karena halaman lama harus benar-benar hilang dulu baru halaman sebelah
-     // muncul. Sekarang halaman sebelahnya langsung dirender berdampingan secara live di `slide_x ± lw`
-     // (`[ Widgets (2) ] <-> [ Main Home (0) ] <-> [ Tab 2 (1) ]`) sehingga saat menggeser layar,
-     // halaman baru langsung ikut masuk bersamaan persis seperti iOS & Android flagship!
+     // WHY WE NUKED IT IN STAGE-37 (TRUE SIDE-BY-SIDE CONTINUOUS CAROUSEL):
+     // Swiping into an empty void until the old page vanished felt janky as heck! Now neighboring pages
+     // render side-by-side live at `slide_x ± lw` (`[ Widgets (2) ] <-> [ Main Home (0) ] <-> [ Tab 2 (1) ]`)
+     // so the incoming page glides right in with your thumb like real flagship iOS & Android!
      */
     if lw >= 240 && lh >= 544 {
         let page_stride = lw as i32;
@@ -1859,7 +1855,7 @@ pub fn render_mobile_launcher_with_media(
         draw_home_app_context_popup(canvas, apps_state, app_idx);
     }
 
-    // 7b. Stage-34 APK Details (`Rincian APK`) Liquid Glass Sheet!
+    // 7b. Stage-34 APK Details (`App Info`) Liquid Glass Sheet!
     if let Some(app_idx) = apps_state.app_info_modal {
         draw_home_app_info_modal(canvas, apps_state, app_idx);
     }
@@ -1919,15 +1915,15 @@ fn draw_home_main_page(
         let cw = lw.saturating_sub(32);
         let wx = 16i32 + slide_x;
         /*
-         KODE LAMA STAGE-34 (BUG TEKS & BUBBLE HILANG SAAT SWIPE — DIKOMEN BUAT BELAJAR!):
+         LEGACY STAGE-34 BUG (TEXT & BUBBLE THANOS-SNAPPED ON SWIPE — KEPT FOR LORE!):
          // if wx >= 0 && wx + (cw as i32) <= lw as i32 {
          //     draw_ui_text_centered(..., "Monday, 23 November", ...);
          //     draw_ui_clock_centered(..., clock_str, ...);
-         //     canvas.fill_rounded_rect_alpha(..., 72 * s, 24 * s, ...); // bubble suhu!
+         //     canvas.fill_rounded_rect_alpha(..., 72 * s, 24 * s, ...); // temp bubble!
          // }
-         // KENAPA DIPERBAIKI DI STAGE-36:
-         // Seluruh elemen memakai renderer signed-x (`draw_ui_*_i32` & `draw_clipped_glass_card`)
-         // sehingga meluncur mulus piksel demi piksel tanpa pernah hilang!
+         // WHY WE FIXED IT IN STAGE-36:
+         // Switched everything to signed-x clipped renderers (`draw_ui_*_i32` & `draw_clipped_glass_card`)
+         // so widgets glide pixel-by-pixel across screen edges without popping out of existence!
          */
         if wx + (cw as i32) > 0 && wx < (lw as i32) {
             let (glass_tint, glass_alpha) = home_glass_tint(quick.dark_mode);
@@ -2196,12 +2192,12 @@ fn draw_home_tab2_page(
     }
     if moved_count == 0 {
         /*
-         KODE LAMA STAGE-66..69 (BADGE KOTAK TEKS ASCII "CALC"/"WEB"/"SUN" — DIKOMEN BUAT BELAJAR!):
+         LEGACY STAGE-66..69 CODE (BOXY ASCII TEXT BADGES "CALC"/"WEB"/"SUN" — KEPT FOR LORE!):
          // canvas.fill_rounded_rect(badge_x * s, (tile.y + 10) * s, 48 * s, 36 * s, 12 * s, tile.accent);
          // draw_ui_text_centered(canvas, badge_x, 48, tile.y + 21, tile.badge, ...);
-         // KENAPA DIGANTI DI STAGE-70 (NITROGEN AURA 2.0 CRYSTAL LIQUID GLASS):
-         // User meminta UI futuristik modern ala iOS (bukan retro/kotak-kotak!). Semua 6 aplikasi
-         // native `.app` kini memakai ikon vektor geometris murni berbungkus halo Crystal Liquid Glass!
+         // WHY WE NUKED IT IN STAGE-70 (NITROGEN AURA 2.0 CRYSTAL LIQUID GLASS):
+         // Retro text-in-a-box icons had to go — every native `.app` now rocks pure geometric vector
+         // artwork floating inside a futuristic Crystal Liquid Glass halo!
          */
         for tile in &N7_TAB2_NATIVE_APPS {
             let tx = tile.x as i32 + slide_x;
@@ -2447,7 +2443,7 @@ fn draw_home_app_context_popup(
     canvas.fill_rounded_rect_alpha(mx * s, my * s, mw * s, mh * s, 18 * s, Color::rgb(242, 246, 252), 238);
     canvas.stroke_rounded_rect_glass(mx * s, my * s, mw * s, mh * s, 18 * s, 90, 180);
 
-    // Row 0: App Info (Rincian APK)
+    // Row 0: App Info (APK Details)
     canvas.fill_rounded_rect((mx + 14) * s, (my + 13) * s, 12 * s, 12 * s, 6 * s, Color::rgb(14, 116, 218));
     draw_ui_text(canvas, mx + 34, my + 12, "App Info", UiFontSize::Small, Color::rgb(20, 24, 34), 255, false);
 
@@ -2461,7 +2457,7 @@ fn draw_home_app_context_popup(
     // Divider 2
     canvas.fill_rect((mx + 12) * s, (my + 76) * s, (mw - 24) * s, s, Color::rgb(198, 206, 218));
 
-    // Row 2: Uninstall (Hapus Instalasi) — Red danger label (or System Core protected!)
+    // Row 2: Uninstall — Red danger label (or System Core protected!)
     let (uninst_col, uninst_lbl) = if meta.protected_core {
         (Color::rgb(126, 134, 148), "System Core")
     } else {
@@ -2471,7 +2467,7 @@ fn draw_home_app_context_popup(
     draw_ui_text(canvas, mx + 34, my + 88, uninst_lbl, UiFontSize::Small, uninst_col, 255, false);
 }
 
-/// Stage-34: Clean Liquid Glass APK Details (`Rincian APK`) card triggered from the Long-Press pop-up!
+/// Stage-34: Clean Liquid Glass APK Details (`App Info`) card triggered from the Long-Press pop-up!
 fn draw_home_app_info_modal(
     canvas: &mut FramebufferCanvas<'_>,
     apps_state: &HomeAppsState,
@@ -2661,10 +2657,10 @@ fn draw_aurora_wallpaper(canvas: &mut FramebufferCanvas<'_>) {
     }
 }
 
-/// Stage-34/38: Modern Frameless iOS 26 Status Bar + Live Reactive Music Dynamic Island (Gambar 3!):
-/// - Saat musik aktif di background (`music.show_in_dynamic_island()`), Dynamic Island membesar
-///   menjadi pill kontrol musik interaktif: `[ (▶/❚❚) | 01:12 ▂▆█▄▇ | (>|) ]`!
-/// - Saat idle (tidak ada musik), tampil Dynamic Island ringkas standar dengan titik AI Guard!
+/// Stage-34/38: Modern Frameless iOS 26 Status Bar + Live Reactive Music Dynamic Island (Mockup 3!):
+/// - When music vibes in the background (`music.show_in_dynamic_island()`), Dynamic Island expands
+///   into an interactive media pill: `[ (▶/❚❚) | 01:12 ▂▆█▄▇ | (>|) ]`!
+/// - When idle (silence reigns), shrinks to the sleek standard Dynamic Island with the AI Guard dot!
 fn draw_ios_frameless_status_bar(
     canvas: &mut FramebufferCanvas<'_>,
     clock_str: &str,
@@ -2685,14 +2681,14 @@ fn draw_ios_frameless_status_bar(
             // Left compact time (`x = 10`)
             draw_ui_text(canvas, 10, 15, clock_str, UiFontSize::Small, Color::TEXT_PRIMARY, 255, true);
 
-            // === GAMBAR 3 (STAGE-39 FIX): PURE JET-BLACK REACTIVE MUSIC DYNAMIC ISLAND (`x = 68..292, y = 6..38`) ===
+            // === MOCKUP 3 (STAGE-39 FIX): PURE JET-BLACK REACTIVE MUSIC DYNAMIC ISLAND (`x = 68..292, y = 6..38`) ===
             /*
-             KODE LAMA STAGE-38 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             LEGACY STAGE-38 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // canvas.fill_rounded_rect_alpha(ix * s, iy * s, iw * s, ih * s, 16 * s, Color::rgb(214, 222, 234), 228);
              // canvas.fill_rounded_rect(104 * s, 8 * s, 152 * s, 28 * s, 14 * s, Color::rgb(104, 108, 118));
-             // KENAPA DIGANTI DI STAGE-39:
-             // User meminta Dynamic Island berwarna **HITAM PEKAT** (asli seperti iPhone Dynamic Island!)
-             // dengan aksen merah-keoranyean serasi logo MusicIcon.png!
+             // WHY WE NUKED IT IN STAGE-39:
+             // A gray Dynamic Island felt illegal — upgraded to **PITCH-BLACK OLED** (true iPhone island vibes!)
+             // with fiery red-orange accents matching `MusicIcon.png`!
              */
             let ix = 68usize;
             let iw = 224usize;
@@ -2719,17 +2715,17 @@ fn draw_ios_frameless_status_bar(
 
             // Stage-67: Ultra-Smooth Physical-Pixel Equalizer Bars in Compact Music Dynamic Island!
             /*
-             KODE LAMA STAGE-39..66 (KUANTISASI KASAR PER 3 PIXEL — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+             LEGACY STAGE-39..66 CODE (CRUNCHY 3-PIXEL QUANTIZATION — KEPT FOR LORE, DO NOT DELETE!):
              // for (bi, &lvl) in m.spectrum_bars.iter().enumerate() {
              //     let bh = ((usize::from(lvl) * 18) / 100).clamp(4, 18);
              //     let bx = 172 + bi * 14;
              //     let by = 22usize.saturating_sub(bh / 2);
              //     canvas.fill_rounded_rect(bx * s, by * s, 8 * s, bh * s, 4 * s, bar_colors[bi]);
              // }
-             // KENAPA DIGANTI DI STAGE-67:
-             // Sebelumnya `bh` dibulatkan ke dp dulu baru dikali `s=3`, sehingga bar melompat 3 piksel
-             // sekaligus & tampak kurang mulus! Sekarang tinggi & titik tengah dihitung langsung di
-             // piksel fisik asli (`12..54 px` @ FHD 3x, bergerak 1 px per frame!) + bentuk kapsul ramping iOS!
+             // WHY WE NUKED IT IN STAGE-67:
+             // Rounding `bh` to dp before multiplying by `s=3` made equalizer bars jump 3 pixels at a time
+             // like caffeinated frogs! Now height & center compute in native physical pixels (`12..54 px` @ FHD 3x,
+             // silky 1 px/frame motion!) with sleek iOS capsule pills!
              */
             let bar_colors = [
                 Color::rgb(252, 148, 92),
@@ -3046,12 +3042,12 @@ fn draw_asset_app_tile_i32(
 ) {
     let s = canvas.dpi_scale();
     /*
-     KODE LAMA STAGE-36..69 (IKON POLOS DENGAN BAYANGAN KOTAK — DIKOMEN BUAT BELAJAR!):
+     LEGACY STAGE-36..69 CODE (NAKED ICONS WITH BOXY DROP SHADOW — KEPT FOR LORE!):
      // draw_clipped_glass_card(canvas, ix + (s as i32), iy + 4 * s, sz, sz, rad, ISLAND_BLACK, 64);
      // assets::draw_app_icon_clipped(canvas, icon_id, ix, iy, sz)
-     // KENAPA DIGANTI DI STAGE-70 (CRYSTAL LIQUID GLASS WRAPPER):
-     // User ingin ikon tetap mengambang di atas wallpaper namun memiliki pembungkus kaca kristal
-     // melengkung halus (tidak kotak-kotak!) dengan efek kilau iOS Liquid Glass!
+     // WHY WE UPGRADED IT IN STAGE-70 (CRYSTAL LIQUID GLASS WRAPPER):
+     // Icons still float over the wallpaper, now hugged by a silky rounded Crystal Liquid Glass halo
+     // with iOS specular sheen — zero boxy cardboard vibes!
      */
     let (hx, hy, hsz, hrad, isz) = if pressed {
         ((x - 1) * (s as i32), (y + 1) * s, 54 * s, 16 * s, 40 * s)
@@ -3253,11 +3249,11 @@ pub fn format_ram_gb_pair<'a>(buf: &'a mut [u8; 32], used_mib: u32, total_mib: u
 /// Realistic per-app native `#![no_std]` FHD working set (code + EL0 stack + FHD buffers, ZERO JVM/ART bloat!).
 pub const fn app_ram_usage_mb(app: ActiveApp) -> u32 {
     /*
-     KODE LAMA STAGE-29..35 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-29..35 ESTIMATES (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
      // ActiveApp::Camera => 24, Notes => 14, Files => 16, Guard => 18, Settings => 12
-     // KENAPA DIPERBARUI DI STAGE-36:
-     // Di resolusi Full HD `1080x1920`, buffer permukaan & cache aset per aplikasi sedikit lebih besar
-     // (tetap 5x-10x lebih hemat dari Android ART/JVM karena NitrogenOS murni `#![no_std]` Rust!).
+     // WHY WE BUMPED THEM IN STAGE-36:
+     // At Full HD `1080x1920`, per-app surfaces & asset caches weigh slightly more
+     // (still 5x-10x leaner than Android ART/JVM because pure `#![no_std]` Rust goes brrr!).
      */
     match app {
         ActiveApp::Camera => 36,
@@ -3423,16 +3419,14 @@ fn draw_icon_artwork(canvas: &mut FramebufferCanvas<'_>, x: usize, y: usize, gly
 
 /*
  Stage-15: Full-Screen Smartphone App Views + iOS Swipe-Up Gesture Recognizer!
- Sekarang saat user mengetuk ikon `CAMERA`, `NOTES`, `FILES`, atau `GUARD`, layar 360x640 gak
- cuma munculin toast kecil — tapi beneran masuk ke halaman aplikasi layar penuh lengkap dengan
- tombol aksi interaktif & state yang diawetkan saat **Freeze-on-Switch**!
- Geser ke atas (drag/swipe-up) dari Gesture Pill paling bawah (atau klik pill-nya) untuk
- membekukan aplikasi ke `FrozenPreserved` (0% CPU) dan kembali ke Home; buka lagi aplikasinya ->
- langsung lanjut dari state terakhir (`SHOTS`, `SAVES`, `RESUMES`) tanpa restart/reset!
+ Tapping `CAMERA`, `NOTES`, `FILES`, or `GUARD` no longer flashes a tiny participation-trophy toast —
+ it opens real full-screen interactive apps with state preserved across **Freeze-on-Switch**!
+ Swipe up from the bottom Gesture Pill (or tap it) to cryo-freeze the app to `FrozenPreserved` (0% CPU)
+ and return Home; reopen it later -> jumps straight back to your exact `SHOTS`, `SAVES`, & `RESUMES`!
 
- NOTE: Format angka memakai buffer stack 32-byte murni `#![no_std]` tanpa `alloc` / heap.
- FUTURE FIX: Tambah animasi transisi slide-up multi-frame saat VirtIO-GPU 60Hz aktif.
-                "Geser naik, beku 0% CPU, buka lagi langsung lanjut!"
+ NOTE: Number formatting uses a 32-byte stack buffer, pure `#![no_std]` with zero `alloc` / heap.
+ FUTURE FIX: Add multi-frame slide-up transitions once 60Hz VirtIO-GPU wakes up.
+                "Swipe up, freeze at 0% CPU, reopen & pick up right where you left off!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -3534,12 +3528,11 @@ impl ActiveApp {
 
     pub const fn preview_slot(self) -> Option<usize> {
         /*
-         KODE LAMA STAGE-31 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         LEGACY STAGE-31 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
          // | Self::Settings => None,
-         // KENAPA DIPERBAIKI DI STAGE-33 (BUG FIX USER):
-         // Karena sebelumnya `Settings` mengembalikan `None`, `LiveAppManager::open_app` tidak
-         // memasukkannya ke `recent_apps` sehingga Settings tidak muncul di PreviewScreen freeze!
-         // Sekarang `Settings=4`, `Music=5`, `Photos=6`, `Calculator/N7 Kit Apps=7` semua masuk daftar freeze & HD screenshot!
+         // WHY WE FIXED IT IN STAGE-33:
+         // Returning `None` made `LiveAppManager::open_app` ghost Settings from `recent_apps` so it
+         // never appeared in PreviewScreen! Now `Settings=4`, `Music=5`, `Photos=6`, `N7 Kit=7` all get HD snapshots!
          */
         match self {
             Self::Camera => Some(0),
@@ -3550,7 +3543,7 @@ impl ActiveApp {
             Self::Music => Some(5),
             Self::Photos => Some(6),
             /*
-             KODE LAMA STAGE-66..90 (SEMUA NATIVE APP BEREBUT SLOT 7 -> PREVIEW SALAH GAMBAR! — DIKOMEN BUAT BELAJAR!):
+             LEGACY STAGE-66..90 BUG (EVERY NATIVE APP FOUGHT OVER SLOT 7 -> WRONG PREVIEW! — KEPT FOR LORE!):
              // Self::Calculator | Self::Browser | ... | Self::Store | Self::Chat => Some(7),
              STAGE-91 FIX: `N7 Suite (Calculator..Weather)=7`, `Store=8`, `Chat=9` (`MAX_PREVIEW_SLOTS=10` + `APP_PREVIEW_OWNER`!)
              */
@@ -3720,7 +3713,7 @@ pub enum InAppAction {
     FilesBackToBrowse,
     /// Stage-21 Open About Phone & Live Hardware Diagnostics from Notification Center.
     OpenAboutDiagnostics,
-    /// Stage-29 Tap `Clear All` pill directly on the Lock Screen (Gambar 3)!
+    /// Stage-29 Tap `Clear All` pill directly on the Lock Screen (Mockup 3)!
     LockClearNotifs,
     /// Stage-31 Interactive action inside the complete iOS x Android Liquid Glass Settings App!
     SettingsAction(settings::SettingsAction),
@@ -3934,7 +3927,7 @@ pub enum GestureEvent {
     SwipeDownControlCenter,
     /// Stage-21 iOS pull-down from top-left status bar -> opens Notification Center!
     SwipeDownNotifications,
-    /// Stage-51 Pure iOS Left-Edge Swipe-Back (`kiri -> kanan`) -> navigates to previous page inside app!
+    /// Stage-51 Pure iOS Left-Edge Swipe-Back (`left -> right`) -> navigates to previous page inside app!
     EdgeSwipeBack,
 }
 
@@ -4060,11 +4053,11 @@ impl GestureRecognizer {
         }
 
         /*
-         KODE LAMA STAGE-15..90 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         LEGACY STAGE-15..90 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
          // if self.start_y >= 565 && dy_up >= 32 && dy_up >= dx / 2 {
-         // KENAPA DIPERBAIKI DI STAGE-91:
-         // Swipe-up cepat dari garis putih bawah kadang sedikit miring (`dx` agak besar), sehingga
-         // gagal masuk `SwipeUpHome` dan memantul kembali ke app! Toleransi kini lebih responsif (`dy_up >= 28 && dy_up >= dx / 3`)!
+         // WHY WE FIXED IT IN STAGE-91:
+         // Fast thumb flicks off the bottom bar tend to angle slightly (`dx` spikes), which previously
+         // rejected `SwipeUpHome` and rubber-banded you back into the app! Relaxed to `dy_up >= 28 && dy_up >= dx / 3`!
          */
         // 1. Bottom iOS gesture bar swipe upward!
         if self.start_y >= 565 && dy_up >= 28 && dy_up >= dx / 3 {
@@ -4310,7 +4303,7 @@ pub fn hit_test_active_app(app: ActiveApp, x: u16, y: u16) -> Option<InAppAction
             None
         }
         ActiveApp::Switcher => {
-            // Stage-29 Gambar 2 PreviewScreen hitboxes:
+            // Stage-29 Mockup 2 PreviewScreen hitboxes:
             // 1. Center Preview Card (`x: 34..326, y: 42..502`) + Left/Right peeking cards
             if (42..504).contains(&y) {
                 if x < 34 {
@@ -4381,7 +4374,7 @@ pub fn hit_test_active_app(app: ActiveApp, x: u16, y: u16) -> Option<InAppAction
                     _ => None,
                 };
             }
-            // Stage-29 Gambar 3 Lock Screen bottom-right `Clear All` pill (`x: 234..344, y: 522..568`)
+            // Stage-29 Mockup 3 Lock Screen bottom-right `Clear All` pill (`x: 234..344, y: 522..568`)
             if (234..344).contains(&x) && (522..568).contains(&y) {
                 return Some(InAppAction::LockClearNotifs);
             }
@@ -4595,17 +4588,17 @@ pub fn render_active_app_with_triplet(
     match app {
         ActiveApp::Camera => {
             /*
-             KODE LAMA STAGE-15..44 (VIEWFINDER DEBUG KOTAK BIRU/HIJAU — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+             LEGACY STAGE-15..44 CODE (BLUE/GREEN DEBUG VIEWFINDER BOX — KEPT FOR LORE, DO NOT DELETE!):
              // draw_card(canvas, 18, 92, w - 36, 310, accent, Color::rgb(6, 10, 18));
              // canvas.draw_text(54, 140, "EL0 HARDWARE SANDBOX", SUBTLE_TEXT);
              // draw_card(canvas, 18, 414, w - 36, 70, Color::SAFE_EMERALD, CARD_BG);
              // canvas.fill_rounded_rect(144, 504, 72, 72, 36, Color::TEXT_PRIMARY);
              //
-             // KENAPA DIGANTI DI STAGE-45:
-             // User meminta tampilan Kamera modern persis gambar referensi iOS 27 Beta: kanvas hitam OLED
-             // murni, top strip `-0.3 EV | HEIF 48 | Flash | Live | Night`, grid 3x3 viewfinder, zoom
-             // `.5 / 1x / 2 / 3`, tombol shutter putih ikonik, tombol `::::` untuk drawer kaca 12 kontrol,
-             // thumbnail galeri bulat, pill `[ VIDEO | PHOTO | PORTRAIT ]`, & tombol flip kamera!
+             // WHY WE NUKED IT IN STAGE-45:
+             // Debug boxes don't win photography awards! Rebuilt into full iOS 27 Beta OLED Camera:
+             // pitch-black canvas, `-0.3 EV | HEIF 48 | Flash | Live | Night` top strip, 3x3 grid,
+             // `.5 / 1x / 2 / 3` zoom pills, iconic white shutter, `::::` 12-control glass drawer,
+             // circular gallery thumb, `[ VIDEO | PHOTO | PORTRAIT ]` dial, & camera flip!
              */
             camera::render_camera_app(canvas, &snap.camera, snap.camera_shots, status_quick.brightness_pct);
             render_global_dynamic_island_overlay(canvas, app, snap, &status_quick);
@@ -4632,16 +4625,16 @@ pub fn render_active_app_with_triplet(
         }
         ActiveApp::Files => {
             /*
-             KODE LAMA STAGE-20..52 (TAMPILAN KOTAK BITMAP 8x8 — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+             LEGACY STAGE-20..52 CODE (CRUNCHY 8x8 BITMAP BOXES — KEPT FOR LORE, DO NOT DELETE!):
              // if snap.files_folder == IosFolder::BrowseRoot {
              //     canvas.draw_text(22, 92, "ON MY NITROGEN", Color::TEXT_PRIMARY);
              //     draw_ios_folder_row(canvas, 114, APP_FILES, "DOCUMENTS", "2 ITEMS | COW VAULT");
              //     ...
              // }
-             // KENAPA DIGANTI DI STAGE-53:
-             // User mengusulkan struktur folder Android (`/storage/emulated/0/`: DCIM, Download,
-             // Documents, Music, Movies, Pictures, Android/data) dengan tampilan & keamanan iOS Files
-             // Full-HD (Light & Dark Mode) + partisi sistem tersembunyi (`KernelSealedHidden`)!
+             // WHY WE UPGRADED IT IN STAGE-53:
+             // Married familiar Android storage layout (`/storage/emulated/0/`: DCIM, Download,
+             // Documents, Music, Movies, Pictures, Android/data) with crisp Full-HD iOS Files UI
+             // (Light & Dark Mode) + an EL1-sealed hidden system vault (`KernelSealedHidden`)!
              */
             files::render_files_app(canvas, snap, clock_str, guard_active);
             return;
@@ -4695,24 +4688,24 @@ pub fn render_active_app_with_triplet(
         }
         ActiveApp::Switcher => {
             /*
-             Stage-29/30/33 FHD 3x PreviewScreen (EXACT Gambar 2 Liquid Glass Design!):
-             - Opsi A: 8-Core SMP Pre-Darkened Blur Cache (`blit_dark_blur_cache_if_ready()` ~1 ms!).
-             - Atas kiri: `NAME APP`, atas kanan: `APP RAM USAGE` (TrueType 8-bit AA!).
-             - Kiri & Kanan: MENAMPILKAN APLIKASI BEKU ASLI (`previews.prev_app` & `previews.next_app`
-               beserta screenshot pra-bekunya!), BUKAN lagi kotak kosong!
-             - Tengah: Kartu Preview App besar (`292x460 dp`) bergerak halus via `slide_x`!
-             - Bawah: `RAMUSAGE/ALLRAM GB` + tombol pill kaca `Close All`!
+             Stage-29/30/33 FHD 3x PreviewScreen (EXACT Mockup 2 Liquid Glass Design!):
+             - Option A: 8-Core SMP Pre-Darkened Blur Cache (`blit_dark_blur_cache_if_ready()` ~1 ms!).
+             - Top-left: `NAME APP`, top-right: `APP RAM USAGE` (TrueType 8-bit AA!).
+             - Left & Right: REAL frozen neighbor apps (`previews.prev_app` & `previews.next_app`
+               complete with pre-freeze screenshots!), ZERO sad empty boxes!
+             - Center: Large App Preview Card (`292x460 dp`) gliding smoothly via `slide_x`!
+             - Bottom: `RAMUSAGE/ALLRAM GB` + frosted glass `Close All` pill!
              */
             let s = canvas.dpi_scale();
             let lw = w / s;
             let lh = h / s;
             /*
-             KODE LAMA STAGE-30 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             LEGACY STAGE-30 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // if canvas.has_blur_backdrop() { canvas.copy_full_blur_backdrop(); }
              // canvas.fill_rounded_rect_alpha(0, 0, w, h, 0, Color::rgb(6, 10, 22), 92);
-             // KENAPA DIGANTI DI STAGE-33 (OPSI A):
-             // `blit_dark_blur_cache_if_ready()` langsung menyalin backdrop blur+gelap dari VRAM
-             // lewat 8-Core SMP dalam 1 pass (~1 ms) tanpa perlu pass scrim 2,07 juta piksel lagi!
+             // WHY WE NUKED IT IN STAGE-33 (OPTION A):
+             // `blit_dark_blur_cache_if_ready()` blasts the pre-darkened blur backdrop straight from VRAM
+             // across 8 cores in 1 pass (~1 ms) instead of alpha-blending 2.07 million pixels every frame!
              */
             if !(s >= 2 && crate::drivers::ramfb::blit_dark_blur_cache_if_ready()) {
                 if canvas.has_blur_backdrop() {
@@ -4800,15 +4793,15 @@ pub fn render_active_app_with_triplet(
                 }
 
                 /*
-                 KODE LAMA STAGE-29/30 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+                 LEGACY STAGE-29/30 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
                  // let left_x = (-274i32 + slide_x) * (s as i32);
-                 // draw_clipped_glass_card(canvas, left_x, 48 * s, 292 * s, 448 * s, 24 * s, ...); // kotak kosong!
+                 // draw_clipped_glass_card(canvas, left_x, 48 * s, 292 * s, 448 * s, 24 * s, ...); // empty box!
                  // let right_x = (342i32 + slide_x) * (s as i32);
-                 // draw_clipped_glass_card(canvas, right_x, 48 * s, 292 * s, 448 * s, 24 * s, ...); // kotak kosong!
+                 // draw_clipped_glass_card(canvas, right_x, 48 * s, 292 * s, 448 * s, 24 * s, ...); // empty box!
                  //
-                 // KENAPA DIGANTI DI STAGE-33:
-                 // User meminta kotak kiri & kanan tidak kosong melainkan langsung menampilkan
-                 // aplikasi nyata yang sedang di-freeze (`prev_app` & `next_app` lengkap dengan previewnya)!
+                 // WHY WE NUKED IT IN STAGE-33:
+                 // Placeholder blank boxes fooled nobody — side cards now render the REAL frozen neighbor
+                 // apps (`prev_app` & `next_app`) with their actual pre-freeze snapshots!
                  */
                 // Left Peeking Neighbor Card — REAL frozen app + live pre-freeze preview!
                 if let Some(prev_app) = previews.prev_app {
@@ -4931,7 +4924,7 @@ pub fn render_active_app_with_triplet(
             let lh = h / s;
             if !snap.pin_keypad_open {
                 /*
-                 Stage-29/30 FHD 3x LockScreen (EXACT Gambar 3 Liquid Glass Design — ZERO System Logs!):
+                 Stage-29/30 FHD 3x LockScreen (EXACT Mockup 3 Liquid Glass Design — ZERO System Logs!):
                  - Top Glass Pill: compact status icons + User's 84x72 Color-Coded Battery.
                  - Center Hero Stack: `Monday` -> 200px `Segoe UI Light` Clock -> `23 NOVEMBER 2026` -> `31 C`.
                  - Bottom Row: Left `Notification` + Right Glass Pill `Clear All`!
@@ -4970,7 +4963,7 @@ pub fn render_active_app_with_triplet(
                     true,
                 );
 
-                // 3. HUGE 200px TrueType `Segoe UI Light` Anti-Aliased Clock (`12:06`) — exact Gambar 3!
+                // 3. HUGE 200px TrueType `Segoe UI Light` Anti-Aliased Clock (`12:06`) — exact Mockup 3!
                 let clock_y = (138i32 - lift).max(66) as usize;
                 draw_ui_clock_centered(
                     canvas,
@@ -5021,7 +5014,7 @@ pub fn render_active_app_with_triplet(
                     draw_ui_text(canvas, 34, ny + 28, snap.notifications[0].message, UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
                 }
 
-                // 7. Bottom Row: Left `Notification` + Right Glass Pill `Clear All` (exact Gambar 3!)
+                // 7. Bottom Row: Left `Notification` + Right Glass Pill `Clear All` (exact Mockup 3!)
                 let foot_y = (530i32 - lift / 3).min((lh - 90) as i32) as usize;
                 draw_ui_text(
                     canvas,
@@ -5059,7 +5052,7 @@ pub fn render_active_app_with_triplet(
                     false,
                 );
             } else {
-                // Stage-28/30/33 FHD Opsi A Pre-Darkened Glass Cache (~1 ms 8-Core SMP copy!)
+                // Stage-28/30/33 FHD Option A Pre-Darkened Glass Cache (~1 ms 8-Core SMP copy!)
                 if !(s >= 2 && crate::drivers::ramfb::blit_dark_blur_cache_if_ready()) {
                     if canvas.has_blur_backdrop() {
                         canvas.copy_full_blur_backdrop();
@@ -5176,10 +5169,9 @@ pub fn render_active_app_with_triplet(
         ActiveApp::ControlCenter => {
             /*
              Stage-37 Interactive Live Pull-Down Curtain for Control Center:
-             - Saat user menarik turun dari pojok kanan atas (`motion.shade_pull_y < lh`), tirai
-               Liquid Glass buram-gelap meluncur turun mengikuti posisi jari 1:1 di atas wallpaper Home,
-               lengkap dengan garis kaca bawah & ubin Wi-Fi/5G/Low Power/Brightness yang ikut turun mulus!
-             - Saat `shade_pull_y >= lh` (terbuka penuh), seluruh layout dirender 100% identik seperti biasa!
+             - Pulling down from top-right (`motion.shade_pull_y < lh`) unfurls a dark-frosted Liquid Glass
+               curtain 1:1 with your finger over Home, complete with bottom glass lip & live sliding tiles!
+             - Once `shade_pull_y >= lh` (fully open), renders the exact full Control Center layout!
              */
             let s = canvas.dpi_scale();
             let lw = w / s;
@@ -5410,22 +5402,21 @@ pub fn render_active_app_with_triplet(
         }
         ActiveApp::NotificationCenter => {
             /*
-             Stage-35 iOS 26 Beta 4 Liquid Glass Notification Center (persis desain referensi user!):
-             KODE LAMA STAGE-21 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+             Stage-35 iOS 26 Beta 4 Liquid Glass Notification Center (matching the reference mockup!):
+             LEGACY STAGE-21 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
              // draw_aurora_wallpaper(canvas);
              // draw_flagship_status_bar_with_state(canvas, clock_str, guard_active, &status_quick);
              // canvas.draw_text(20, 42, "NOTIFICATIONS", Color::TEXT_PRIMARY);
              // if snap.notif_count == 0 { draw_card(..., "ALL CAUGHT UP!", "ZERO UNREAD KERNEL ALERTS"); }
              // canvas.fill_rounded_rect(18, 514, 156, 52, 14, Color::ALERT_CRITICAL_RED);
              //
-             // KENAPA DIGANTI DI STAGE-35:
-             // Tampilan lama masih memakai kotak debug `draw_card` + font 8x8 kasar. Kini diganti
-             // gaya **iOS 26 Beta 4 Liquid Glass** dengan:
-             // 1. Backdrop `DARK_BLUR_CACHE` (~1 ms 8-Core SMP!) agar teks putih super terbaca di atas wallpaper.
-             // 2. Status bar frameless + Dynamic Island + persentase baterai live.
-             // 3. Kartu Priority Banner atas + Header grup `"Notifications"` + pill kaca `[ About ]` & `[ x ]`.
-             // 4. Tumpukan kartu notifikasi kaca gelap-transparan (`r=22 dp`, ikon rounded kiri, judul + jam kanan,
-             //    pesan putih kontras, & avatar chip kanan) + bar bawah Weather `31 C` + Battery Ring `85%`!
+             // WHY WE NUKED IT IN STAGE-35:
+             // Crunchy 8x8 bitmap debug boxes looked like a BIOS menu! Upgraded to **iOS 26 Beta 4 Liquid Glass**:
+             // 1. `DARK_BLUR_CACHE` backdrop (~1 ms 8-Core SMP!) so crisp white text pops cleanly.
+             // 2. Frameless status bar + Dynamic Island + live battery percentage.
+             // 3. Top Priority Banner + `"Notifications"` header + frosted `[ About ]` & `[ x ]` pills.
+             // 4. Stacked dark-frosted notification cards (`r=22 dp`, rounded icon, title + time, crisp body,
+             //    avatar chip) + bottom Weather `31 C` & Battery Ring `85%` strip!
              */
             let s = canvas.dpi_scale();
             let lw = w / s;
@@ -6035,14 +6026,13 @@ pub fn render_app_exit_transition_frame_hd(
     let lh = h / s;
 
     /*
-     KODE LAMA STAGE-44..90 (PENYEBAB FREEZE/LAG SAAT MINIMIZE DI FHD 1080x1920 — DIKOMEN BUAT BELAJAR!):
+     LEGACY STAGE-44..90 CODE (MINIMIZE FREEZE AT 1080x1920 — KEPT FOR LORE & TRAUMA PREVENTION!):
      // let veil_a = (((260 - p) * 110) / 260).clamp(0, 110) as u8;
      // if veil_a > 4 { canvas.fill_rounded_rect_alpha(0, 0, w, h, 0, Color::rgb(6, 10, 22), veil_a); }
      // blit_preview_rounded_bilinear(canvas, (card_x_dp * s) as i32, card_y_dp * s, card_w_dp * s, card_h_dp * s, rad_dp * s, surf);
-     // KENAPA DIGANTI DI STAGE-91:
-     // Menggabungkan 2.07 juta alpha-blend penuh + 4-tap bilinear (~8 juta bacaan piksel/frame) di setiap
-     // langkah swipe-up membuat minimize terasa nge-freeze di QEMU! Kini memakai `blit_preview_rounded_fast`
-     // (1-tap DDA tanpa full-screen veil -> ~6x lebih kencang & 0 freeze)!
+     // WHY WE NUKED IT IN STAGE-91:
+     // Stacking 2.07M alpha blends + 4-tap bilinear (~8M pixel reads/frame) turned minimize into a
+     // PowerPoint slideshow in QEMU! `blit_preview_rounded_fast` (1-tap DDA, zero full-screen veil) goes ~6x brrr!
      */
     // 1. O(1) cached Home wallpaper backdrop (ZERO 2M-pixel full-screen alpha veil stall!)
     draw_aurora_wallpaper(canvas);
@@ -6393,18 +6383,17 @@ fn blit_preview_scaled_clipped(
     thumb: &[u32; PREVIEW_W * PREVIEW_H],
 ) {
     /*
-     KODE LAMA STAGE-29/30 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-29/30 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
      // for dy in 0..dst_h {
      //     for dx in 0..dst_w {
-     //         let fx_fp = (dx * max_sx * 256) / dst_w.max(1); // <-- UDIV 1,2 JUTA KALI/FRAME!
-     //         ... 16x perkalian bilinear + canvas.put_pixel(...) bounds check tiap piksel!
+     //         let fx_fp = (dx * max_sx * 256) / dst_w.max(1); // <-- 1.2 MILLION UDIVS PER FRAME!
+     //         ... 16x bilinear multiplies + canvas.put_pixel(...) bounds check every single pixel!
      //     }
      // }
-     // KENAPA DIGANTI DI STAGE-35 (DDA 16.16 ZERO-DIVISION + DIRECT SCANLINE):
-     // Di PreviewScreen & Animasi Swipe-Up FHD `1080x1920`, kartu tengah berukuran `810x1296`
-     // (~1,05 juta piksel!). Pembagian integer per piksel di QEMU software emulation menyebabkan
-     // lag parah (patah-patah). Dengan DDA 16.16 (`fx += step_x`, 0 pembagian!) + direct `row_mut(py)`,
-     // kecepatan blit PreviewScreen & Animasi Swipe-Up naik 8x-12x lipat!
+     // WHY WE NUKED IT IN STAGE-35 (16.16 ZERO-DIVISION DDA + DIRECT SCANLINE):
+     // On FHD `1080x1920`, the center card is `810x1296` (~1.05M pixels!). Running integer division
+     // per pixel in QEMU TCG melted frames into molasses. With 16.16 DDA (`fx += step_x`, zero divs!)
+     // + direct `row_mut(py)`, PreviewScreen & Swipe-Up blitting rocketed 8x-12x faster!
      */
     if dst_w == 0 || dst_h == 0 {
         return;
@@ -6577,8 +6566,8 @@ fn draw_perm_toggle_row(
 }
 
 /// Pure `#![no_std]` stack formatter appending decimal `value` after ASCII `prefix`.
-// [Catatan Belajar] Sebelumnya `prefix: &str` kena `E0621` karena `unwrap_or(prefix)` bisa
-// mengembalikan `prefix` sebagai `&'a str`, sehingga compiler wajib tahu lifetime `prefix` >= `'a`!
+// [Borrow-Checker Lore] `prefix: &str` triggered `E0621` because `unwrap_or(prefix)` can return
+// `prefix` as `&'a str` — rustc politely demanded proof that `prefix` outlives `'a`!
 // fn format_u32_label<'a>(buf: &'a mut [u8; 32], prefix: &str, mut value: u32) -> &'a str {
 fn format_u32_label<'a>(buf: &'a mut [u8; 32], prefix: &'a str, mut value: u32) -> &'a str {
     let pb = prefix.as_bytes();

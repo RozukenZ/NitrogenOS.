@@ -3,18 +3,17 @@
 use crate::net::Ipv4Addr;
 
 /*
- Biar kartu jaringan `VirtIO-Net` kita gak cuma bisa `arp-ping` ke gateway, modul `net::dns` ini
- adalah klien **DNS RFC-1035 murni `#![no_std]` tanpa heap** yang langsung menerjemahkan nama
- domain internet nyata (contoh: `dns google.com` atau `dns example.com`) ke alamat IPv4 lewat
- DNS forwarder QEMU (`10.0.2.3:53`)!
- Mendukung:
- - Encoding QNAME berlabel panjang (`google.com` -> `\x06google\x03com\x00`), `QTYPE=A (1)`, `QCLASS=IN (1)`
- - Parsing paket DNS Answer lengkap dengan **pointer kompresi RFC-1035 (`0xC0..`)**!
- - Terhubung langsung ke **AI Spyware DNS Reputation Filter** di `NetworkFirewall` sebelum TX!
+ Because `VirtIO-Net` deserves more than just `arp-ping`ing the gateway: `net::dns` is a pure
+ `#![no_std]`, zero-heap **RFC-1035 DNS client** resolving real internet domains (e.g. `dns google.com`
+ or `dns example.com`) into IPv4 addresses via QEMU's DNS forwarder (`10.0.2.3:53`)!
+ Supports:
+ - Length-prefixed QNAME encoding (`google.com` -> `\x06google\x03com\x00`), `QTYPE=A (1)`, `QCLASS=IN (1)`
+ - Full DNS Answer parsing including **RFC-1035 compression pointers (`0xC0..`)**!
+ - Wired straight into `NetworkFirewall`'s **AI Spyware DNS Reputation Filter** before TX!
 
- NOTE: Batas aman label <= 63 byte dan total domain <= 253 byte sesuai standar RFC-1035.
- FUTURE FIX: Tambah dukungan record `AAAA` (IPv6) dan cache DNS TTL kecil di RAM (16 entri).
-                "Resolve domain internet sungguhan dari kernel bare-metal!"
+ NOTE: Enforces RFC-1035 bounds (label <= 63 bytes, full domain <= 253 bytes).
+ FUTURE FIX: Add `AAAA` (IPv6) records and a tiny 16-entry TTL DNS cache in RAM.
+                "Resolving real internet domains straight from a bare-metal kernel!"
                                                     - 21/11/2026: RozukenZ
  */
 

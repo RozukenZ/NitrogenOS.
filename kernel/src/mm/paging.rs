@@ -4,16 +4,15 @@ use crate::mm::frame_allocator::{BitmapFrameAllocator, PhysFrame};
 use crate::mm::{PhysAddr, PAGE_SIZE};
 
 /*
- Jadi Gini ini dibawah ini adalah fondasi Paging & Virtual Memory (4-level page table ala x86_64
- yang nanti juga gampang dipetakan ke descriptor TTBR1_EL1 di AArch64). Selain menerjemahkan
- alamat virtual ke fisik, modul ini langsung menegakkan aturan W^X (halaman memori TIDAK BOLEH
- Writable sekaligus Executable) biar aplikasi crack/trojan gak gampang inject shellcode.
+ Paging & Virtual Memory foundation (x86_64 4-level layout that maps cleanly onto AArch64
+ `TTBR1_EL1` descriptors too). Beyond VA->PA translation, it slams the door on RWX pages right at
+ the gate (strict W^X) so cracked apps & trojans can't casually drop shellcode into RAM.
 
- NOTE: Ini masih pakai Stage2LeafMapper (1 tabel L1 = 512 halaman = 2 MiB) supaya bisa dites
-       langsung di host tanpa harus mengaktifkan register CR3 / TTBR1_EL1 beneran dulu.
- FUTURE FIX: Sambungkan full 4-level walker (PML4 -> PDPT -> PD -> PT) dan pindah kernel ke
-             higher-half virtual address (0xFFFF_FFFF_8000_0000) pas Stage-3 MMU aktif.
-                "Cihuuuuy"
+ NOTE: Uses `Stage2LeafMapper` (one L1 table = 512 pages = 2 MiB) so host tests pass without
+       flipping real `CR3` / `TTBR1_EL1` hardware registers yet.
+ FUTURE FIX: Wire the full 4-level walker (`PML4 -> PDPT -> PD -> PT`) and hoist the kernel to
+             higher-half (`0xFFFF_FFFF_8000_0000`) once Stage-3 MMU goes live.
+                "RWX pages? Yeah nah, this isn't 1998!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -188,13 +187,13 @@ pub enum MapError {
 }
 
 /*
- Jadi Gini ini dibawah ini adalah Stage2LeafMapper buat mapping 512 halaman (2 MiB window)
- pakai PageTable L1 dan BitmapFrameAllocator. Kenapa W^X langsung ditolak disini? Biar gak
- ada bug diam-diam yang bikin halaman bisa ditulis sekaligus dieksekusi (celah favorit malware).
+ `Stage2LeafMapper` maps a 512-page (2 MiB) window using an L1 `PageTable` and `BitmapFrameAllocator`.
+ Rejecting W^X right here ensures no sneaky bug silently spawns a Writable + Executable page
+ (every exploit dev's favorite birthday present).
 
- NOTE: Baru menangani level L1 (p1_index), belum bikin hierarki P4/P3/P2 di fisik langsung.
- FUTURE FIX: Ganti jadi RecursivePageTable / OffsetPageTable penuh setelah CR3 & TTBR1 aktif.
-                "Cihuuuuy"
+ NOTE: Handles L1 (`p1_index`) only; doesn't build physical P4/P3/P2 trees yet.
+ FUTURE FIX: Swap for a full `RecursivePageTable` / `OffsetPageTable` once CR3 & TTBR1 are live.
+                "Zero RWX loopholes!"
                                                     - 20/11/2026: RozukenZ
  */
 pub struct Stage2LeafMapper {
@@ -222,13 +221,13 @@ impl Stage2LeafMapper {
         }
 
         /*
-         CONTOH KODE LAMA / TIDAK AMAN (DIKOMEN BUAT BELAJAR):
+         LEGACY UNSAFE EXAMPLE (KEPT AS A HALL-OF-SHAME LESSON):
          // self.l1_table.entries[virt.p1_index()].set_frame(frame, flags);
          //
-         // KENAPA INI BERBAHAYA / ERROR LOGIC:
-         // 1. Tidak cek `flags.is_wx_violation()`, sehingga halaman bisa WRITABLE + EXECUTABLE
-         //    sekaligus -> celah empuk buat trojan/crack menaruh shellcode langsung di RAM!
-         // 2. Tidak cek `entry.is_present()`, jadi mapping lama bisa tertimpa diam-diam (memory leak!).
+         // WHY THIS IS A TWO-FOR-ONE SECURITY & LEAK DISASTER:
+         // 1. Skips `flags.is_wx_violation()`, handing out WRITABLE + EXECUTABLE pages like candy ->
+         //    free real estate for trojans/cracks to inject shellcode straight into RAM!
+         // 2. Skips `entry.is_present()`, silently clobbering existing mappings (instant frame leak!).
          */
         if flags.is_wx_violation() {
             return Err(MapError::WxPolicyViolation);

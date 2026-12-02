@@ -2,17 +2,17 @@
 //! and EL0/Ring-3 Userspace Sandbox isolation + automatic RAM frame reclamation.
 
 /*
- Oke, test suite Stage-4 ini ngebuktiin tiga komponen penentu rasa OS beneran di NitrogenOS:
- 1. Framebuffer beneran nggambar splash boot minimalis + banner merah darurat + strip hijau
-    pemulihan saat foto user diselamatkan CoW rollback (dan gak pernah crash keluar batas layar).
- 2. Hardware Timer (`SystemClock`) langsung menendang proses malware di tengah quantum begitu
-    AI Security Guard membekukannya, sekaligus mencekik proses background boros baterai.
- 3. Userspace Sandbox (`AppSandbox`) menolak celah pointer leak ke memori kernel, melarang
-    penulisan ke Guard Page, dan menyedot balik 100% frame RAM fisik pas malware di-purge!
+ Stage-4 test suite proving three pillars that make NitrogenOS actually feel like a real OS:
+ 1. Framebuffer genuinely paints the minimalist boot splash + emergency red banner + green recovery
+    strip when CoW rollback saves user photos (with zero out-of-bounds segfaults).
+ 2. Hardware Timer (`SystemClock`) mid-quantum drop-kicks malware the instant AI Security Guard
+    freezes it, while choking battery-vampire background apps.
+ 3. Userspace Sandbox (`AppSandbox`) slams the door on kernel pointer leaks, forbids Guard Page
+    writes, and vacuums back 100% of physical RAM frames on malware purge!
 
- NOTE: Semua bisa dites cepat di host tanpa nunggu layar QEMU nyala.
- FUTURE FIX: Tambah test verifikasi register context-switch saat Stage-5 dimulai.
-                "Sikattt!"
+ NOTE: All host-testable in milliseconds without waiting for QEMU to wake up.
+ FUTURE FIX: Add register context-switch verification once Stage-5 kicks off.
+                "Send it!"
                                                     - 20/11/2026: RozukenZ
  */
 

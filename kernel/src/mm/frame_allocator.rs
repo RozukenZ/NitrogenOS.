@@ -69,13 +69,13 @@ impl BitmapFrameAllocator {
     /// always override overlapping usable ranges, and physical frame `0` is never handed out.
     pub fn init_from_regions(&mut self, regions: &[MemoryRegion]) {
         /*
-         KODE LAMA (DIKOMEN BUAT BELAJAR):
+         LEGACY CODE (KEPT FOR LORE):
          // self.bitmap = [0u64; BITMAP_WORDS];
          //
-         // KENAPA LEBIH AMAN PAKAI LOOP REFERENSI DI EARLY BARE-METAL:
-         // Assign array 1 KiB by-value bisa memicu alokasi sementara di stack atau pemanggilan
-         // `memset` teroptimasi saat MMU belum aktif; loop `for word in &mut self.bitmap` jelas
-         // menulis 8-byte aligned langsung ke RAM tanpa copy stack ekstra!
+         // WHY AN EXPLICIT LOOP IS SAFER ON EARLY BARE-METAL:
+         // Assigning a 1 KiB array by value can tempt LLVM into staging a temp stack copy or calling
+         // an unaligned `memset` before the MMU is even awake; `for word in &mut self.bitmap` writes
+         // clean 8-byte aligned zeroes straight to RAM with zero stack drama!
          */
         for word in &mut self.bitmap {
             *word = 0;

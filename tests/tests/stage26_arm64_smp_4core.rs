@@ -10,31 +10,30 @@ use nitrogen_kernel::sched::workers::{
 use nitrogen_kernel::shell::{dispatch_command, ShellAction};
 
 /*
- Suite Uji Integrasi Stage-26 (ARM64 SMP 4-Core PSCI + Parallel Hidden Core Workers):
- Memastikan:
- 1. Keempat role Hidden Core Workers (`CORE-0..3`) dari Stage-20 terpetakan tepat 1-ke-1 ke
-    4 core fisik CPU (`MAX_SMP_CORES == 4`).
- 2. Workload deterministik `compute_core_shard_work()` menghasilkan output unik per core &
-    checksum gabungan XOR 4-core cocok 100% dengan `expected_combined_checksum()`.
- 3. `arch::smp_cluster_status()`, `arch::run_smp_parallel_batch()`, serta perintah shell
-    `smp` & `smp-bench` berjalan bersih tanpa panic.
+ Stage-26 Integration Suite (ARM64 SMP 4-Core PSCI + Parallel Hidden Core Workers):
+ Proving:
+ 1. All 4 Stage-20 Hidden Core Worker roles (`CORE-0..3`) map 1-to-1 onto physical CPU cores.
+ 2. Deterministic workload `compute_core_shard_work()` produces distinct per-core outputs whose
+    4-core XOR checksum matches `expected_combined_checksum()` down to the last bit.
+ 3. `arch::smp_cluster_status()`, `arch::run_smp_parallel_batch()`, and shell commands `smp` &
+    `smp-bench` run smoothly with zero panics.
 
- NOTE: Uji penyalaan 4 core fisik via `PSCI CPU_ON` (`hvc #0`) & `WFE`/`SEV` dijalankan live di QEMU `-smp 4`.
- FUTURE FIX: Tambah uji GICv2 SGI cross-core preemption di tahap multicore lanjut.
-                "4-Core SMP siap tempur & 100% terverifikasi!"
+ NOTE: Real 4-core spin-up via `PSCI CPU_ON` (`hvc #0`) & `WFE`/`SEV` runs live in QEMU `-smp 4`.
+ FUTURE FIX: Add GICv2 SGI cross-core preemption tests in later multicore stages.
+                "4-Core SMP battle-tested & 100% deterministic!"
                                                     - 21/11/2026: RozukenZ
  */
 
 #[test]
 fn smp_4_cores_bind_1_to_1_with_stage20_hidden_core_workers() {
     /*
-     KODE LAMA STAGE-26 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
-     // assert_eq!(MAX_SMP_CORES, HIDDEN_CORE_WORKER_COUNT); // 4 == 4 di Stage-26
+     LEGACY STAGE-26 QUAD-CORE (COMMENTED OUT FOR HISTORY — DO NOT DELETE!):
+     // assert_eq!(MAX_SMP_CORES, HIDDEN_CORE_WORKER_COUNT); // 4 == 4 back in Stage-26
      // assert_eq!(MAX_SMP_CORES, 4);
-     // KENAPA DIGANTI DI STAGE-32 (ORANGE PI 5 ROCKCHIP RK3588S):
-     // SoC permanen RK3588S memiliki 8 core big.LITTLE (4x Cortex-A55 LITTLE + 4x Cortex-A76 big)!
-     // 4 core pertama (0..4) tetap terikat 1-ke-1 ke 4 Hidden Core Workers (`CORE-0..3`), dan
-     // 4 core berikutnya (4..8) terikat ke big cluster (`BIG-0..3`)!
+     // WHY IT DOUBLED IN STAGE-32 (ORANGE PI 5 ROCKCHIP RK3588S):
+     // Our permanent RK3588S SoC packs 8 big.LITTLE cores (4x Cortex-A55 LITTLE + 4x Cortex-A76 big)!
+     // Cores 0..4 stay 1-to-1 bound to the 4 Hidden Core Workers (`CORE-0..3`), while
+     // cores 4..8 unleash the big cluster (`BIG-0..3`)!
      */
     assert_eq!(MAX_SMP_CORES, 8);
     assert_eq!(HIDDEN_CORE_WORKER_COUNT, 4);
@@ -79,8 +78,8 @@ fn parallel_4_core_shard_checksum_is_distinct_and_deterministic() {
 fn smp_arch_hooks_and_shell_commands_dispatch_cleanly() {
     let st = arch::smp_cluster_status();
     /*
-     KODE LAMA STAGE-26: // assert_eq!(st.total_cores, 4);
-     Stage-32 RK3588S Octa-Core big.LITTLE: `st.total_cores == 8`!
+     LEGACY STAGE-26: // assert_eq!(st.total_cores, 4);
+     Stage-32 RK3588S Octa-Core big.LITTLE flex: `st.total_cores == 8`!
      */
     assert_eq!(st.total_cores, 8);
     assert!(st.online_cores >= 1);

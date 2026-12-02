@@ -1,4 +1,4 @@
-//! Stage-40 Integration Tests (Opsi 1):
+//! Stage-40 Integration Tests (Option 1):
 //! 1. "Nitrogen Fabric v3" — 128 On-Demand Dynamic Workers (1 Big Admin + 7 Divisions),
 //!    strict `MAX_HW_ACTIVE_CORES = 8` concurrency ceiling, & Big Admin auto-reap to `DormantOff` (`0% CPU`, `0 KiB` stack!).
 //! 2. Dedicated 24 MiB 3-Page VRAM Home Layer Cache layout (`0x44A0_0000..0x4620_0000`) & O(1) scanline side-by-side stitcher!

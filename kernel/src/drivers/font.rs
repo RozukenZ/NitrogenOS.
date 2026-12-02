@@ -1,14 +1,13 @@
 //! Minimalist embedded 8x8 monochrome bitmap font for early framebuffer logs & alerts.
 
 /*
- Biar layar boot NitrogenOS dan banner darurat AI Security Guard gak cuma garis warna polos,
- modul ini nyimpen bitmap font 8x8 langsung di `.rodata` tanpa perlu baca file `.ttf` dari disk!
- Setiap huruf cuma makan 8 byte (1 bit = 1 pixel), jadi super enteng & 100% aman di `#![no_std]`.
+ Because a boot screen and AI Security Guard red alert made of sad blank rectangles ain't it.
+ Raw 8x8 monochrome bitmap font baked straight into `.rodata` — no disk reads, no `.ttf` parser,
+ just 8 bytes per glyph (1 bit = 1 pixel). Featherweight and 100% `#![no_std]` safe.
 
- NOTE: Huruf kecil otomatis dinormalisasi ke huruf besar supaya ukuran tabel tetap minimalis
-       di tahap early boot.
- FUTURE FIX: Upgrade ke font vektor / 8x16 PSF2 anti-aliased pas UI Compositor userspace siap.
-                "Ringan pol!"
+ NOTE: Lowercase gets auto-yelled into UPPERCASE to keep the early-boot table tiny.
+ FUTURE FIX: Upgrade to vector / anti-aliased 8x16 PSF2 fonts once the userspace compositor wakes up.
+                "Zero bloat, pure pixels!"
                                                     - 20/11/2026: RozukenZ
  */
 

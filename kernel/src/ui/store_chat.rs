@@ -6,7 +6,7 @@
 //!    badges, interactive `[ Get ] -> [ Open ]` install pipeline, & Dark/Light Mode!
 //! 2. **`NitrogenChat.app` (`render_chat_app_screen` + `hit_test_chat_screen`)**:
 //!    - Clickable channel pills (`#general`, `#dev-kernel`, `#gaming`) with live **unread badges**!
-//!    - **Quick-Reply Chips** (`"Gas!"`, `"Oke siap!"`, `"Lagi tes OS!"`) right above the composer!
+//!    - **Quick-Reply Chips** (3 one-tap preset pills right above the composer — zero typing required!)
 //!    - **Interactive On-Screen Crystal Liquid Glass QWERTY Keyboard** (tap composer bar to type custom
 //!      messages, Backspace, Space, & `[ Send ]` over RFC 6455 WebSocket + TLS 1.3!).
 //! 3. **Global System-Wide Dynamic Island Chat Notification (`ACTIVE_CHAT_QUICK_REPLY`)**:

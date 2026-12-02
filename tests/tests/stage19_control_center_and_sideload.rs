@@ -3,19 +3,19 @@
 //! and Interactive Free Sideload APK Installer (Clean Indie vs Cracked Ransomware Force Purge)!
 
 /*
- Test suite Stage-19 memastikan seluruh sistem Control Center & Sideload Installer berjalan solid:
- 1. `GestureRecognizer` mengenali gestur geser turun dari pojok kanan atas (`SwipeDownControlCenter`)
-    dan ketuk pojok kanan atas Home Screen (`LauncherHitAction::OpenControlCenter`).
- 2. `ActiveApp::ControlCenter` merender 6 kontrol live (Wi-Fi, 5G, Eco Freeze, Thermal 44.5C,
-    Brightness dimming, Battery 15% merah) + tombol `SIDELOAD APK` & `LOCK PHONE`.
- 3. `ActiveApp::SideloadInstaller` memvalidasi kebebasan sideload (`PIXEL GALLERY.APK` -> Allowed)
-    sekaligus proteksi AI Security Guard (`MOD PRO VIP.APK` -> Force Purged & data 100% aman!).
- 4. Perintah `control` & `demo-sideload` di `NitrogenSH` lolos dispatch cleanly!
+ Stage-19 test suite proving Control Center & the Sideload Installer are rock-solid:
+ 1. `GestureRecognizer` catches top-right pull-downs (`SwipeDownControlCenter`) and top-right
+    Home Screen taps (`LauncherHitAction::OpenControlCenter`).
+ 2. `ActiveApp::ControlCenter` renders 6 live toggles (Wi-Fi, 5G, Eco Freeze, Thermal 44.5C,
+    Brightness dimming, red 15% Battery) + `SIDELOAD APK` & `LOCK PHONE` buttons.
+ 3. `ActiveApp::SideloadInstaller` proves sideload freedom (`PIXEL GALLERY.APK` -> Allowed) while
+    AI Security Guard vaporizes shady APKs (`MOD PRO VIP.APK` -> Force Purged, user data 100% safe!).
+ 4. `control` & `demo-sideload` in `NitrogenSH` dispatch cleanly without breaking a sweat!
 
- NOTE: Di QEMU ARM64, geser turun dari pojok kanan atas (atau klik ikon sinyal/Wi-Fi/baterai)
-       untuk membuka Control Center langsung!
- FUTURE FIX: Tambah enkripsi file user terikat kunci PIN + Audio/Notification Center di Stage-20.
-                "Kontrol cepat + sideload bebas tapi kebal!"
+ NOTE: In QEMU ARM64, pull down from top-right (or click the signal/Wi-Fi/battery icons) to drop
+       Control Center straight down!
+ FUTURE FIX: Bind user file encryption to the PIN key + add Audio/Notification Center in Stage-20.
+                "Quick toggles + free sideloading with zero mercy for malware!"
                                                     - 20/11/2026: RozukenZ
  */
 

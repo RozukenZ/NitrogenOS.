@@ -6,15 +6,15 @@ use core::arch::asm;
 use core::ptr::{read_volatile, write_volatile};
 
 /*
- Ini pondasi driver perangkat keras modern untuk HP/emulator ARM64: **VirtIO-MMIO v2**!
- Di QEMU `virt`, ada 32 slot perangkat VirtIO mulai alamat `0x0A00_0000` (jarak 0x200 byte).
- Satu modul transport ini dipakai bareng oleh:
- - `virtio_touch` (Device ID 18 = Layar Sentuh / Tablet Absolut 360x640!)
- - `virtio_blk`   (Device ID 2  = Penyimpanan Disk Persisten `nitrogen-storage.img`!)
+ Modern ARM64 hardware transport bedrock: **VirtIO-MMIO v2**!
+ QEMU `virt` exposes 32 VirtIO MMIO slots starting at `0x0A00_0000` (stride `0x200`).
+ One shared transport feeding the whole zoo:
+ - `virtio_touch` (Device ID 18 = Absolute 360x640 Touchscreen / Tablet)
+ - `virtio_blk`   (Device ID 2  = Persistent Disk `nitrogen-storage.img`)
 
- NOTE: Menggunakan spesifikasi VirtIO Modern v2 (`VERSION == 2` + fitur `VIRTIO_F_VERSION_1`).
- FUTURE FIX: Tambah dukungan VirtIO-Net (Wi-Fi/Data virtual) & VirtIO-GPU 3D di tahap selanjutnya.
-                "Driver VirtIO modern masuk!"
+ NOTE: Strictly Modern VirtIO v2 (`VERSION == 2` + `VIRTIO_F_VERSION_1`). Legacy v1 stays in the museum.
+ FUTURE FIX: Wire up VirtIO-Net (virtual Wi-Fi/Data) & VirtIO-GPU 3D next.
+                "Modern VirtIO transport has entered the chat!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -307,9 +307,9 @@ pub unsafe fn init_modern_queue0(base: usize, queue_mem: *mut VirtQueueMem) -> b
     mmio_write32(base, REG_STATUS, STATUS_ACKNOWLEDGE | STATUS_DRIVER);
 
     /*
-     CATATAN PENTING VIRTIO MODERN v2 (BUAT BELAJAR):
-     // Kalau lupa menyalakan bit 32 (`VIRTIO_F_VERSION_1` lewat selector 1 -> value 1),
-     // QEMU modern akan menolak bit `FEATURES_OK` dan device tidak mau aktif!
+     VIRTIO MODERN v2 GOTCHA (LEARN FROM OUR PAIN):
+     // Forget to flip bit 32 (`VIRTIO_F_VERSION_1`, selector 1 -> value 1) and modern QEMU
+     // will ghost your `FEATURES_OK` bit and refuse to wake up!
      */
     mmio_write32(base, REG_DRIVER_FEATURES_SEL, 0);
     mmio_write32(base, REG_DRIVER_FEATURES, 0);

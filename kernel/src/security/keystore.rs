@@ -1,36 +1,37 @@
 //! Stage-14 EL1 Hardware-Isolated Keystore & Lightweight Stream Cipher for Sensitive Storage.
 
 /*
- Supaya file sensitif di `NitrogenFS` dan sektor izin pengguna gak bisa dibaca mentah-mentah
- kalau disk image diambil dari luar, kita siapkan **EL1 Keystore** ringan berbasiskan ARX
- keystream (tanpa FPU, murni integer `u32` rotate-add-xor ala ChaCha-lite).
- Kunci utama hidup eksklusif di RAM Kernel EL1 (terkunci dari EL0 oleh MMU L2!).
+ Keep `NitrogenFS` sensitive files and user permission sectors from reading like an open diary
+ if someone yanks the disk image: behold the lightweight **EL1 Keystore** running pure-integer
+ ARX keystream (zero FPU, pure `u32` rotate-add-xor, ChaCha-lite vibes).
+ Master key lives rent-free in EL1 kernel RAM — hardware-locked away from EL0 via MMU L2!
 
- NOTE: Menggunakan device key deterministik tahap bring-up; pada perangkat HP nyata key seed
-       diambil dari ARM TrustZone / Hardware TRNG (`RNDR` / SoC eFuse).
- FUTURE FIX: Integrasikan penuh ChaCha20-Poly1305 AEAD + Hardware Keymaster di EL3/TrustZone.
-                "Data aman sampai ke byte disk!"
+ NOTE: Bring-up uses a deterministic dev key; real silicon pulls key seeds from ARM TrustZone /
+       Hardware TRNG (`RNDR` / SoC eFuse).
+ FUTURE FIX: Wire full ChaCha20-Poly1305 AEAD + EL3/TrustZone Hardware Keymaster.
+                "Data locked down to the very last disk byte — snoops get ratio'd!"
                                                     - 20/11/2026: RozukenZ
  */
 
 /*
- CATATAN AUDIT STAGE-81 (CELAH S8 & S10 — JANGAN ULANGI DI PRODUKSI!):
- `DEVICE_MASTER_KEY` statis di bawah ini & 8-round ARX kustom `xor_keystream_in_place` + 32-round
- `hash_pin_salted` adalah kode bring-up Stage-14..79.
- - Kelemahan #1 (S8): Kunci statis di ROM bisa diekstrak dari biner kernel untuk mendekripsi disk image!
- - Kelemahan #2 (S10): 32-round ARX (<1 us) memungkinkan brute-force 4-digit PIN offline dalam ~10 ms!
- SOLUSI STAGE-81: Gunakan modul standar industri `crate::security::crypto_std`:
- - `HwTrngEntropyPool` (TRNG + Fortuna SHA-256)
- - `seal_sector_chacha20_poly1305` / `open_sector_chacha20_poly1305` (RFC 8439 AEAD + 256-bit device key!)
- - `argon2id_derive_pin_key` (Memory-Hard Argon2id-Lite PIN KDF!)
- Kode lama di file ini dipertahankan hanya agar suite kompatibilitas Stage-14..78 tetap lulus!
+ STAGE-81 AUDIT NOTE (VULNS S8 & S10 — DO NOT REPEAT IN PROD!):
+ Static `DEVICE_MASTER_KEY` below + custom 8-round ARX `xor_keystream_in_place` + 32-round
+ `hash_pin_salted` are Stage-14..79 bring-up relics.
+ - Flaw #1 (S8): Hardcoded master key in ROM? Bro was speedrunning a CVE — one `strings` dump
+   and the whole disk image folds!
+ - Flaw #2 (S10): 32-round ARX (<1 us) lets an offline attacker brute-force a 4-digit PIN in ~10 ms!
+ STAGE-81 FIX: Use the battle-tested `crate::security::crypto_std` module instead:
+ - `HwTrngEntropyPool` (Hardware TRNG + Fortuna SHA-256)
+ - `seal_sector_chacha20_poly1305` / `open_sector_chacha20_poly1305` (RFC 8439 AEAD + 256-bit key!)
+ - `argon2id_derive_pin_key` (Memory-hard Argon2id-Lite PIN KDF — GPU crackers cry!)
+ Legacy code kept strictly so the Stage-14..78 compat suite stays green.
  */
 const DEVICE_MASTER_KEY: [u32; 4] = [0x4E49_5452, 0x4F47_454E, 0xA5C3_F19D, 0x7E2B_9011];
 
 /// Applies symmetric EL1 keystream encryption/decryption in-place for a given `(sector, nonce)`.
 pub fn xor_keystream_in_place(sector_id: u64, nonce: u32, data: &mut [u8]) {
-    // [Catatan Belajar] Sebelumnya `let mut state` + `state[0] ^= 0;` memicu warning
-    // `unused_assignments` karena `state` hanya disalin ke `block` di tiap iterasi.
+    // [Dev Note] Old `let mut state` + `state[0] ^= 0;` pissed off clippy with `unused_assignments`
+    // since `state` is just copied into `block` every round. Immutable `let state` = zero warnings.
     // let mut state = [
     let state = [
         DEVICE_MASTER_KEY[0] ^ (sector_id as u32),
@@ -67,21 +68,20 @@ pub fn xor_keystream_in_place(sector_id: u64, nonce: u32, data: &mut [u8]) {
             *byte ^= ((word >> shift) & 0xFF) as u8;
         }
     }
-    // state[0] ^= 0; // Dihapus karena `state` kini immutable (`let state`), 0 warning!
+    // state[0] ^= 0; // Retired — `state` is immutable now, compiler finally chills out.
 }
 
 /*
  Stage-18: Hardware Entropy Mixer (`CNTPCT_EL0` / `rdtsc`) & Constant-Time Salted PIN Vault!
- Supaya PIN layar kunci user gak pernah disimpan mentah di `nitrogen-storage.img`, kita:
- 1. Mencampur jitter counter hardware ARM64 (`read_hardware_counter()`) lewat ARX quarter-rounds
-    untuk menghasilkan salt 32-bit unik tiap kali PIN dibuat/diganti.
- 2. Menghitung hash 128-bit (`[u8; 16]`) terikat `DEVICE_MASTER_KEY` + `salt` + `pin` (32 ronde ARX).
- 3. Memverifikasi PIN menggunakan perbandingan **constant-time** (`diff |= a ^ b`) agar kebal
-    terhadap timing side-channel!
+ Storing raw user PINs in `nitrogen-storage.img` is peak clown behavior, so instead we:
+ 1. Stir live ARM64 hardware cycle jitter (`read_hardware_counter()`) through ARX quarter-rounds
+    for a fresh 32-bit salt every time the PIN is created/changed.
+ 2. Hash `DEVICE_MASTER_KEY` + `salt` + `pin` into a 128-bit digest (`[u8; 16]`, 32 ARX rounds).
+ 3. Verify PINs in **constant time** (`diff |= a ^ b`) so timing side-channel nerds get nothing!
 
- NOTE: Default bring-up PIN sebelum user menggantinya lewat `set-pin` adalah `2026`.
- FUTURE FIX: Integrasikan PBKDF2/Argon2id ringan + hardware Keymaster lockout di TrustZone EL3.
-                "PIN terkunci rapat di silikon!"
+ NOTE: Default bring-up PIN before `set-pin` is `2026`.
+ FUTURE FIX: Wire lightweight PBKDF2/Argon2id + EL3 TrustZone Keymaster hardware lockout.
+                "PIN welded straight into silicon!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -176,18 +176,16 @@ pub fn verify_pin_sector(sec: &[u8; 512], candidate: &[u8; 4]) -> Option<bool> {
 
 /*
  Stage-22: Authenticated Encryption (128-bit AEAD MAC Tag) + PIN-Derived EL1 Vault Session Key!
- Mengatasi celah kriptografi #7 yang kita audit di Stage-21:
- 1. **AEAD (`aead_seal_sector` / `aead_open_sector`)**: Setiap sektor 512-byte kini membawa tag
-    otentikasi 128-bit (`bytes 496..512`) atas `(sector_id || nonce || ciphertext)`. Kalau ada
-    1 bit saja yang diubah paksa di disk (`nitrogen-storage.img`), verifikasi `ct_eq_16` langsung
-    gagal SEBELUM dekripsi!
- 2. **PIN-Derived Live Session Key (`VAULT_SESSION`)**: Saat HP terkunci, kunci sesi EL1 dihapus
-    nol (`lock_vault_and_scrub()`). Begitu user memasukkan PIN benar di Lock Screen, kunci sesi
-    diturunkan ulang di RAM EL1 (`unlock_vault_session()`)!
+ Closes crypto gap #7 from the Stage-21 audit:
+ 1. **AEAD (`aead_seal_sector` / `aead_open_sector`)**: Every 512-byte sector now packs a 128-bit
+    auth tag (`bytes 496..512`) over `(sector_id || nonce || ciphertext)`. Flip even a single bit
+    in `nitrogen-storage.img` and `ct_eq_16` slams the door BEFORE decryption even starts!
+ 2. **PIN-Derived Live Session Key (`VAULT_SESSION`)**: Phone locks -> EL1 session key gets
+    zero-scrubbed (`lock_vault_and_scrub()`). Right PIN entered -> re-derived live in EL1 RAM!
 
- NOTE: Menggunakan `IrqSpinLock` deadlock-safe agar aman dari akses paralel dengan IRQ handler.
- FUTURE FIX: Ganti primitive ARX-MAC dengan ChaCha20-Poly1305 RFC-8439 + TrustZone Keymaster EL3.
-                "1 bit berubah di disk langsung ketahuan!"
+ NOTE: Uses deadlock-safe `IrqSpinLock` so IRQ handlers can't ruin everyone's day.
+ FUTURE FIX: Swap ARX-MAC for RFC 8439 ChaCha20-Poly1305 + EL3 TrustZone Keymaster.
+                "Flip 1 bit on disk and get caught in 4K!"
                                                     - 21/11/2026: RozukenZ
  */
 

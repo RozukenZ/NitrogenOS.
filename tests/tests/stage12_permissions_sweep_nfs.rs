@@ -4,19 +4,19 @@
 //! 3. Persistent `NitrogenFS` CoW Rollback across simulated disk reboots!
 
 /*
- Test suite Stage-12 ini langsung memverifikasi tiga hal inti desain keamanan HP NitrogenOS:
- 1. Akses pertama kali ke Foto/Dokumen/Kamera/Lokasi WAJIB memicu pop-up `PromptRequired`
-    dengan tombol sentuh `[ALLOW]` & `[DENY]` — tapi akses file buatan aplikasi itu sendiri
-    langsung lolos di jalur cepat O(1) (`fast_path_own_data: true`) biar super enteng & irit baterai!
- 2. Aplikasi yang mencari ratusan file di foldernya sendiri tetap BEBAS & AMAN (`Allow`), tapi
-    begitu mulai menyapu banyak direktori milik user (pre-enkripsi ransomware), AI Guard langsung
-    menghukum `InstantHaltAndPurge` sebelum 1 file pun sempat dienkripsi!
- 3. `NitrogenFS` menyimpan file + CoW snapshot ke disk blok 512B, sanggup me-rollback kerusakan
-    ransomware dengan panjang byte persis asli, dan tetap utuh setelah remount (simulasi reboot)!
+ Stage-12 test suite locking in three core pillars of NitrogenOS mobile security:
+ 1. First-time access to Photos/Docs/Camera/Location MUST pop `PromptRequired` with tappable
+    `[ALLOW]` & `[DENY]` buttons — while an app poking its own files zooms down the O(1) fast path
+    (`fast_path_own_data: true`) so battery life stays god-tier!
+ 2. An app scanning hundreds of files in its own sandbox stays totally chill (`Allow`), but the
+    nanosecond it sweeps across user directories like pre-encryption ransomware, AI Guard swings
+    `InstantHaltAndPurge` before a single file gets encrypted!
+ 3. `NitrogenFS` writes files + CoW snapshots to 512B blocks, rolls back ransomware vandalism down
+    to the exact original byte count, and survives a full remount (simulated reboot)!
 
- NOTE: Memakai mock disk 16-sektor in-memory untuk pengujian deterministik di host.
- FUTURE FIX: Tambah enkripsi AES/ChaCha20 per-sektor untuk domain `Keystore` di Stage-13.
-                "Cerdas, enteng, & kebal ransomware!"
+ NOTE: Uses an in-memory 16-sector mock disk for deterministic host testing.
+ FUTURE FIX: Add per-sector AES/ChaCha20 encryption for the `Keystore` domain in Stage-13.
+                "Smart, featherweight, & ransomware-proof!"
                                                     - 20/11/2026: RozukenZ
  */
 

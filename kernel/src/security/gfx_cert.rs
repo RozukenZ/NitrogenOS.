@@ -29,14 +29,14 @@ use n7_abi::{
 };
 
 /*
- KODE LAMA STAGE-73..79 (REVOCATION TABLE HANYA 32 HASH 64-BIT — CELAH S7 & S11!):
+ LEGACY STAGE-73..79 (32-SLOT 64-BIT REVOCATION TABLE — VULNS S7 & S11!):
  // pub const MAX_REVOKED_HASHES: usize = 32;
  //
- // CATATAN AUDIT STAGE-81 (JANGAN ULANGI!):
- // 1. 32 slot terlalu kecil (rentan Denial-of-Containment jika 33 malware direvokasi).
- // 2. Hash 64-bit FNV-1a non-kriptografis rentan collision!
- // Kini ditambah tabel penuh `revoked_sha256: [[u8; 32]; MAX_REVOKED_SHA256]` (`128` slot 256-bit SHA-256!)
- // dan field `binary_sha256: [u8; 32]` pada `GfxCapabilityCertificate`!
+ // STAGE-81 AUDIT NOTE (NEVER AGAIN!):
+ // 1. 32 slots? Malware #33 laughs straight past Denial-of-Containment.
+ // 2. Non-crypto 64-bit FNV-1a? Birthday-collision playground!
+ // Now backed by full `revoked_sha256: [[u8; 32]; MAX_REVOKED_SHA256]` (128x 256-bit SHA-256 slots!)
+ // plus `binary_sha256: [u8; 32]` on every `GfxCapabilityCertificate`!
  */
 pub const MAX_GFX_CERTS: usize = 32;
 pub const MAX_REVOKED_HASHES: usize = 32;

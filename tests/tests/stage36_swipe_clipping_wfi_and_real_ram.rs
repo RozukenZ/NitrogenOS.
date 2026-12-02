@@ -6,18 +6,17 @@
 //! 3. Signed-x font atlas & sprite clipping helpers (`draw_ui_text_i32`, `draw_app_icon_clipped`).
 
 /*
- Suite uji Stage-36 memastikan ketiga temuan QA user tuntas 100%:
- 1. Geser kanan/kiri Home Screen pada offset ekstrem (`slide_x = -80, +80, -160, +160`):
-    jam, tanggal, bubble suhu, ikon, dan halaman Widgets tetap ter-render mulus dengan *clipping*
-    tepi yang rapi (TIDAK lenyap mendadak!).
- 2. Perhitungan RAM transparan: `format_ram_gb_pair(156, 8192) == "156 MB / 8.00 GB"` dan
-    `format_ram_gb_pair(1536, 8192) == "1.50 / 8.00 GB"`, serta angka RAM per-app FHD aktual
+ Stage-36 test suite proving all 3 user QA bug reports got completely obliterated:
+ 1. Extreme horizontal Home Screen swipes (`slide_x = -80, +80, -160, +160`): clock, date, temp
+    bubble, icons, and the Widgets page stay cleanly edge-clipped (ZERO sudden Thanos-snaps!).
+ 2. Honest RAM accounting: `format_ram_gb_pair(156, 8192) == "156 MB / 8.00 GB"` and
+    `format_ram_gb_pair(1536, 8192) == "1.50 / 8.00 GB"`, plus real FHD per-app footprints
     (`Camera=36 MB, Guard=26 MB, Files=22 MB, Notes=18 MB, Settings=16 MB`).
- 3. Penghentian *progressive lag*: 2-core `wfe` SMP blit + `wfi` frame pacing + batch VirtIO notify.
+ 3. *Progressive lag* exorcised: 2-core `wfe` SMP blit + `wfi` frame pacing + batched VirtIO notify.
 
- NOTE: Seluruh 37 suite lama tetap 100% lulus tanpa regresi.
- FUTURE FIX: Tambah profiler frame-time live (ms/frame) di halaman About Phone Diagnostics.
-                "Bebas glitch swipe, bebas lag jangka panjang, & RAM transparan akurat!"
+ NOTE: All 37 prior suites stay 100% green with zero regressions.
+ FUTURE FIX: Add a live frame-time profiler (ms/frame) inside About Phone Diagnostics.
+                "Zero swipe glitches, zero creeping lag, & honest RAM math!"
                                                     - 23/11/2026: RozukenZ
  */
 

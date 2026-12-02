@@ -5,21 +5,21 @@
 //!    strict W^X rejection, EL1 kernel memory shield, and inter-process physical frame disjointness!
 
 /*
- Test suite Stage-23 menguji dua loncatan besar lapisan inti OS NitrogenOS:
+ Stage-23 test suite proving two massive core-kernel leaps in NitrogenOS:
  1. `NitrogenFS` v2 (`vfs::nitrogenfs_v2`):
-    - Menyimpan file 2.500 byte (6 sektor AEAD 128-bit!) di direktori nyata `/OnMyNitrogen/Documents`.
-    - Membalik 1 bit pada blok ke-4 di disk -> `read_file()` menolak dengan `IntegrityTamperDetected`,
-      lalu `rollback_user_files()` memulihkan seluruh 6 blok 100% utuh!
-    - Mensimulasikan mati listrik (WAL Journal `in_progress = 1`) -> `mount_or_format()` otomatis
-      menjalankan *crash recovery* dari snapshot!
+    - Stores a 2,500-byte file (6 blocks sealed with 128-bit AEAD!) in real `/OnMyNitrogen/Documents`.
+    - Flips 1 bit on disk block #4 -> `read_file()` screams `IntegrityTamperDetected`, then
+      `rollback_user_files()` resurrects all 6 blocks 100% bit-perfect!
+    - Simulates a sudden power cut (WAL Journal `in_progress = 1`) -> `mount_or_format()` auto-runs
+      *crash recovery* from the snapshot like nothing ever happened!
  2. `AsidAddressSpaceTable` (`mm::asid_space`):
-    - Membentuk `TTBR0_EL1 = (ASID << 48) | root_phys` berbeda untuk PID 101 vs PID 102.
-    - Menegakkan W^X (`WxViolation`), perisai Kernel EL1 (`KernelMemoryForbidden`), dan larangan
-      tumpang tindih frame fisik antar aplikasi (`PhysicalFrameConflict`).
+    - Builds distinct `TTBR0_EL1 = (ASID << 48) | root_phys` per PID (101 vs 102).
+    - Enforces W^X (`WxViolation`), EL1 Kernel shield (`KernelMemoryForbidden`), and zero physical
+      frame overlap between apps (`PhysicalFrameConflict`).
 
- NOTE: Di QEMU ARM64, ketik `fs2-demo`, `fs2-ls`, & `asid-demo` di `NitrogenSH` untuk uji live!
- FUTURE FIX: Muat biner ELF64 sideload langsung dari `NitrogenFS` v2 ke `TTBR0_EL1` per-PID di Stage-24!
-                "Multi-blok AEAD + isolasi TTBR0/ASID per-PID!"
+ NOTE: In QEMU ARM64, type `fs2-demo`, `fs2-ls`, & `asid-demo` in `NitrogenSH` to flex live!
+ FUTURE FIX: Load sideloaded ELF64 binaries straight from `NitrogenFS` v2 into per-PID `TTBR0_EL1` in Stage-24!
+                "Multi-block AEAD + per-PID TTBR0/ASID iron curtain!"
                                                     - 21/11/2026: RozukenZ
  */
 
@@ -151,11 +151,11 @@ fn per_pid_arm64_ttbr0_asid_enforces_wx_kernel_shield_and_physical_disjointness(
     let pid_b = ProcessId(102);
 
     /*
-     KODE LAMA STAGE-23..88 (8 MiB Kernel Window -> User Pool di 0x4100_0000..0x4120_0000 — DIKOMEN BUAT BELAJAR!):
+     LEGACY STAGE-23..88 (8 MiB Kernel Window -> User Pool at 0x4100_0000..0x4120_0000 — KEPT FOR LORE!):
      // let (asid_a, ttbr0_a) = tbl.create_space(pid_a, 0x4100_0000).unwrap();
      // let (asid_b, ttbr0_b) = tbl.create_space(pid_b, 0x4100_4000).unwrap();
-     // 0x4110_0000..0x4120_0000 kini berada di dalam 32 MiB Kernel EL1 Window (`0x4000_0000..0x41FF_FFFF`)!
-     STAGE-89 UPGRADE: Relokasi frame fisik user ke pool EL0 baru (`0x4B40_0000` & `0x4B60_0000+`)!
+     // 0x4110_0000..0x4120_0000 got annexed by the 32 MiB Kernel EL1 Window (`0x4000_0000..0x41FF_FFFF`)!
+     STAGE-89 UPGRADE: Evicted user physical frames to the shiny new EL0 pool (`0x4B40_0000` & `0x4B60_0000+`)!
      */
     let (asid_a, ttbr0_a) = tbl.create_space(pid_a, 0x4B40_0000).unwrap();
     let (asid_b, ttbr0_b) = tbl.create_space(pid_b, 0x4B40_4000).unwrap();

@@ -13,16 +13,16 @@ use crate::pkg::app_bundle::{AppBundleError, AppBundleManifest, AppBundleV2};
 use crate::security::policy::ProcessId;
 
 /*
- CATATAN AUDIT STAGE-84 (STACK STATIS 4 KiB & TANPA COPY SEGMEN/PIE — JANGAN DIPAKAI UNTUK APP NYATA!):
- `load_dot_app_into_asid` versi Stage-61 memetakan stack tetap `DYNAMIC_APP_STACK_VA` sebesar 1 halaman
- (`4 KiB`) tanpa copy segmen ELF64/relokasi PIE. Untuk eksekusi biner nyata, gunakan
+ STAGE-84 AUDIT NOTE (TINY 4 KiB STATIC STACK & NO SEGMENT COPY/PIE — DO NOT USE FOR REAL APPS!):
+ Stage-61's `load_dot_app_into_asid` maps a toy 1-page (`4 KiB`) stack at `DYNAMIC_APP_STACK_VA`
+ without copying ELF64 segments or applying PIE relocs. For real binaries, use
  `crate::loader::dyn_linker::materialize_elf64_into_vmm` + `apply_aarch64_rela` + `NdylibSharedCache`!
  */
 /*
- KODE LAMA STAGE-61..88 (POOL DI 0x4104_0000 / 0x4120_0000 — MASUK JENDELA KERNEL 32 MiB BARU!):
+ LEGACY STAGE-61..88 CODE (POOLS AT 0x4104_0000 / 0x4120_0000 — COLLIDED WITH NEW 32 MiB KERNEL!):
  // pub const DYNAMIC_APP_PHYS_POOL_BASE: u64 = 0x4120_0000;
  // pub const DYNAMIC_APP_ROOT_TABLE_BASE: u64 = 0x4104_0000;
- // STAGE-89: Dipindah bersih ke belakang Dual EL0 Sandbox (`0x4B40_0000` / `0x4B60_0000`)!
+ // STAGE-89: Relocated cleanly past Dual EL0 Sandboxes (`0x4B40_0000` / `0x4B60_0000`)!
  */
 pub const DYNAMIC_APP_STACK_VA: u64 = 0x0050_0000;
 pub const DYNAMIC_APP_PHYS_POOL_BASE: u64 = 0x4B60_0000;

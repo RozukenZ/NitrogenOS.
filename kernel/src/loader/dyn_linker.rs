@@ -1,18 +1,18 @@
-//! Stage-84 (Fase B.2): **Real ELF64 Segment Copy + `.bss` Zero-Fill + ARM64 PIE Relocations
+//! Stage-84 (Phase B.2): **Real ELF64 Segment Copy + `.bss` Zero-Fill + ARM64 PIE Relocations
 //! (`DT_RELA`: `R_AARCH64_RELATIVE` / `GLOB_DAT` / `JUMP_SLOT`) + `AslrEngine` + SysV ARM64
 //! `auxv`/`PT_TLS` (`TPIDR_EL0`) + `.ndylib` Shared Library Cache + DWARF/FP Crash Unwinder**!
 //!
-//! Menutup seluruh celah Loader & Dynamic Runtime dari Audit Pasca-Stage 79:
-//! 1. **Real Segment Materialization (`materialize_elf64_segments`)**: Menyalin byte nyata
-//!    `p_offset..p_filesz` & men-zero `.bss` (`p_memsz - p_filesz`), terikat ke `AslrEngine`!
-//! 2. **ARM64 PIE & Dynamic Relocations (`apply_aarch64_rela`)**: Memproses `R_AARCH64_RELATIVE (1027)`,
+//! Slams shut every Loader & Dynamic Runtime gap from the Post-Stage-79 Audit:
+//! 1. **Real Segment Materialization (`materialize_elf64_segments`)**: Copies real bytes
+//!    `p_offset..p_filesz` & zeroes `.bss` (`p_memsz - p_filesz`), wired straight into `AslrEngine`!
+//! 2. **ARM64 PIE & Dynamic Relocations (`apply_aarch64_rela`)**: Processes `R_AARCH64_RELATIVE (1027)`,
 //!    `R_AARCH64_GLOB_DAT (1025)`, `R_AARCH64_JUMP_SLOT (1026)`, & `R_AARCH64_ABS64 (257)`!
-//! 3. **SysV ARM64 1–8 MiB Startup Stack + `auxv` + `PT_TLS -> TPIDR_EL0`**: Menempatkan `argc`,
-//!    `argv[]`, `envp[]`, & `auxv[]` (`AT_PAGESZ`, `AT_BASE`, `AT_ENTRY`, `AT_HWCAP`, `AT_RANDOM` dari
-//!    `GLOBAL_TRNG`) selaras 16-byte + menyalin `.tdata`/`.tbss` untuk `TPIDR_EL0`!
-//! 4. **`.ndylib` Shared Library Cache (ala iOS `dyld_shared_cache`)**: Memetakan 1 salinan fisik
-//!    read-only (`libn7c.ndylib`, `libaura.ndylib`, `libvulkan.ndylib`, `libcrypto.ndylib`) ke
-//!    banyak proses sekaligus tanpa duplikasi RAM!
+//! 3. **SysV ARM64 1–8 MiB Startup Stack + `auxv` + `PT_TLS -> TPIDR_EL0`**: Packs 16-byte-aligned
+//!    `argc`, `argv[]`, `envp[]`, & `auxv[]` (`AT_PAGESZ`, `AT_BASE`, `AT_ENTRY`, `AT_HWCAP`,
+//!    `AT_RANDOM` from `GLOBAL_TRNG`) + copies `.tdata`/`.tbss` for `TPIDR_EL0`!
+//! 4. **`.ndylib` Shared Library Cache (like iOS `dyld_shared_cache`)**: Maps ONE read-only physical
+//!    copy (`libn7c.ndylib`, `libaura.ndylib`, `libvulkan.ndylib`, `libcrypto.ndylib`) across
+//!    every process with zero RAM duplication!
 //! 5. **ARM64 Frame-Pointer / `.eh_frame` Backtrace Unwinder (`unwind_arm64_backtrace`)**!
 
 use crate::loader::{
@@ -393,7 +393,7 @@ pub fn build_sysv_arm64_startup_stack(
 }
 
 // ============================================================================
-// `.ndylib` Read-Only Shared Library Cache (ala iOS `dyld_shared_cache`!)
+// `.ndylib` Read-Only Shared Library Cache (iOS `dyld_shared_cache` style!)
 // ============================================================================
 
 #[derive(Clone, Copy)]

@@ -3,20 +3,20 @@
 //! complete end-to-end `NitrogenRuntime` mobile OS simulation on AArch64!
 
 /*
- Ini dia ujian pamungkas Stage-6! Semua potongan puzzle NitrogenOS dari Stage 0 sampai Stage 6
- kita jalankan serentak dalam satu simulasi OS utuh:
- 1. `FourLevelPageTable` + HHDM memetakan alamat userspace bawah sekaligus kernel higher-half
-    (`0xFFFF_FFFF_8000_0000`) sambil tetap menolak halaman RWX!
- 2. `materialize_elf64_segment()` menyalin byte data asli dan meng-nol-kan area `.bss` yang
-    sebelumnya kotor `0xFF` (anti bocor data sisa RAM!).
- 3. `NitrogenRuntime` nge-boot ARM64, pasang 2 biner ELF64 sideload secara bebas (satu kamera
-    indie aman, satu crack pembawa ransomware), melumpuhkan crack-nya dalam 1 transaksi,
-    menyedot balik 100% RAM-nya, memulihkan foto keluarga via CoW VFS, mengirim IPC alert,
-    dan melukis banner merah/hijau langsung di Framebuffer!
+ Stage-6 boss fight! Every NitrogenOS puzzle piece from Stage 0 to Stage 6 fires up together in
+ one full-blown OS simulation:
+ 1. `FourLevelPageTable` + HHDM maps lower userspace AND higher-half kernel
+    (`0xFFFF_FFFF_8000_0000`) while still yeeting RWX pages on sight!
+ 2. `materialize_elf64_segment()` copies real data bytes and zero-fills dirty `0xFF` `.bss` memory
+    (zero stale-RAM leaks on our watch!).
+ 3. `NitrogenRuntime` boots ARM64, freely sideloads 2 ELF64 binaries (one legit indie camera, one
+    ransomware-stuffed crack), deletes the crack in 1 atomic transaction, reclaims 100% of its RAM,
+    restores family photos via CoW VFS, fires an IPC alert, and paints red/green banners onto the
+    Framebuffer!
 
- NOTE: Seluruh 7 suite test (Stage 0..6) siap dieksekusi sekali jalan dengan `cargo test -p nitrogen-tests`.
- FUTURE FIX: Jalankan skenario identik di atas QEMU AArch64 & x86_64 setelah Rust + QEMU terpasang.
-                "NitrogenOS bukan wacana!"
+ NOTE: All 7 test suites (Stage 0..6) run in one shot via `cargo test -p nitrogen-tests`.
+ FUTURE FIX: Replay this exact boss fight on QEMU AArch64 & x86_64 once Rust + QEMU are wired up.
+                "NitrogenOS is not vaporware!"
                                                     - 20/11/2026: RozukenZ
  */
 

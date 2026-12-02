@@ -8,20 +8,20 @@ use nitrogen_kernel::net::{build_ipv4_udp_frame, parse_inbound_udp, Ipv4Addr};
 use nitrogen_kernel::shell::{dispatch_command, ShellAction};
 
 /*
- Suite Uji Integrasi Stage-27 (Double-Buffered AA UI Compositor + RFC-1035 DNS Client):
- Memastikan:
- 1. Supersampling bilinear anti-aliasing (`sample_glyph_smooth_alpha`) menghasilkan nilai alpha
-    gradasi halus (`1..=254`, bukan sekadar blok kasar 0/255!) pada huruf melengkung seperti `'O'`,
-    dan `draw_text_scaled_shadow` + sudut `fill_rounded_rect_alpha` ter-anti-aliasing mulus.
- 2. `ramfb::compositor_stats()` melaporkan Double-Buffering aktif (`900 KiB` back buffer).
- 3. Encoder & parser DNS RFC-1035 (`build_dns_a_query` / `parse_dns_a_response` dengan compression
-    pointer `0xC0 0x0C`) + `parse_inbound_udp` berfungsi 100% akurat.
- 4. AI Spyware DNS Reputation Filter memblokir domain C2/OTP-stealer (`steal-otp.xyz`, `evil-c2`)
-    sambil mengizinkan domain normal (`google.com`), dan `ui-stats` / `dns` bekerja di `NitrogenSH`.
+ Stage-27 Integration Suite (Double-Buffered AA UI Compositor + RFC-1035 DNS Client):
+ Proving:
+ 1. Bilinear supersampling AA (`sample_glyph_smooth_alpha`) emits smooth gradient alphas (`1..=254`,
+    no crunchy 1995 jagged 0/255 stair-steps!) on curved glyphs like `'O'`, and `draw_text_scaled_shadow`
+    + `fill_rounded_rect_alpha` corners blend like silk.
+ 2. `ramfb::compositor_stats()` confirms Double-Buffering is active (`900 KiB` back buffer).
+ 3. RFC-1035 DNS encoder/parser (`build_dns_a_query` / `parse_dns_a_response` with `0xC0 0x0C`
+    compression pointers) + `parse_inbound_udp` nail every byte.
+ 4. AI Spyware DNS Reputation Filter snipes C2/OTP-stealer domains (`steal-otp.xyz`, `evil-c2`)
+    while letting legit domains (`google.com`) pass, and `ui-stats` / `dns` run cleanly in `NitrogenSH`.
 
- NOTE: Resolve domain internet sungguhan (`dns google.com`) diuji live di QEMU ARM64!
- FUTURE FIX: Tambah uji TCP 3-way handshake & TLS client di tahap jaringan lanjutan.
-                "Visual flagship mulus + DNS live siap tempur!"
+ NOTE: Real internet DNS resolution (`dns google.com`) is verified live in QEMU ARM64!
+ FUTURE FIX: Add TCP 3-way handshake & TLS client tests in upcoming networking stages.
+                "Silky flagship AA + live DNS locked in!"
                                                     - 21/11/2026: RozukenZ
  */
 

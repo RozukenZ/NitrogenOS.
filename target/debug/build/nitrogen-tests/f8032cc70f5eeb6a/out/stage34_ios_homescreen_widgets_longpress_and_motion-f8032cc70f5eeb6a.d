@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/f8032cc70f5eeb6a\out\stage34_ios_homescreen_widgets_longpress_and_motion-f8032cc70f5eeb6a.d: tests\tests\stage34_ios_homescreen_widgets_longpress_and_motion.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/f8032cc70f5eeb6a\out\libstage34_ios_homescreen_widgets_longpress_and_motion-f8032cc70f5eeb6a.rmeta: tests\tests\stage34_ios_homescreen_widgets_longpress_and_motion.rs
+
+tests\tests\stage34_ios_homescreen_widgets_longpress_and_motion.rs:

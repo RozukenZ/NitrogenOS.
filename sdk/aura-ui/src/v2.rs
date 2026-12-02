@@ -1,9 +1,9 @@
-//! Stage-87 (Fase C.2): **`Aura UI 2.0`** — Unlimited Shared-Memory Display Stream +
+//! Stage-87 (Phase C.2): **`Aura UI 2.0`** — Unlimited Shared-Memory Display Stream +
 //! Responsive Flexbox Layout Engine + Full Unicode/UTF-8/RTL/CJK/Color-Emoji Shaping +
 //! Virtualized `ListView` + `MultiLineTextField` + `WebViewMiniEngine` + Document Picker/Share Sheet +
 //! Declarative Reactive Diffing + Accessibility Screen-Reader Tree!
 //!
-//! Menghapus total limit lama `MAX_AURA_CMDS = 64` & `MAX_AURA_TEXT_LEN = 32` byte dari Stage-55!
+//! Launches Stage-55's cramped `MAX_AURA_CMDS = 64` & `MAX_AURA_TEXT_LEN = 32` byte caps straight into the sun!
 
 use n7_abi::AuraColor;
 

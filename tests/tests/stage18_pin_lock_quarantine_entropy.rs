@@ -2,20 +2,20 @@
 //! EL1 PIN Vault (`"NPIN"` sector #12), Lock Screen 3x4 PIN Keypad, and Threat Quarantine Log!
 
 /*
- Test suite Stage-18 memvalidasi 3 sistem keamanan tingkat perangkat HP terbaru:
+ Stage-18 test suite validating 3 device-level security flexes:
  1. **EL1 Salted PIN Vault & Hardware Entropy Mixer**:
-    - `encode_pin_sector()` tidak pernah menyimpan angka PIN mentah di disk (`"NPIN"`).
-    - `verify_pin_sector()` menerima PIN benar & menolak PIN salah secara *constant-time*.
+    - `encode_pin_sector()` NEVER writes raw plaintext PIN digits to disk (`"NPIN"`).
+    - `verify_pin_sector()` accepts the real PIN & rejects bogus guesses in *constant-time* (no timing leaks!).
  2. **Lock Screen 3x4 PIN Keypad (`ActiveApp::LockScreen`)**:
-    - Render mode keypad (4 titik indikator + tombol `0..9`, `CLR`, `BCK`) dan hit-test tiap tombol.
-    - Perintah `set-pin <4-digit>` di `NitrogenSH` lolos validasi & memperbarui vault PIN!
+    - Renders keypad mode (4 indicator dots + `0..9`, `CLR`, `BCK` keys) and hit-tests every key.
+    - `set-pin <4-digit>` in `NitrogenSH` validates cleanly & updates the PIN vault!
  3. **Threat Quarantine History Ring-Buffer (`ThreatQuarantineLog`)**:
-    - Mencatat serangan terbaru (maks 4 entri terbaru di ring-buffer) dan merendernya langsung di `AI GUARD`!
+    - Logs the latest attacks (max 4 recent entries in ring-buffer) and displays them live in `AI GUARD`!
 
- NOTE: Di QEMU ARM64, ketuk Dynamic Island di atas layar Home -> geser ke atas -> masukkan PIN
-       `2026` (atau ganti lewat `set-pin 1234` — awet tembus reboot di sektor #12!).
- FUTURE FIX: Tambah enkripsi kunci sesi per-file dengan derivasi PIN user di Stage-19.
-                "Terkunci PIN tersalt + log karantina live!"
+ NOTE: In QEMU ARM64, tap Dynamic Island -> swipe up -> punch in `2026` (or change it via
+       `set-pin 1234` — survives reboots in sector #12!).
+ FUTURE FIX: Derive per-file session encryption keys from the user PIN in Stage-19.
+                "Salted PIN vault + live quarantine receipts!"
                                                     - 20/11/2026: RozukenZ
  */
 

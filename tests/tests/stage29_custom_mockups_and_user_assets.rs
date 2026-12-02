@@ -11,23 +11,23 @@ use nitrogen_kernel::ui::{
 };
 
 /*
- Suite Uji Integrasi Stage-29 (3 Custom User Mockups + 14 Real Packed PNG Assets + Smooth Carousel):
- Memastikan:
- 1. Seluruh 14 aset PNG buatan user (`BubbleGalaxy.png`, `NitrogenOS.png`, `BatteryIcon.png`,
-    `BatteryFillIcon.png`, & 10 ikon aplikasi!) berhasil dikemas dan dimuat oleh `ui::assets`.
- 2. Aturan warna **Battery Fill** 100% sesuai spesifikasi user:
-    - `100..=80%` -> Biru (`rgb(56, 189, 248)`)
-    - `79..=40%`  -> Hijau (`Color::SAFE_EMERALD`)
-    - `39..=20%`  -> Oranye (`rgb(249, 115, 22)`)
-    - `19..=0%`   -> Merah (`Color::ALERT_CRITICAL_RED`)
- 3. HomeScreen (Gambar 1): `ALL APPs here` mendukung swipe halaman (`All Apps` <-> `Groups`),
-    pengubahan nama grup kustom (`rename-group 1 Kerja`), & buka/tutup grup!
- 4. PreviewScreen (Gambar 2): geser horizontal halus `switcher_offset_x` + `Close All` pill.
- 5. LockScreen (Gambar 3): jam raksasa + tombol pill `Clear All` kanan bawah!
+ Stage-29 Integration Suite (3 Custom User Mockups + 14 Real Packed PNG Assets + Smooth Carousel):
+ Proving:
+ 1. All 14 custom user PNGs (`BubbleGalaxy.png`, `NitrogenOS.png`, `BatteryIcon.png`,
+    `BatteryFillIcon.png`, & 10 app icons!) are packed and loaded cleanly by `ui::assets`.
+ 2. **Battery Fill** colors obey the exact 4-tier user spec:
+    - `100..=80%` -> Blue (`rgb(56, 189, 248)`)
+    - `79..=40%`  -> Green (`Color::SAFE_EMERALD`)
+    - `39..=20%`  -> Orange (`rgb(249, 115, 22)`)
+    - `19..=0%`   -> Red (`Color::ALERT_CRITICAL_RED`)
+ 3. HomeScreen (Mockup 1): `ALL APPs here` supports page swiping (`All Apps` <-> `Groups`),
+    custom group renaming (`rename-group 1 Kerja`), & opening/closing folders!
+ 4. PreviewScreen (Mockup 2): silky horizontal drag `switcher_offset_x` + `Close All` pill.
+ 5. LockScreen (Mockup 3): giant display clock + bottom-right `Clear All` pill!
 
- NOTE: Jalankan `.\scripts\run-qemu-aarch64.ps1` untuk melihat seluruh aset asli buatanmu langsung!
- FUTURE FIX: Tambah pemutaran audio `BootUpSounds.mp4` & `Keyboard1Sounds.mp4` via VirtIO-Sound.
-                "3 desain mockup + 14 aset asli terverifikasi!"
+ NOTE: Run `.\scripts\run-qemu-aarch64.ps1` to see all your custom assets flexing live on screen!
+ FUTURE FIX: Pipe `BootUpSounds.mp4` & `Keyboard1Sounds.mp4` through VirtIO-Sound.
+                "3 custom mockups + 14 real packed assets certified!"
                                                     - 23/11/2026: RozukenZ
  */
 
@@ -107,7 +107,7 @@ fn homescreen_groups_preview_carousel_slide_and_lockscreen_clear_all_work_cleanl
         );
     }
 
-    // PreviewScreen (Gambar 2) smooth horizontal slide (`switcher_offset_x = -120` & `+120`)
+    // PreviewScreen (Mockup 2) smooth horizontal slide (`switcher_offset_x = -120` & `+120`)
     let mut rec = GestureRecognizer::new();
     rec.on_down(240, 250);
     rec.on_move(120, 252);
@@ -141,7 +141,7 @@ fn homescreen_groups_preview_carousel_slide_and_lockscreen_clear_all_work_cleanl
         );
     }
 
-    // LockScreen (Gambar 3) bottom-right `Clear All` pill hitbox
+    // LockScreen (Mockup 3) bottom-right `Clear All` pill hitbox
     assert_eq!(
         hit_test_active_app(ActiveApp::LockScreen, 290, 546),
         Some(InAppAction::LockClearNotifs)

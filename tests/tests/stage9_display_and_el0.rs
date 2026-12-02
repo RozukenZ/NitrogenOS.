@@ -1,14 +1,14 @@
 //! Stage-9 integration tests verifying `ramfb` portrait display constants/hooks and `demo-el0`/`screen-home` shell commands.
 
 /*
- Test suite Stage-9 memastikan seluruh hook grafis `ramfb` (360x640 XRGB8888) serta command baru
- `demo-el0` dan `screen-home` di `NitrogenSH` lolos bersih di host sebelum dijalankan langsung
- pada QEMU ARM64!
+ Stage-9 test suite making sure all `ramfb` (360x640 XRGB8888) display hooks plus the new
+ `demo-el0` and `screen-home` commands in `NitrogenSH` pass clean on host before yeeting them
+ onto QEMU ARM64!
 
- NOTE: Lompatan hardware nyata `EL1 -> EL0` (`eret` + `svc #0`) dan jendela layar HP potret
-       360x640 diverifikasi live saat menjalankan `.\scripts\run-qemu-aarch64.ps1`.
- FUTURE FIX: Tambah simulasi sentuhan VirtIO-Input di Stage-10 untuk navigasi UI layar sentuh!
-                "Layar nyala, EL0 meluncur!"
+ NOTE: Real hardware `EL1 -> EL0` drop (`eret` + `svc #0`) and the 360x640 portrait phone window
+       are verified live via `.\scripts\run-qemu-aarch64.ps1`.
+ FUTURE FIX: Add VirtIO-Input touch simulation in Stage-10 so we can actually poke the UI!
+                "Screen lit, EL0 launched!"
                                                     - 20/11/2026: RozukenZ
  */
 

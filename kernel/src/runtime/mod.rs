@@ -27,18 +27,18 @@ use crate::syscall::{
 use crate::vfs::NitrogenVfs;
 
 /*
- Akhirnya nyampe juga ke inti orkestrator NitrogenOS! `NitrogenRuntime` nyatuin SEMUA subsistem
- yang sudah kita bangun dari Stage 0 sampai Stage 6 jadi satu mesin OS utuh:
- - Install & jalankan biner ELF64 bebas (termasuk sideload) langsung ke `AppSandbox` + `TaskContext`.
- - Setiap syscall lewat AI Security Guard; kalau aplikasi crack berulah (ransomware/trojan/tamper),
-   runtime langsung nge-halt task, menyedot balik 100% RAM sandbox, meng-scrub register CPU-nya,
-   menghapus paketnya, me-rollback foto user via CoW VFS, mengirim IPC alert, SEKALIGUS melukis
-   banner merah darurat + strip hijau pemulihan langsung ke layar Framebuffer!
+ The Avengers-Assemble moment of NitrogenOS! `NitrogenRuntime` fuses EVERY Stage 0..6 subsystem
+ into one cohesive mobile OS engine:
+ - Install & launch any ELF64 binary freely (sideloads welcome!) into an isolated `AppSandbox` + `TaskContext`.
+ - Every syscall runs past AI Security Guard; if a cracked app tries ransomware/trojan/tamper
+   shenanigans, the runtime halts the task, reclaims 100% of its RAM frames, scrubs CPU regs,
+   wipes its package, CoW-rolls back user photos, fires an IPC alert, AND paints a bright red
+   emergency banner + emerald recovery bar straight onto the Framebuffer!
 
- NOTE: Dipisahkan dari global `static` supaya mudah di-instantiate untuk simulasi multi-skenario
-       dan pengujian deterministik di host test.
- FUTURE FIX: Hubungkan instance global `NITROGEN_RUNTIME` ke interrupt timer hardware asli di QEMU.
-                "Full combo NitrogenOS!"
+ NOTE: Kept decoupled from a global `static` so multi-scenario simulations and deterministic host
+       tests can spin up clean instances effortlessly.
+ FUTURE FIX: Wire global `NITROGEN_RUNTIME` directly to real QEMU hardware timer IRQs.
+                "Full NitrogenOS wombo-combo!"
                                                     - 20/11/2026: RozukenZ
  */
 

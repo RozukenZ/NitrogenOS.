@@ -9,24 +9,24 @@ use core::arch::asm;
 pub const ARCH_NAME: &str = "x86_64-unknown-none";
 
 /*
- Jadi Gini ini dibawah ini adalah inisialisasi awal khusus CPU x86_64.
- Di Stage-2 modul `idt` sudah kita siapkan supaya gak gampang Triple Fault pas ada exception.
+ Early x86_64 bring-up for the desktop/emulator sidekick.
+ Stage-2 stages the `idt` module so the CPU stops rage-quitting into a Triple Fault on every exception.
 
- NOTE: `idt.load()` belum dipanggil otomatis di sini karena vector handler assembly-nya
-       baru akan diisi lengkap pada Stage-3 (Timer IRQ + Page Fault handler).
- FUTURE FIX: Inisialisasi static `IDT` + load GDT/TSS sebelum menyalakan interrupt (`sti`).
-                "Cihuuuuy"
+ NOTE: `idt.load()` isn't auto-wired yet since the full assembly vector stubs
+       land in Stage-3 (Timer IRQ + Page Fault handler).
+ FUTURE FIX: Init static `IDT` + load GDT/TSS BEFORE flipping interrupts on (`sti`).
+                "No Triple Faults on my watch!"
                                                     - 20/11/2026: RozukenZ
  */
 pub fn early_init() {
     serial::init();
     /*
-     KODE YANG BELUM BOLEH DIAKTIFKAN DULU (DIKOMEN BUAT BELAJAR):
+     FORBIDDEN EARLY-BOOT SPELL (COMMENTED OUT FOR SCIENCE):
      // unsafe { asm!("sti", options(nomem, nostack)); }
      //
-     // KENAPA ERROR / CRASH KALAU DINYALAKAN SEKARANG:
-     // Kalau interrupt dinyalakan (`sti`) sebelum IDT & PIC/APIC timer handler terpasang,
-     // tick timer pertama dari hardware bakal langsung memicu Triple Fault & QEMU reboot!
+     // WHY UNCOMMENTING THIS INSTANTLY REBOOTS QEMU:
+     // Firing `sti` before installing an IDT & PIC/APIC timer handler turns the very first
+     // hardware timer tick into an express ticket to Triple Fault & instant QEMU reboot!
      */
 }
 

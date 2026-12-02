@@ -1,14 +1,13 @@
 //! Early diagnostic console and linear framebuffer driver hooks.
 
 /*
- Intinya modul `drivers` ini jadi gerbang output kernel — lewat serial UART buat debugging cepat
- di terminal QEMU, dan sekarang ditambah `framebuffer` buat nampilin boot splash + banner merah
- darurat AI Security Guard langsung ke layar!
+ Kernel output central: UART serial for screaming into the QEMU terminal, plus a linear framebuffer
+ so boot splashes and AI Security Guard's panic-red emergency banners hit the glass directly.
 
- NOTE: Framebuffer baru aktif otomatis kalau bootloader ngasih `BootInfo::framebuffer`.
- FUTURE FIX: Tambah driver input sentuh (VirtIO-Input / I2C Touch) biar user bisa langsung tap
-             tombol detail di banner notifikasi keamanan.
-                "Gasss terus!"
+ NOTE: Framebuffer wakes up only when the bootloader hands us `BootInfo::framebuffer`.
+ FUTURE FIX: Wire up touch input (VirtIO-Input / I2C Touch) so users can tap security alert buttons
+             instead of just staring at them menacingly.
+                "Full send, no brakes!"
                                                     - 20/11/2026: RozukenZ
  */
 

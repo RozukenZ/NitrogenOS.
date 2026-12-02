@@ -2,20 +2,20 @@
 //! Recognizer, and Transparent EL1 Keystore Encryption on `NitrogenFS` & Persistent Permissions!
 
 /*
- Test suite Stage-15 memastikan seluruh fitur interaktif & keamanan disk terbaru berjalan solid:
- 1. `GestureRecognizer`: membedakan klik tap biasa vs gestur **Swipe-Up Home** dari pill bawah.
- 2. Full-screen app views (`CAMERA`, `NOTES`, `FILES`, `GUARD`) ter-render rapi pada layar 360x640
-    dengan hit-test tombol aksi utama (Shutter / Save / CoW Rollback / Sweep Guard) & pill bawah.
- 3. `NitrogenFS`: file user dienkripsi transparan di disk dengan keystream EL1 berbeda antara sektor
-    live & snapshot (raw byte di disk TIDAK mengandung plaintext!), sementara `read_file()` dan
-    `rollback_user_files()` tetap mengembalikan data asli 100% utuh!
- 4. `PermissionTable`: sektor `"NPRM"` v2 terenkripsi di disk (tidak terbaca mentah), tetapi tetap
-    kompatibel memuat sektor v1 lama maupun mendekripsi sektor v2 secara presisi!
+ Stage-15 test suite proving our interactive apps & disk-level encryption aren't bluffing:
+ 1. `GestureRecognizer`: cleanly tells apart a normal tap from a bottom-pill **Swipe-Up Home**.
+ 2. Full-screen app views (`CAMERA`, `NOTES`, `FILES`, `GUARD`) render crisp at 360x640 with
+    spot-on hitboxes for main actions (Shutter / Save / CoW Rollback / Sweep Guard) & bottom pill.
+ 3. `NitrogenFS`: transparently encrypts user files on disk using distinct EL1 keystreams for live
+    vs snapshot sectors (zero plaintext leaked on raw disk!), while `read_file()` and
+    `rollback_user_files()` still return 100% bit-exact original data!
+ 4. `PermissionTable`: `"NPRM"` v2 sectors are encrypted on disk (unreadable raw), yet backward-
+    compatible with legacy v1 sectors and spot-on when decrypting v2!
 
- NOTE: Jalankan `.\scripts\run-qemu-aarch64.ps1` untuk membuka aplikasi layar penuh & coba
-       geser-naik (drag ke atas) dari pill bawah untuk membekukan aplikasi!
- FUTURE FIX: Tambah switcher kartu multitasking (App Switcher) saat drag-and-hold di Stage-16.
-                "Full-screen app + enkripsi tembus disk!"
+ NOTE: Run `.\scripts\run-qemu-aarch64.ps1` to open full-screen apps & swipe up from the bottom
+       pill to insta-freeze them!
+ FUTURE FIX: Add drag-and-hold multitasking App Switcher cards in Stage-16.
+                "Full-screen apps + encryption all the way to raw sectors!"
                                                     - 20/11/2026: RozukenZ
  */
 

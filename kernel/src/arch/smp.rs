@@ -1,31 +1,31 @@
 //! Stage-26 / Stage-32 Cross-Architecture Octa-Core big.LITTLE SMP Types (Rockchip RK3588S Orange Pi 5)!
 
 /*
- Di Stage-32 ini arsitektur SMP NitrogenOS ditingkatkan dari 4-Core ke **8-Core 64-bit big.LITTLE**
- sesuai target hardware permanen kita: **Orange Pi 5 — Rockchip RK3588S (8nm LP)**!
- - **LITTLE Cluster (`Core #0..#3` — 4× ARM Cortex-A55 @ 1.8 GHz, Ultra-Hemat Daya)**:
-   * Core 0 (BSP): `CORE-0 SMP-DISPATCH` (Big Admin + GICv2/UART0 IRQs + Scheduler)
-   * Core 1 (AP1): `CORE-1 THREAD-CTX`   (tidur 0% CPU di `WFE`, bangun instan via `SEV`)
-   * Core 2 (AP2): `CORE-2 MEM-ALLOC`    (alokasi/reklamasi frame + slab pool)
-   * Core 3 (AP3): `CORE-3 MMU-TLB`      (penjaga W^X & pembersihan TLB/I-Cache)
- - **big Cluster (`Core #4..#7` — 4× ARM Cortex-A76 @ 2.4 GHz, Performa Flagship!)**:
-   * Core 4 (AP4): `BIG-0 FHD-GFX`       (komposisi Liquid Glass FHD & paralel blit)
-   * Core 5 (AP5): `BIG-1 EL0-PERF`      (eksekusi aplikasi foreground EL0 berkecepatan tinggi)
-   * Core 6 (AP6): `BIG-2 NPU-AI-6TOPS`  (akselerasi AI Security Guard INT4/INT8/INT16 + RKNN)
-   * Core 7 (AP7): `BIG-3 ASYNC-IO`      (enkripsi AEAD disk + VirtIO-Net + Audio DSP)
+ Stage-32 promotes NitrogenOS SMP from Quad-Core to **8-Core 64-bit big.LITTLE**, locked to our
+ permanent silicon target: **Orange Pi 5 — Rockchip RK3588S (8nm LP)**!
+ - **LITTLE Cluster (`Core #0..#3` — 4x ARM Cortex-A55 @ 1.8 GHz, Sip-Power Efficiency)**:
+   * Core 0 (BSP): `CORE-0 SMP-DISPATCH` (Big Boss + GICv2/UART0 IRQs + Scheduler)
+   * Core 1 (AP1): `CORE-1 THREAD-CTX`   (naps at 0% CPU in `WFE`, instant wake via `SEV`)
+   * Core 2 (AP2): `CORE-2 MEM-ALLOC`    (frame allocation/reclaim + slab pool)
+   * Core 3 (AP3): `CORE-3 MMU-TLB`      (W^X bouncer & TLB/I-Cache janitor)
+ - **big Cluster (`Core #4..#7` — 4x ARM Cortex-A76 @ 2.4 GHz, Flagship Horsepower!)**:
+   * Core 4 (AP4): `BIG-0 FHD-GFX`       (Liquid Glass FHD compositor & parallel blit)
+   * Core 5 (AP5): `BIG-1 EL0-PERF`      (high-speed foreground EL0 app execution)
+   * Core 6 (AP6): `BIG-2 NPU-AI-6TOPS`  (INT4/INT8/INT16 AI Security Guard + RKNN)
+   * Core 7 (AP7): `BIG-3 ASYNC-IO`      (AEAD disk crypto + VirtIO-Net + Audio DSP)
 
- KODE LAMA STAGE-26 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-26 CODE (KEPT FOR LORE — DO NOT DELETE!):
  // pub const MAX_SMP_CORES: usize = 4;
  // pub const CORE_WORKER_ROLES: [&str; 4] = [
  //     "CORE-0 SMP-DISPATCH", "CORE-1 THREAD-CTX", "CORE-2 MEM-ALLOC", "CORE-3 MMU-TLB",
  // ];
- // KENAPA DIGANTI DI STAGE-32:
- // Rockchip RK3588S memiliki tepat 8 core big.LITTLE (4x Cortex-A55 + 4x Cortex-A76), sehingga
- // semua 8 core fisik di QEMU `-smp 8` & board Orange Pi 5 asli langsung hidup paralel via PSCI `CPU_ON`!
+ // WHY REPLACED IN STAGE-32:
+ // Rockchip RK3588S packs 8 real big.LITTLE cores (4x Cortex-A55 + 4x Cortex-A76), so all 8
+ // physical cores on QEMU `-smp 8` & real Orange Pi 5 silicon boot in parallel via PSCI `CPU_ON`!
 
- NOTE: Seluruh fungsi beban kerja tetap murni integer `#![no_std]` tanpa FPU.
- FUTURE FIX: Tambah driver DVFS OPP table RK3588S (`CRU` clock divider 408MHz..2400MHz) di hardware asli.
-                "Octa-Core big.LITTLE RK3588S (4xA76 + 4xA55) aktif serentak!"
+ NOTE: Every workload stays pure integer `#![no_std]` with zero FPU crutches.
+ FUTURE FIX: Add RK3588S DVFS OPP table driver (`CRU` clock divider 408MHz..2400MHz) on bare metal.
+                "Octa-Core big.LITTLE RK3588S (4xA76 + 4xA55) firing on all 8 cylinders!"
                                                     - 23/11/2026: RozukenZ
  */
 

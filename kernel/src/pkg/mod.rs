@@ -6,19 +6,18 @@ pub mod store;
 use crate::security::policy::{BinaryOrigin, ProcessId};
 
 /*
- Jadi Gini ini dibawah ini adalah Package Registry untuk NitrogenOS yang ngewujudin dua misi
- utama kita sekaligus:
- 1. BEBAS SEPERTI ANDROID: User bebas install aplikasi `Sideloaded` maupun `UnknownUnsigned`
-    tanpa ditolak ekosistem atau dipaksa lewat 1 toko resmi saja.
- 2. FORCE PURGE REAL-TIME: Begitu AI Security Guard menangkap aplikasi tersebut melakukan
-    ransomware/trojan/spyware, `force_purge_by_pid()` langsung mencabut semua kapabilitas,
-    menghapus jejak biner (footprint = 0), dan memutus PID-nya permanen!
+ NitrogenOS Package Registry — pulling off two "contradictory" missions at once:
+ 1. ANDROID-LEVEL FREEDOM: Sideload all you want (`Sideloaded` or `UnknownUnsigned`) — zero walled
+    gardens, zero store monopolies, zero nanny popups at install time.
+ 2. INSTANT FAFO FORCE PURGE: Try pulling ransomware/trojan/spyware stunts at runtime?
+    `force_purge_by_pid()` immediately strips every capability, zeroes the binary footprint,
+    and permanently severs its PID!
 
- NOTE: Ini masih registry in-memory (maks 32 paket) untuk menguji lifecycle install -> bind PID
-       -> force purge tanpa filesystem APK/ELF parser fisik dulu.
- FUTURE FIX: Integrasikan dengan parser paket `.npk` (Nitrogen Package) & unlink biner nyata
-             di partisi `/apps` saat driver storage UFS/VirtIO-Blk sudah siap.
-                "Cihuuuuy"
+ NOTE: Still an in-memory registry (max 32 packages) to test install -> bind PID -> force purge
+       before the physical `.npk`/ELF storage parser lands.
+ FUTURE FIX: Wire into the real `.npk` (Nitrogen Package) parser & physical unlink on `/apps`
+             once UFS/VirtIO-Blk storage is live.
+                "Sideload all you want, FAFO at runtime — LETSGOOO!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -121,15 +120,14 @@ impl PackageRegistry {
             .ok_or(PackageError::RegistryFull)?;
 
         /*
-         CONTOH KEBIJAKAN TERTUTUP ALA ECOSYSTEM LOCK-IN (DIKOMEN BUAT BELAJAR):
+         WALLED-GARDEN LOCK-IN ANTI-PATTERN (KEPT FOR EDUCATIONAL ROASTING):
          // if matches!(origin, BinaryOrigin::Sideloaded | BinaryOrigin::UnknownUnsigned) {
          //     return Err(PackageError::UnauthorizedStoreOrigin);
          // }
          //
-         // KENAPA TIDAK DIPAKAI DI NITROGENOS:
-         // Misi NitrogenOS adalah bebas seperti Android (user boleh install sideload/APK apapun),
-         // sementara proteksinya dilakukan lewat AI Security Guard berbasis perilaku saat runtime,
-         // bukan memblokir kebebasan user di pintu instalasi!
+         // WHY NITROGENOS SAYS NO TO THIS:
+         // Users own their hardware — sideload whatever APK/bundle you want! Protection comes
+         // from real-time behavioral AI Security Guard at runtime, not gatekeeping install doors.
          */
         let mut name_buf = [0u8; MAX_PKG_NAME_LEN];
         name_buf[..name.len()].copy_from_slice(name.as_bytes());

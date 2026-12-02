@@ -14,17 +14,16 @@ use crate::drivers::virtio::{
 use crate::kprintln;
 
 /*
- Biar data foto, catatan user, & status paket NitrogenOS gak hilang begitu HP dimatikan (reboot),
- di Stage-11 ini kita langsung bikin driver **VirtIO-Blk** sungguhan!
- Driver ini membaca & menulis sektor 512-byte langsung ke file disk virtual `target\nitrogen-storage.img`
- memakai rantai 3 descriptor VirtIO (Header -> Data 512B -> Status Byte) — jadi data yang kamu
- simpan lewat `disk-save` atau ketuk ikon `NOTES` bakal TETAP ADA meski QEMU ditutup & dibuka lagi!
+ So photos, user notes, and packages don't evaporate into the shadow realm every reboot, Stage-11
+ brings a real **VirtIO-Blk** driver! Reads/writes raw 512-byte sectors straight to
+ `target\nitrogen-storage.img` via a 3-descriptor VirtIO chain (`Header -> 512B Data -> Status`),
+ so anything saved with `disk-save` or the `NOTES` app survives closing and reopening QEMU.
 
- NOTE: Semua field DMA (`header`, `data`, `status`, `desc`, `avail`) WAJIB ditulis dengan
-       `write_volatile` + `dsb sy` supaya compiler LLVM (`opt-level = 1`) tidak pernah menghapus
-       (Dead-Store Elimination) penulisan header/descriptor yang dibaca langsung oleh hardware QEMU!
- FUTURE FIX: Bangun filesystem persisten CoW (NitrogenFS) di atas `read_sector`/`write_sector`!
-                "Volatile DMA anti-elision!"
+ NOTE: Every DMA field (`header`, `data`, `status`, `desc`, `avail`) MUST use `write_volatile` +
+       `dsb sy` — otherwise LLVM (`opt-level = 1`) sees "unused" writes and Dead-Store Eliminates
+       the exact descriptors QEMU hardware is about to read!
+ FUTURE FIX: Build a persistent CoW filesystem (NitrogenFS) on top of `read_sector`/`write_sector`.
+                "Volatile DMA — LLVM can't yeet our writes!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -154,15 +153,14 @@ fn transfer_sector(req_type: u32, sector: u64, buf: &mut [u8; SECTOR_SIZE]) -> R
             let status_ptr = core::ptr::addr_of_mut!((*dma).status);
 
             /*
-             KODE LAMA YANG KENA `IoHardwareError(255)` (DIKOMEN BUAT BELAJAR):
+             LEGACY CODE THAT TRIGGERED `IoHardwareError(255)` (KEPT FOR LEARNING):
              // (*hdr) = VirtioBlkReqHeader { req_type, reserved: 0, sector };
              // (*q).desc[0].addr = hdr as u64;
              //
-             // KENAPA WAJIB `write_volatile` DI DMA KERNEL:
-             // Dengan `opt-level = 1`, LLVM melihat `BLK_REQ_HDR` hanya ditulis lalu tak pernah
-             // dibaca lagi oleh Rust (karena yang membaca adalah hardware DMA QEMU!), sehingga
-             // optimizer bisa mengabaikan/menunda penulisan ke RAM. Dengan `write_volatile`,
-             // setiap byte descriptor & header dijamin 100% langsung masuk ke RAM sebelum notify!
+             // WHY `write_volatile` IS NON-NEGOTIABLE IN KERNEL DMA:
+             // Under `opt-level = 1`, LLVM thinks `BLK_REQ_HDR` is written and never read again (since
+             // QEMU's DMA hardware is the reader, not Rust!), so it happily optimizes our writes into
+             // thin air. `write_volatile` forces every byte into RAM before we ring QEMU's doorbell!
              */
             core::ptr::write_volatile(
                 hdr_ptr,
@@ -233,20 +231,19 @@ fn transfer_sector(req_type: u32, sector: u64, buf: &mut [u8; SECTOR_SIZE]) -> R
             mmio_write32(base, REG_QUEUE_NOTIFY, 0);
 
             /*
-             BUG NYATA YANG BARU KITA TANGKAP LIVE DI STAGE-12 (DIKOMEN BUAT BELAJAR):
+             REAL LIVE BUG CAUGHT RED-HANDED IN STAGE-12 (KEPT FOR LEARNING):
              // let mut spins = 0u32;
              // while st.last_used_idx == read_volatile(&(*q).used.idx) {
              //     spins += 1;
              //     if spins > 2_000_000 { return Err(BlkError::Timeout); }
              // }
              //
-             // KENAPA INI BIKIN `used_len=513 / status=255` (OFF-BY-ONE DESYNC!):
-             // 2 juta spin kosong cuma butuh ~3 ms di QEMU TCG — lebih cepat dari 1 kali flush
-             // disk NTFS Windows! Akibatnya write pertama kena Timeout sebelum `last_used_idx`
-             // naik, lalu 2 ms kemudian QEMU selesai menulis (`used.idx` naik 1). Semua request
-             // berikutnya langsung keluar loop lebih awal membaca hasil request sebelumnya dan
-             // melihat `status = 0xFF` (255)! Solusinya: tunggu pakai ARM64 hardware timer (2000 ms)
-             // dan bandingkan terhadap `expected_used = used_before + 1`!
+             // WHY THIS CAUSED `used_len=513 / status=255` (OFF-BY-ONE DESYNC!):
+             // 2M empty spins take ~3 ms on QEMU TCG — faster than Windows NTFS can blink and flush!
+             // The first write timed out before `last_used_idx` bumped, then QEMU finished 2 ms later
+             // (`used.idx += 1`). Every subsequent request immediately exited early reading the PREVIOUS
+             // result and stared at `status = 0xFF` (255)! Fix: wait on the real ARM64 hardware timer
+             // (2000 ms) and compare against `expected_used = used_before + 1`!
              */
             let start_cnt = read_hardware_counter();
             while core::ptr::read_volatile(core::ptr::addr_of!((*q).used.idx)) != expected_used {

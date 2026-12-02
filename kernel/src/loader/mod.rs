@@ -12,17 +12,16 @@ use crate::mm::PAGE_SIZE;
 use crate::sandbox::{AppSandbox, SandboxError, KERNEL_HIGHER_HALF_START};
 
 /*
- Intinya modul di bawah ini adalah pintu gerbang buat memuat aplikasi/biner ELF64 beneran ke
- dalam `AppSandbox`. Sebelum satu byte pun dipetakan ke RAM, parser ngecek magic `\x7fELF`,
- kecocokan arsitektur CPU (x86_64 vs ARM64), batas offset file biar gak buffer-overread, DAN
- langsung menolak segmen `PT_LOAD` yang nakal minta izin RWX (`PF_W | PF_X`) sekaligus!
+ The bouncer at the door for loading real ELF64 binaries into `AppSandbox`.
+ Before a single byte touches RAM, this parser checks `\x7fELF` magic, CPU arch sanity (x86_64 vs
+ ARM64), file bounds against buffer-overread clownery, AND insta-kicks any cheeky `PT_LOAD` segment
+ asking for RWX (`PF_W | PF_X`)!
 
- NOTE: Saat ini baru memetakan halaman Code/Data dari segmen `PT_LOAD` ke `AppSandbox` dan
-       memvalidasi header ELF64; penyalinan byte langsung ke memori fisik halaman yang dipetakan
-       butuh direct physical map (HHDM) di Stage-6.
- FUTURE FIX: Tambah dukungan relokasi PIE (`ET_DYN` + `R_X86_64_RELATIVE` / `R_AARCH64_RELATIVE`)
-             serta penyalinan segmen `.text`/`.data` + zero-fill `.bss` ke frame hasil mapping.
-                "Anti kode nyasar"
+ NOTE: Maps validated `PT_LOAD` Code/Data pages into `AppSandbox` and verifies ELF64 headers;
+       raw byte copy into mapped physical frames needs the direct physical map (HHDM) in Stage-6.
+ FUTURE FIX: Add PIE relocation (`ET_DYN` + `R_X86_64_RELATIVE` / `R_AARCH64_RELATIVE`) plus
+             `.text`/`.data` copy + `.bss` zero-fill straight into mapped frames.
+                "No stray opcodes allowed past the velvet rope!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -148,15 +147,15 @@ pub fn load_elf64_into_sandbox(
         let p_memsz = read_u64_le(binary, off + 40)?;
 
         /*
-         CONTOH LOADER POLOS TANPA CEK W^X & BOUNDS (DIKOMEN BUAT BELAJAR):
+         NAIVE LOADER WITHOUT W^X & BOUNDS CHECKS (KEPT FOR LORE):
          // let pages = (p_memsz + PAGE_SIZE - 1) / PAGE_SIZE;
-         // // Langsung terima p_flags mentah-mentah (termasuk PF_W | PF_X)!
+         // // Blindly trusting raw `p_flags` (including `PF_W | PF_X`)!
          //
-         // KENAPA INI JADI LUBANG KEAMANAN BESAR:
-         // 1. Malware / crack sering mengemas payload self-modifying dalam segmen RWX (`PF_W | PF_X`).
-         //    Kalau loader meloloskannya, proteksi W^X di `mm::paging` bisa jebol di pintu masuk!
-         // 2. Tanpa cek `p_filesz <= p_memsz` dan `p_offset + p_filesz <= binary.len()`, header ELF
-         //    palsu bisa memicu panic out-of-bounds di kernel saat membaca file biner.
+         // WHY THIS IS A BARN-DOOR-SIZED SECURITY HOLE:
+         // 1. Cracks & malware love packing self-modifying payloads into RWX (`PF_W | PF_X`) segments.
+         //    Letting them slide here blows past `mm::paging`'s W^X wall right at the front gate!
+         // 2. Skipping `p_filesz <= p_memsz` and `p_offset + p_filesz <= binary.len()` lets a bogus
+         //    ELF header trigger an instant kernel out-of-bounds panic.
          */
         if p_filesz > p_memsz {
             return Err(ElfError::SegmentOutOfBounds);
@@ -209,13 +208,12 @@ pub fn load_elf64_into_sandbox(
 }
 
 /*
- Nah, fungsi tambahan Stage-6 di bawah ini yang beneran menyalin isi byte segmen ELF64 (`p_filesz`)
- ke buffer RAM tujuan SEKALIGUS meng-nol-kan sisa `.bss` (`p_memsz - p_filesz`)!
+ Stage-6 helper that copies actual ELF64 segment bytes (`p_filesz`) into destination RAM
+ AND ruthlessly zeroes the trailing `.bss` (`p_memsz - p_filesz`)!
 
- NOTE: Memakai buffer tujuan `&mut [u8]` sehingga aman diuji di host maupun diarahkan ke irisan
-       memori fisik HHDM di bare-metal.
- FUTURE FIX: Panggil otomatis dari `load_elf64_into_sandbox()` begitu HHDM fisik aktif di QEMU.
-                "Zero-bss biar gak bocor!"
+ NOTE: Takes a safe `&mut [u8]` slice so it works both in host tests and over bare-metal HHDM RAM.
+ FUTURE FIX: Auto-call from `load_elf64_into_sandbox()` once physical HHDM is live in QEMU.
+                "Zero your .bss or leak somebody's secrets!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -268,13 +266,13 @@ pub fn materialize_elf64_segment(
 
         dest_buf[..p_filesz].copy_from_slice(src);
         /*
-         CONTOH LUPA ZERO-FILL `.bss` (DIKOMEN BUAT BELAJAR):
-         // // return Ok((p_filesz, 0)); // <-- BAHAYA!
+         EXAMPLE BUG — FORGETTING TO ZERO-FILL `.bss` (KEPT FOR LORE):
+         // // return Ok((p_filesz, 0)); // <-- DANGER!
          //
-         // KENAPA INI BIKIN BUG & KEBOCORAN DATA ANTAR APLIKASI:
-         // Variabel statis tak terinisialisasi (`.bss`) di Rust/C diasumsikan bernilai 0!
-         // Jika byte `p_filesz..p_memsz` tidak di-nol-kan, aplikasi baru bisa membaca sisa RAM
-         // (misal token atau password) bekas aplikasi lain yang baru ditutup!
+         // WHY THIS SPAWNS GHOST BUGS & CROSS-APP DATA LEAKS:
+         // Uninitialized statics (`.bss`) in Rust/C expect guaranteed zeroes!
+         // Skip zeroing `p_filesz..p_memsz` and a freshly launched app gets to read leftover RAM
+         // (auth tokens, passwords, you name it) from the dead app that previously lived here!
          */
         for byte in &mut dest_buf[p_filesz..p_memsz] {
             *byte = 0;

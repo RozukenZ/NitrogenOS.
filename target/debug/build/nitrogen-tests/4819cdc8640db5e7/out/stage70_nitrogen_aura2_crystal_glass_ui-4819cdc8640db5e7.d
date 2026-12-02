@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/4819cdc8640db5e7\out\stage70_nitrogen_aura2_crystal_glass_ui-4819cdc8640db5e7.d: tests\tests\stage70_nitrogen_aura2_crystal_glass_ui.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/4819cdc8640db5e7\out\libstage70_nitrogen_aura2_crystal_glass_ui-4819cdc8640db5e7.rmeta: tests\tests\stage70_nitrogen_aura2_crystal_glass_ui.rs
+
+tests\tests\stage70_nitrogen_aura2_crystal_glass_ui.rs:

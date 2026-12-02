@@ -11,20 +11,20 @@ use crate::arch::smp::{
 use crate::arch::timer::{hardware_uptime_ms, read_hardware_counter};
 
 /*
- Ini dia eksekusi SMP 4-Core sungguhan di silikon ARM64 (QEMU `-smp 4` / SoC HP modern):
- 1. Core 0 membersihkan tabel halaman MMU (`EARLY_L1_TABLE` & `EARLY_L2_TABLE`) ke Point of Coherency
-    (`dc cvac` + `dsb sy`) supaya Core 1..3 yang bangun dalam keadaan MMU OFF melihat PTE yang 100% utuh!
- 2. Core 0 memanggil firmware **PSCI 0.2+ `CPU_ON_64` (`0xC400_0003`)** lewat instruksi **`hvc #0`**
-    untuk menyalakan Core 1, 2, dan 3 dengan entry point `__secondary_core_entry`.
- 3. Di assembly `__secondary_core_entry`, tiap core memasang stack 16 KiB sendiri, `VBAR_EL1`,
-    `CPACR_EL1`, dan **menyalakan MMU + Inner-Shareable Cache terlebih dahulu** sebelum masuk ke
-    `secondary_core_main()` sehingga seluruh `AtomicU64` (`ldaxr`/`stlxr`) 100% koheren antar-core!
- 4. Saat idle, Core 1..3 tidur di **`wfe`** (0% CPU, super hemat baterai). Begitu Core 0 mengirim
-    batch paralel & menembakkan **`sev`**, keempat core bekerja **serentak di silikon nyata**!
+ Real multi-core ARM64 SMP bring-up on actual silicon (QEMU `-smp 4` / modern mobile SoCs):
+ 1. Core 0 flushes MMU page tables (`EARLY_L1_TABLE` & `EARLY_L2_TABLE`) to Point of Coherency
+    (`dc cvac` + `dsb sy`) so Cores 1..3 waking up with MMU=OFF don't read stale cache garbage!
+ 2. Core 0 pokes **PSCI 0.2+ `CPU_ON_64` (`0xC400_0003`)** via **`hvc #0`** to jump-start
+    Cores 1, 2, and 3 at `__secondary_core_entry`.
+ 3. In `__secondary_core_entry`, each core sets up its own 16 KiB stack, `VBAR_EL1`, `CPACR_EL1`,
+    and **enables MMU + Inner-Shareable Cache FIRST** before hitting `secondary_core_main()`,
+    so every `AtomicU64` (`ldaxr`/`stlxr`) stays 100% coherent across cores!
+ 4. When idle, Cores 1..3 nap in **`wfe`** (0% CPU, peak battery conservation). The moment Core 0
+    drops a parallel batch and shouts **`sev`**, all cores sprint simultaneously on real silicon!
 
- NOTE: Seluruh mailbox tiap core di-align 64 byte (`align(64)`) guna mencegah *false sharing* antar L1 cache!
- FUTURE FIX: Tambah SGI #0 GICv2 agar Core 0 dapat melakukan preemptive wake-up ke core yang menjalankan EL0.
-                "Quad-Core ARM64 SMP hidup beneran & hemat daya!"
+ NOTE: Every core mailbox is 64-byte aligned (`align(64)`) to murder L1 cache *false sharing*!
+ FUTURE FIX: Wire GICv2 SGI #0 so Core 0 can preemptively poke secondary cores running EL0.
+                "Quad-Core ARM64 SMP alive, coherent, and sipping milliwatts!"
                                                     - 21/11/2026: RozukenZ
  */
 
@@ -390,43 +390,40 @@ pub unsafe fn parallel_copy_u32(dst: *mut u32, src: *const u32, total_pixels: us
     }
 
     /*
-     KODE LAMA STAGE-30/32 (PENYEBAB PROGRESSIVE LAG DI QEMU -smp 8 — DIKOMEN BUAT BELAJAR!):
-     // // Menggunakan seluruh 8 core (`n_active = 8`) + `core::hint::spin_loop()` pada tiap blit layar!
+     LEGACY STAGE-30/32 CODE (CAUSED PROGRESSIVE LAG ON QEMU -smp 8 — KEPT FOR LORE!):
+     // // Spammed all 8 cores (`n_active = 8`) + `core::hint::spin_loop()` on every screen blit!
      // for band in 1..n_active { ... }
      // while hardware_uptime_ms(start) < 250 {
      //     if CORE_MAILBOXES[c].done_epoch.load(Ordering::Acquire) == batch_id { break; }
-     //     core::hint::spin_loop(); // <-- membakar 100% CPU & memicu thermal throttle laptop + MTTCG stall!
+     //     core::hint::spin_loop(); // <-- space-heater mode: 100% CPU burn + thermal throttle + MTTCG stall!
      // }
-     // KENAPA DIGANTI DI STAGE-36:
-     // Di QEMU Windows `-smp 8`, membangunkan 7 thread vCPU 2x per frame + spin-wait membuat
-     // laptop cepat panas/throttling dan memicu antrean MTTCG sehingga OS terasa makin lama makin
-     // ngelag! Dengan membatasi blit rutin ke 2 core (`Core 0 + Core 1`) + menunggu pakai hardware
-     // **`wfe`** (0% CPU, langsung bangun begitu Core 1 mengirim `sev`), 6 core lain tetap tidur 0%
-     // (sementara `smp-bench` tetap memakai seluruh 8/8 core RK3588S!), sehingga performa stabil
-     // 100% meski dipakai berjam-jam!
+     // WHY REPLACED IN STAGE-36:
+     // On QEMU Windows `-smp 8`, waking 7 vCPU threads twice per frame + spin-waiting turned the
+     // dev laptop into a jet engine and choked MTTCG queues into progressive lag! Capping routine
+     // blits to 2 cores (`Core 0 + Core 1`) + sleeping on **`wfe`** (0% CPU, instant wake on `sev`)
+     // let the other 6 cores chill (while `smp-bench` still unleashes all 8/8 RK3588S cores!).
      */
     /*
-     KODE LAMA STAGE-36..40 (2-CORE SEV/WFE BLIT — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+     LEGACY STAGE-36..40 CODE (2-CORE SEV/WFE BLIT — KEPT FOR LORE, DO NOT DELETE!):
      // let blit_cores = n_active.min(2);
      // let chunk = total_pixels / blit_cores;
      // ... asm!("dsb ishst", "sev"); ... core::ptr::copy_nonoverlapping(src, dst, chunk);
      // ... while hardware_uptime_ms(start) < 120 { if done { break; } asm!("wfe"); }
      //
-     // KENAPA DIGANTI DI STAGE-41 (ZERO-JITTER DIRECT BLIT UNTUK COMPOSITOR!):
-     // Di QEMU Windows MTTCG (software emulation), setiap kali Core 0 membangunkan Core 1 lewat
-     // `sev` lalu menunggu lewat `wfe`, Windows host thread scheduler menambah jitter acak 5-15 ms
-     // per frame — inilah salah satu penyebab swipe & PreviewScreen masih terasa patah-patah!
-     // Menyalin langsung satu aliran kontigu di Core 0 menghilangkan 100% jitter sinkronisasi antar-thread,
-     // sambil tetap mempertahankan seluruh 8/8 core RK3588S aktif untuk `dispatch_parallel_batch()` (`smp-bench`)!
+     // WHY REPLACED IN STAGE-41 (ZERO-JITTER DIRECT COMPOSITOR BLIT!):
+     // Under QEMU Windows MTTCG software emulation, every `sev` -> `wfe` handshake handed the
+     // Windows host scheduler a 5-15 ms random jitter tax per frame — making swipes & PreviewScreen
+     // stutter like a slideshow! Direct contiguous copy on Core 0 deletes 100% of thread-sync jitter,
+     // while all 8/8 RK3588S cores stay ready for `dispatch_parallel_batch()` (`smp-bench`)!
      */
     /*
-     KODE LAMA STAGE-41 (COMPILER_BUILTINS COPY_NONOVERLAPPING — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+     LEGACY STAGE-41 CODE (COMPILER_BUILTINS COPY_NONOVERLAPPING — KEPT FOR LORE, DO NOT DELETE!):
      // core::ptr::copy_nonoverlapping(src, dst, total_pixels);
-     // KENAPA DIGANTI DI STAGE-42 (64-BYTE LDP/STP CACHE-LINE BULK BLITTER!):
-     // Di `#![no_std]` bare-metal, `copy_nonoverlapping` jatuh ke loop `compiler_builtins` biasa yang
-     // memaksa QEMU TCG mengeksekusi jutaan instruksi per frame FHD! Loop assembly AArch64 4x `ldp` +
-     // 4x `stp` menyalin 64 byte (16 piksel) sekaligus per iterasi (0 risiko trap FPU/NEON & ~8x lebih
-     // sedikit instruksi di QEMU TCG maupun Cortex-A76 RK3588S!).
+     // WHY REPLACED IN STAGE-42 (64-BYTE LDP/STP CACHE-LINE BULK BLITTER!):
+     // In bare-metal `#![no_std]`, `copy_nonoverlapping` falls back to a sleepy `compiler_builtins`
+     // loop forcing QEMU TCG to chew millions of instructions per FHD frame! Hand-rolled AArch64
+     // 4x `ldp` + 4x `stp` blasts 64 bytes (16 pixels) per iteration (zero FPU/NEON trap risk &
+     // ~8x fewer instructions on both QEMU TCG and real Cortex-A76 RK3588S!).
      */
     let _ = (online, start, batch_id, active_cores, n_active);
     fast_bulk_copy_u32(dst, src, total_pixels);

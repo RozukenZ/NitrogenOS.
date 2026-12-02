@@ -17,38 +17,37 @@ use crate::ui::{
 };
 
 /*
- Ini dia lompatan visual terbesar NitrogenOS di Stage-30:
- Sebelumnya layar HP kita cuma `360x640` (`0.23 Megapixel`) yang membuat teks & ikon tampak
- bergerigi/nge-pixel di layar laptop/HP modern. Sekarang di bare-metal ARM64 (`aarch64-unknown-none`),
- `ramfb` langsung dinaikkan **9x lipat jumlah pikselnya** ke **Full HD `1080x1920` (`2.07 Megapixel`,
- 3x Retina DPI `@3x`)** tanpa membengkakkan ukuran biner kernel `.bss` sedikit pun!
+ Stage-30's biggest visual glow-up:
+ We used to rock `360x640` (`0.23 MP`), which made icons & text look like retro pixel art on modern
+ screens. On bare-metal ARM64 (`aarch64-unknown-none`), `ramfb` now jumps **9x in pixel count** to
+ **Full HD `1080x1920` (`2.07 MP`, `@3x` Retina DPI)** without bloating kernel `.bss` by a single byte!
 
- Bagaimana caranya agar **Full HD 1080x1920 tetap ngebut & hemat RAM**?
- 1. **Dedicated Display VRAM Pool (`0x4200_0000..0x4420_0000`, 34 MiB dari 512 MiB RAM)**:
-    Sudah dipetakan langsung di `EARLY_L2_TABLE` & dicadangkan (`MemoryKind::Reserved`) sebelum `mm::init()`:
-    - `0x4200_0000` (8 MiB): `FRONT_FB` (`1080x1920` XRGB8888 yang dipindai QEMU `ramfb`)
-    - `0x4280_0000` (8 MiB): `BACK_BUFFER` (tempat lukis off-screen bebas kedip & bebas kursor)
-    - `0x4300_0000` (8 MiB): `WALLPAPER_CACHE` (upscale 3x bilinear 24-bit `BubbleGalaxy.png` SEKALI saat boot!)
-    - `0x4380_0000` (8 MiB): `BLURRED_WALLPAPER_CACHE` (blur Liquid Glass mendalam SEKALI saat boot -> O(1) setiap frame!)
+ How does **Full HD 1080x1920** stay fast without eating RAM like Chrome?
+ 1. **Dedicated Display VRAM Pool (`0x4200_0000..0x4420_0000`, 34 MiB out of 512 MiB RAM)**:
+    Pre-mapped in `EARLY_L2_TABLE` & marked `MemoryKind::Reserved` before `mm::init()`:
+    - `0x4200_0000` (8 MiB): `FRONT_FB` (`1080x1920` XRGB8888 scanned out by QEMU `ramfb`)
+    - `0x4280_0000` (8 MiB): `BACK_BUFFER` (tear-free, cursor-free off-screen canvas)
+    - `0x4300_0000` (8 MiB): `WALLPAPER_CACHE` (3x bilinear 24-bit `BubbleGalaxy.png` baked ONCE at boot!)
+    - `0x4380_0000` (8 MiB): `BLURRED_WALLPAPER_CACHE` (deep Liquid Glass blur baked ONCE -> O(1) per frame!)
  2. **4-Core ARM64 SMP Parallel Blit (`arch::smp_parallel_copy_u32`)**:
-    Saat menyalin `WALLPAPER_CACHE -> BACK_BUFFER` dan mengomit `BACK_BUFFER -> FRONT_FB`, keempat core
-    fisik ARM64 (`Core 0..3`) bekerja SERENTAK menyalin 4 pita horizontal (`1080x480` per core),
-    lalu Core 1..3 langsung tidur `WFE` (0% CPU) lagi!
+    Copying `WALLPAPER_CACHE -> BACK_BUFFER` and committing `BACK_BUFFER -> FRONT_FB` wakes all 4 physical
+    ARM64 cores (`Core 0..3`) to blitz 4 horizontal bands (`1080x480` each), then Cores 1..3 go right
+    back to `WFE` nap mode (0% CPU).
  3. **Logical Coordinate Independence (`360x640 dp` x `3x`)**:
-    Seluruh hitbox sentuh (`virtio_touch`, `hit_test_*`) dan 31 unit test host tetap memakai ruang logis
-    `360x640`, sementara semua UI dirender tajam 3x lipat di `1080x1920` dengan TrueType 8-Bit AA Font Atlas!
+    Touch hitboxes (`virtio_touch`, `hit_test_*`) and all 31 host unit tests stay in `360x640 dp`,
+    while UI renders 3x sharper at `1080x1920` with the 8-bit AA TrueType Font Atlas!
 
- KODE LAMA STAGE-9 / STAGE-27 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
- // static mut PORTRAIT_FB: PortraitFramebuffer = ...; // 360x640 (900 KiB di .bss!)
- // static mut BACK_BUFFER: PortraitFramebuffer = ...; // 360x640 (900 KiB di .bss!)
- // front.copy_from_slice(back); // single-core copy 360x640!
+ LEGACY STAGE-9 / STAGE-27 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
+ // static mut PORTRAIT_FB: PortraitFramebuffer = ...; // 360x640 (900 KiB in .bss!)
+ // static mut BACK_BUFFER: PortraitFramebuffer = ...; // 360x640 (900 KiB in .bss!)
+ // front.copy_from_slice(back); // single-core 360x640 copy!
  //
- // KENAPA DIGANTI DI STAGE-30:
- // Menaruh 4 permukaan 1080x1920 (32 MiB) di `.bss` akan melebihi batas 4 MiB `L2[0..1]` kernel!
- // Memindahkannya ke VRAM fisik `0x4200_0000` menghemat 1.8 MiB `.bss` sekaligus memberi kita layar FHD tajam!
+ // WHY REPLACED IN STAGE-30:
+ // Stuffing four 1080x1920 surfaces (32 MiB) into `.bss` blows straight past the 4 MiB kernel `L2[0..1]`
+ // ceiling! Moving them to physical VRAM (`0x4200_0000`) saves 1.8 MiB of `.bss` and unlocks razor-sharp FHD!
 
- NOTE: Di host tests (`cargo test`), buffer tetap `360x640` agar test berjalan instan (< 0.1 detik).
- FUTURE FIX: Tambah dirty-rectangle partial blit 4-core untuk animasi 120Hz ProMotion di perangkat nyata.
+ NOTE: Host tests (`cargo test`) stay at `360x640` so the suite finishes in < 0.1s.
+ FUTURE FIX: Add 4-core dirty-rectangle partial blits for 120Hz ProMotion flex on real silicon.
                 "Full HD 1080x1920 Liquid Glass + 4-Core SMP Blit!"
                                                     - 23/11/2026: RozukenZ
  */
@@ -67,12 +66,12 @@ pub const FHD_PIXELS: usize = FHD_WIDTH * FHD_HEIGHT;
 
 /// Stage-30/33 Dedicated Physical VRAM Pool in mapped ARM64 RAM (`0x4200_0000..0x44A0_0000`, 42 MiB).
 /*
- KODE LAMA STAGE-30 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-30 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
  // pub const FHD_VRAM_SIZE_BYTES: usize = 34 * 1024 * 1024; // 4 surfaces x 8 MiB
- // KENAPA DIPERLUAS KE 42 MiB DI STAGE-33 (OPSI A PRE-DARKENED BLUR CACHE):
- // Kita menambah 1 permukaan `DARK_BLUR_CACHE` (`0x4400_0000`, 8 MiB) yang sudah digelapkan
- // SEKALI saat boot -> membuka PreviewScreen, Passcode, & ControlCenter cukup 1x 8-Core SMP copy (~1 ms)
- // tanpa lagi menjalankan scrim alpha 2,07 juta piksel setiap frame!
+ // WHY EXPANDED TO 42 MiB IN STAGE-33 (OPTION A: PRE-DARKENED BLUR CACHE):
+ // Added one `DARK_BLUR_CACHE` surface (`0x4400_0000`, 8 MiB) pre-dimmed ONCE at boot — opening
+ // PreviewScreen, Passcode, or ControlCenter becomes a single 8-Core SMP copy (~1 ms) instead of
+ // alpha-scrimming 2.07M pixels on every single frame like a caveman!
  */
 pub const FHD_VRAM_BASE: usize = 0x4200_0000;
 pub const FHD_SURFACE_STRIDE_BYTES: usize = 8 * 1024 * 1024; // 8 MiB per 1080x1920 surface (2 MiB aligned)
@@ -230,13 +229,13 @@ impl RowSpanEntry {
 }
 
 /*
- KODE LAMA STAGE-42 DRAFT (DISIMPAN DI .BSS — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+ LEGACY STAGE-42 DRAFT (LIVED IN .BSS — KEPT FOR LEARNING, DO NOT DELETE!):
  // static mut HOME_PAGE_SPANS: [[RowSpanEntry; FHD_HEIGHT]; 3] = ...;
  // static mut SWITCHER_SPANS: [[RowSpanEntry; FHD_HEIGHT]; 3] = ...;
- // KENAPA DIPINDAHKAN KE VRAM (`FHD_SPAN_META_BASE = 0x47A0_0000`):
- // Menaruh 216 KiB tabel span di `.bss` mendorong akhir kernel ELF melewati `0x4040_0000`
- // (slot EL0 Sandbox A)! Memindahkannya ke VRAM `0x47A0_0000` (0 byte `.bss`!) membuat
- // kernel tetap aman jauh di bawah `0x4040_0000`!
+ // WHY EVICTED TO VRAM (`FHD_SPAN_META_BASE = 0x47A0_0000`):
+ // Dumping 216 KiB of span tables in `.bss` shoved the kernel ELF tail straight into `0x4040_0000`
+ // (EL0 Sandbox Slot A!). Moving them to VRAM (`0x47A0_0000`, 0 bytes `.bss`!) keeps the kernel
+ // safely parked miles below `0x4040_0000`!
  */
 #[cfg(all(target_arch = "aarch64", target_os = "none"))]
 const SPAN_TABLE_STRIDE_BYTES: usize = 64 * 1024; // 64 KiB aligned slot per layer (> 34.5 KiB needed)
@@ -682,7 +681,7 @@ pub fn stitch_side_by_side_rows(
     }
 }
 
-/// Stage-33 (Opsi A): Ultra-fast 2-Core SMP parallel blit of pre-darkened blurred backdrop (`DARK_BLUR_CACHE`)!
+/// Stage-33 (Option A): Ultra-fast 2-Core SMP parallel blit of pre-darkened blurred backdrop (`DARK_BLUR_CACHE`)!
 /// Replaces full-screen copy + 2,073,600-pixel scrim blend with ONE single parallel memory copy!
 pub fn blit_dark_blur_cache_if_ready() -> bool {
     blit_dark_blur_curtain_rows(FHD_HEIGHT)
@@ -829,7 +828,7 @@ fn prebuild_fhd_wallpaper_and_blur_caches() {
             }
         }
 
-        // 3. Stage-33 (Opsi A): Pre-bake `DARK_BLUR_CACHE` ONCE at boot (blur + dark veil rgb(6,10,22) alpha=96)
+        // 3. Stage-33 (Option A): Pre-bake `DARK_BLUR_CACHE` ONCE at boot (blur + dark veil rgb(6,10,22) alpha=96)
         //    so PreviewScreen, Passcode & ControlCenter NEVER run a 2M-pixel scrim pass per frame!
         let dark_dst = dark_blur_cache_mut();
         let fg_rb = (6u32 << 16) | 22u32;
@@ -994,32 +993,31 @@ static CURSOR_OVERLAY: SpinLock<SoftwareCursor> = SpinLock::new(SoftwareCursor::
 
 /// Stage-17/33 Live Pre-Freeze Screen Snapshots (`90x144` x 5 apps: Camera, Notes, Files, Guard, & Settings!).
 /*
- KODE LAMA STAGE-17..32 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-17..32 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
  // static mut APP_PREVIEWS: [[u32; PREVIEW_W * PREVIEW_H]; 4] = [[0u32; PREVIEW_W * PREVIEW_H]; 4];
  // static APP_PREVIEW_VALID: SpinLock<[bool; 4]> = SpinLock::new([false; 4]);
- // KENAPA DIPERLUAS KE 5 SLOT DI STAGE-33:
- // Sebelumnya `ActiveApp::Settings` tidak punya slot preview (bug tidak muncul di PreviewScreen!).
- // Dengan 5 slot (`Camera=0, Notes=1, Files=2, Guard=3, Settings=4`), layar Settings sekarang
- // otomatis tertangkap screenshot pra-bekunya dan tampil di Recent Apps PreviewScreen!
+ // WHY EXPANDED TO 5 SLOTS IN STAGE-33:
+ // `ActiveApp::Settings` got left out without a preview slot (invisible in PreviewScreen!).
+ // With 5 slots (`Camera=0, Notes=1, Files=2, Guard=3, Settings=4`), Settings now gets its own
+ // pre-freeze snapshot in Recent Apps too!
  */
 /*
- KODE LAMA STAGE-17..45 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-17..45 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
  // pub const MAX_PREVIEW_SLOTS: usize = 6;
- // static mut APP_PREVIEWS: [[u32; PREVIEW_W * PREVIEW_H]; MAX_PREVIEW_SLOTS] = ...; // 311 KiB di .bss!
+ // static mut APP_PREVIEWS: [[u32; PREVIEW_W * PREVIEW_H]; MAX_PREVIEW_SLOTS] = ...; // 311 KiB in .bss!
  //
- // KENAPA DIOPTIMASI DI STAGE-46:
- // 1. Di bare-metal ARM64 (`aarch64-unknown-none`), Stage-44 sudah memakai `540x960` HD VRAM Pool
- //    (`FHD_APP_SNAPSHOT_BASE = 0x47C0_0000`), sehingga `APP_PREVIEWS` (`311 KiB` di `.bss`)
- //    tidak pernah dibaca sama sekali! Dengan men-gate `APP_PREVIEWS` khusus host tests, kita
- //    langsung menghemat **311 KiB `.bss`** di kernel ARM64 (memberi >320 KiB ruang aman sebelum `0x4040_0000`!).
- // 2. `MAX_PREVIEW_SLOTS` diperluas ke **7 slot** (`Camera=0, Notes=1, Files=2, Guard=3, Settings=4,
- //    Music=5, Photos=6`) sehingga aplikasi **Photos** ikut tertangkap HD snapshot pra-beku!
+ // WHY OPTIMIZED IN STAGE-46:
+ // 1. Bare-metal ARM64 (`aarch64-unknown-none`) already uses Stage-44's `540x960` HD VRAM Pool
+ //    (`FHD_APP_SNAPSHOT_BASE = 0x47C0_0000`), so `APP_PREVIEWS` (311 KiB in `.bss`) was pure dead
+ //    weight! Gating it to host tests instantly reclaims **311 KiB `.bss`** (>320 KiB headroom before `0x4040_0000`!).
+ // 2. Expanded `MAX_PREVIEW_SLOTS` to **7 slots** (`Camera=0, Notes=1, Files=2, Guard=3, Settings=4,
+ //    Music=5, Photos=6`) so **Photos** joins the HD pre-freeze snapshot party!
  */
 /*
- KODE LAMA STAGE-55..90 (8 SLOT -> STORE/CHAT/CALC BEREBUT SLOT 7 — DIKOMEN BUAT BELAJAR!):
+ LEGACY STAGE-55..90 CODE (8 SLOTS -> STORE/CHAT/CALC FIGHTING OVER SLOT 7 — KEPT FOR LEARNING!):
  // pub const MAX_PREVIEW_SLOTS: usize = 8;
- STAGE-91 FIX: Diperluas ke 10 slot (`20 MiB` tepat di `0x47C0_0000..0x4900_0000`) + `APP_PREVIEW_OWNER`
- agar `Store.app` (slot 7) & `NitrogenChat.app` (slot 8) tidak pernah bertabrakan thumbnail saat minimize!
+ STAGE-91 FIX: Expanded to 10 slots (`20 MiB` right at `0x47C0_0000..0x4900_0000`) + `APP_PREVIEW_OWNER`
+ so `Store.app` (slot 7) and `NitrogenChat.app` (slot 8) stop stealing each other's minimize thumbnails!
  */
 pub const MAX_PREVIEW_SLOTS: usize = 10;
 #[cfg(not(all(target_arch = "aarch64", target_os = "none")))]
@@ -2254,12 +2252,12 @@ pub fn render_smartphone_home_with_motion(
 
     // Stage-42 TRUE DUAL-LAYER HOME COMPOSITOR (Layer 0 Static Wallpaper + Layer 1 Sparse Transparent Foreground!)
     /*
-     KODE LAMA STAGE-40/41 (FLAT STITCHING YANG MEMOTONG WALLPAPER — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+     LEGACY STAGE-40/41 CODE (FLAT STITCHING THAT SLICED THE WALLPAPER — KEPT FOR LEARNING, DO NOT DELETE!):
      // stitch_side_by_side_rows(back, left_buf, right_buf, FHD_WIDTH, y_start, y_end, split_x);
-     // KENAPA DIGANTI DI STAGE-42 (DUAL-LAYER COMPOSITOR):
-     // Sebelumnya wallpaper + ikon digabung datar (`flat`) sehingga saat swipe, wallpaper ikut terpotong
-     // di `y=44dp`, `y=516dp`, dan sambungan `split_x`! Kini Layer 0 (`WALLPAPER_CACHE`) tetap 100% DIAM
-     // di belakang layar dan HANYA ikon/widget/jam transparan (Layer 1) yang meluncur di depannya!
+     // WHY REPLACED IN STAGE-42 (DUAL-LAYER COMPOSITOR):
+     // Baking wallpaper + icons flat meant swiping chopped the wallpaper in half at `y=44dp`,
+     // `y=516dp`, and the `split_x` seam! Now Layer 0 (`WALLPAPER_CACHE`) stays 100% bolted down
+     // while ONLY transparent icons/widgets/clock (Layer 1) glide smoothly in front!
      */
     #[cfg(all(target_arch = "aarch64", target_os = "none"))]
     if motion.home_entrance >= crate::ui::motion::SPRING_SCALE
@@ -2426,8 +2424,8 @@ pub fn render_smartphone_home_with_motion(
                 }
             }
             /*
-             KODE LAMA STAGE-48..66 (DYNAMIC ISLAND BEKU SAAT SWIPE — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
-             // present_back_buffer_rows(y_start, y_end); // <-- memotong 0..44dp sehingga Dynamic Island tidak pernah terupdate saat swipe!
+             LEGACY STAGE-48..66 CODE (FROZEN DYNAMIC ISLAND ON SWIPE — KEPT FOR LEARNING, DO NOT DELETE!):
+             // present_back_buffer_rows(y_start, y_end); // <-- skipped 0..44dp so Dynamic Island froze solid mid-swipe!
              */
             FAST_SWIPE_BLITS.fetch_add(1, Ordering::Relaxed);
             present_back_buffer_rows(if has_live_island { 0 } else { y_start }, y_end);

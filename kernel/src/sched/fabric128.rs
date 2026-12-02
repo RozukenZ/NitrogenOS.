@@ -11,35 +11,35 @@
 //!   cross-division work-stealing, enforces per-division RAM budgets, and reaps idle workers to `0% CPU`!
 
 /*
- Ini dia **Nitrogen Fabric v3 (128 Dynamic Workers)** sesuai proposal user!
- Kenapa struktur 128 worker ini jauh lebih matang & aman daripada sekadar menyalakan 128 thread biasa?
- 1. **Mati Total Saat Tidak Dibutuhkan (`DynamicWorkerState::DormantOff`)**:
-    Saat layar diam, 128/128 worker dalam keadaan MATI (`0% CPU`, `0 KiB` stack aktif!).
-    Tidak ada polling, tidak ada pemborosan baterai, & tidak ada beban QEMU!
- 2. **1 Big Admin Supervisor (`W000`) + 7 Divisi Spesialis (Total Tepat = 128 Worker!)**:
-    - **Divisi 0 — Admin Supervisor (`1` worker)**: Otak pusat yang mengatur pembagian kerja,
-      batas RAM, & mematikan worker menganggur (`reap_idle_workers()`).
-    - **Divisi 1 — Graphics & Compositor (`24` worker, Q0 Interactive -> Big A76)**:
-      Pre-cache 3 halaman Home di VRAM, scanline swipe blit paralel, dirty-rect Dynamic Island, Liquid Glass.
-    - **Divisi 2 — Touch, Gesture & Motion (`16` worker, Q0 Interactive -> Big A76)**:
-      Coalescing sentuhan 120Hz, drag 1:1 Control/Notif Center, fisika pegas `Spring1D`.
-    - **Divisi 3 — Audio & Media DSP (`16` worker, Q1 Real-Time -> Dedicated Core Lane)**:
-      Decode IMA-ADPCM MP3/MP4, Hi-Fi 808 Bass Synth, spektrum equalizer 5-band, pompa `VirtIO-Sound`.
-    - **Divisi 4 — Scheduler & Lifecycle (`20` worker, Q0/Q1)**:
-      Foreground focus, Freeze-on-Switch `0% CPU`, Instant Resume, & Background Micro-Quota.
-    - **Divisi 5 — AI Security Guard (`16` worker, Q0/Q1)**:
-      Cek izin O(1) own-data, anomali INT32/NPU 6 TOPS, Instant Halt & CoW Rollback.
-    - **Divisi 6 — Async Storage & Network I/O (`20` worker, Q2 Utility -> LITTLE A55)**:
-      Enkripsi AEAD `NitrogenFS` v2, VirtIO-Blk, VirtIO-Net ARP/DNS, & AI Spyware Firewall.
-    - **Divisi 7 — Hidden Kernel Core SMP Pool (`15` worker, `hidden_from_userspace = true`)**:
-      Distribusi 8-core RK3588S, work-stealing, ASID/TLB flush, & reklamasi frame RAM.
- 3. **Hardware Concurrency Gate (`MAX_HW_ACTIVE_CORES = 8`)**:
-    Maksimal 8 worker mengeksekusi paralel secara serentak di 8 core fisik RK3588S sehingga
-    bebas *context-switch thrashing* sementara 128 slot mencegah antrean antar-divisi saling memblokir!
+ Behold **Nitrogen Fabric v3 (128 Dynamic Workers)**!
+ Why is a 128-slot fabric way smarter than mindlessly spawning 128 hot OS threads?
+ 1. **Stone-Cold Dead When Idle (`DynamicWorkerState::DormantOff`):**
+    Screen sitting still? All 128/128 workers are flatlined (`0% CPU`, `0 KiB` live stack!).
+    Zero busy-polling, zero battery bleed, zero QEMU meltdown!
+ 2. **1 Big Admin Supervisor (`W000`) + 7 Specialist Divisions (Total = EXACTLY 128 Workers!):**
+    - **Division 0 — Admin Supervisor (`1` worker)**: The boss calling shots on dispatch,
+      RAM budgets, & reaping slackers back to sleep (`reap_idle_workers()`).
+    - **Division 1 — Graphics & Compositor (`24` workers, Q0 Interactive -> Big A76)**:
+      3-page Home VRAM pre-cache, parallel swipe scanline blits, Dynamic Island dirty-rects, Liquid Glass.
+    - **Division 2 — Touch, Gesture & Motion (`16` workers, Q0 Interactive -> Big A76)**:
+      120Hz touch coalescing, 1:1 Control/Notif Center drags, `Spring1D` physics.
+    - **Division 3 — Audio & Media DSP (`16` workers, Q1 Real-Time -> Dedicated Core Lane)**:
+      IMA-ADPCM MP3/MP4 decode, Hi-Fi 808 bass synth, 5-band EQ spectrum, `VirtIO-Sound` pump.
+    - **Division 4 — Scheduler & Lifecycle (`20` workers, Q0/Q1)**:
+      Foreground focus, 0% CPU Freeze-on-Switch, Instant Resume, & Background Micro-Quota.
+    - **Division 5 — AI Security Guard (`16` workers, Q0/Q1)**:
+      O(1) own-data perm check, INT32 / 6 TOPS NPU anomaly scoring, Instant Halt & CoW Rollback.
+    - **Division 6 — Async Storage & Network I/O (`20` workers, Q2 Utility -> LITTLE A55)**:
+      `NitrogenFS` v2 AEAD crypto, VirtIO-Blk, VirtIO-Net ARP/DNS, & AI Spyware Firewall.
+    - **Division 7 — Hidden Kernel Core SMP Pool (`15` workers, `hidden_from_userspace = true`)**:
+      8-core RK3588S distribution, work-stealing, ASID/TLB flushes, & frame reclamation.
+ 3. **Hardware Concurrency Gate (`MAX_HW_ACTIVE_CORES = 8`):**
+    Hard cap of 8 workers executing simultaneously on RK3588S's 8 physical cores — zero
+    *context-switch thrashing*, while 128 logical slots prevent head-of-line blocking across divisions!
 
- NOTE: 100% `#![no_std]` zero-heap (~3 KiB struct statis, budget peak RAM 512 KiB = 0.5 MB!).
- FUTURE FIX: Ikat tiap divisi langsung ke CPU affinity mask RK3588S (Big A76 = Core 4..7, LITTLE A55 = Core 0..3).
-                "128 Worker On-Demand + 1 Big Admin + 7 Divisi — tidur 0% CPU saat idle, ngebut saat butuh!"
+ NOTE: 100% `#![no_std]` zero-heap (~3 KiB static struct, 512 KiB peak stack budget = 0.5 MB!).
+ FUTURE FIX: Pin each division directly to RK3588S CPU affinity masks (Big A76 = Core 4..7, LITTLE A55 = Core 0..3).
+                "128 on-demand workers, 0% idle CPU — sleep like a rock, sprint like a cheetah!"
                                                     - 24/11/2026: RozukenZ
  */
 
@@ -278,7 +278,7 @@ impl NitrogenFabric128 {
         //    STRICTLY honor `MAX_HW_ACTIVE_CORES = 8` — prefer an ALREADY ActiveRunning worker in this
         //    division, and if this division has none active yet, Big Admin retires 1 active worker from
         //    another division back to `DormantOff` before waking this slot!
-        /* KODE LAMA (Stage-40 draft, sebelum penegakan ketat batas 8-core):
+        /* LEGACY CODE (Stage-40 draft, before strict 8-core cap enforcement):
            if chosen.is_none() {
                let mut best = start;
                let mut best_jobs = self.slots[start].jobs_done;
@@ -287,10 +287,10 @@ impl NitrogenFabric128 {
                }
                ...
            }
-           KENAPA DIGANTI: Saat 8 core penuh, loop lama memilih slot `DormantOff` dengan `jobs_done == 0`
-           di divisi tersebut lalu membangunkannya sehingga `active_count` sempat melewati 8 (jadi 9)!
-           Kini Big Admin ketat memakai ulang slot `ActiveRunning` divisi tersebut atau menidurkan 1 worker
-           divisi lain sehingga pekerja aktif serentak TIDAK PERNAH melewati 8 core fisik RK3588S. */
+           WHY WE REPLACED IT: When all 8 cores were slammed, the old loop grabbed a `DormantOff` slot
+           with `jobs_done == 0` and woke it anyway, letting `active_count` sneak past 8 to 9!
+           Now Big Admin strictly reuses an `ActiveRunning` slot in this division or benches 1 worker
+           from another division so live concurrency NEVER exceeds RK3588S's 8 physical cores. */
         if chosen.is_none() {
             // 2a. Prefer reusing an already ActiveRunning slot inside this division (0 extra core!)
             let mut best_active: Option<usize> = None;

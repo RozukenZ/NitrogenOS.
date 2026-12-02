@@ -2,48 +2,47 @@
 //! 1 Big Admin Supervisor + 4 Scheduling + 2 Graphics + 3 Async I/O + 2 Guard + 4 Hidden Core = 16 Workers!
 
 /*
- Ini dia upgrade besar jantung multitasking NitrogenOS di Stage-30 (**Nitrogen Fabric v2**)!
- Sebelumnya di Stage-20 kita punya 11 worker (`1A + 4S + 2G + 4H`, 44 KiB), namun di HP modern
- berlayar Full HD `1080x1920`, operasi berat seperti enkripsi disk AEAD, paket jaringan VirtIO-Net,
- dan komposisi kaca buram Liquid Glass tidak boleh pernah antre di jalur yang sama dengan input
- sentuh! Karena itu kita naikkan secara terukur ke **16 Fixed-Pool Worker** (0 heap, `#![no_std]`,
- total anggaran RAM maksimal cuma **64 KiB**, dan **16 KiB / 0% CPU** saat idle!):
+ Big Stage-30 heart transplant for NitrogenOS multitasking (**Nitrogen Fabric v2**)!
+ Stage-20 ran 11 workers (`1A + 4S + 2G + 4H`, 44 KiB), but on a modern Full HD `1080x1920` phone,
+ heavy chores like AEAD disk crypto, VirtIO-Net packets, and Liquid Glass blur have ZERO business
+ queueing behind touch input! Upgraded cleanly to **16 Fixed-Pool Workers** (0 heap, `#![no_std]`,
+ hard ceiling **64 KiB** RAM peak, **16 KiB / 0% CPU** parked idle — battery thanks you):
 
- - **1 Admin Besar (`W00 BIG-ADMIN SUPERVISOR`)**:
-   Mengawasi beban, batas RAM 4 KiB/worker, & memarkirkan seluruh worker menganggur ke `ParkedZeroCpu`.
- - **4 Worker Scheduling (`W01..W04 SCHED-0..3`)**:
-   * `SCHED-0 FG-FOCUS`     : Jalur prioritas tertinggi Q0 untuk aplikasi foreground (0 delay!).
-   * `SCHED-1 FREEZE-RES`   : Freeze-on-Switch (`FrozenPreserved`) & Instant Resume 0ms.
-   * `SCHED-2 BG-QUOTA`     : Menjaga kuota mikro aplikasi background berizin (`Q3Background`).
-   * `SCHED-3 TOUCH-MOTION` : Mengoalesensi sentuh 120Hz & fisika pegas `Spring1D`.
- - **2 Worker Graphics (`W05..W06 GFX-0..1` — BARU Stage-30!)**:
-   * `GFX-0 COMPOSITOR`     : Komposisi lapisan Liquid Glass FHD `1080x1920` + TrueType AA.
-   * `GFX-1 BLIT-PRESENT`   : Commit 4-Core SMP parallel `BACK_BUFFER -> FRONT_FB` anti-tearing.
- - **3 Worker Async I/O (`W07..W09 IO-0..2` — BARU Stage-30!)**:
-   * `IO-0 DISK-AEAD`       : Enkripsi/dekripsi sektor VirtIO-Blk `NitrogenFS` v2 (0 stutter UI!).
-   * `IO-1 NET-STACK`       : Paket ARP/UDP/DNS VirtIO-Net + AI Spyware Firewall.
-   * `IO-2 AUDIO-DSP`       : Jalur mixing audio/haptic ringan (siap VirtIO-Sound).
- - **2 Worker Security Guard (`W10..W11 GUARD-0..1`)**:
-   * `GUARD-0 FAST-PERM`    : Jalur cepat O(1) akses file milik app sendiri (1 unit komputasi!).
-   * `GUARD-1 AI-CONTAIN`   : Mesin anomali INT32 + Instant Halt, CoW Rollback & Force Purge.
- - **4 Worker Tersembunyi (`W12..W15 CORE-0..3`, `hidden_from_userspace = true`)**:
-   Terikat ke 4 core fisik ARM64 SMP (`PSCI CPU_ON`) + mendukung **Core Work-Stealing** otomatis
-   saat salah satu core sibuk!
-   * `CORE-0 SMP-DISPATCH`  : Distribusi paralel & work-stealing cluster ARM64.
-   * `CORE-1 THREAD-CTX`    : Pertukaran konteks thread (`TaskContext` 128B zero-padding).
-   * `CORE-2 MEM-ALLOC`     : Alokasi/reklamasi frame 4 KiB bitmap & zero-wipe slab pool.
-   * `CORE-3 MMU-TLB`       : Penjaga W^X, slot EL0 L2[2]/L2[3], & pembersihan TLB/I-Cache.
+ - **1 Big Admin Supervisor (`W00 BIG-ADMIN SUPERVISOR`)**:
+   Polices load, enforces 4 KiB/worker RAM caps, & parks idle workers into `ParkedZeroCpu`.
+ - **4 Scheduling Workers (`W01..W04 SCHED-0..3`)**:
+   * `SCHED-0 FG-FOCUS`     : Top-priority Q0 VIP lane for the foreground app (zero jank!).
+   * `SCHED-1 FREEZE-RES`   : Freeze-on-Switch (`FrozenPreserved`) & 0ms Instant Resume.
+   * `SCHED-2 BG-QUOTA`     : Keeps permitted background apps on a tiny `Q3Background` leash.
+   * `SCHED-3 TOUCH-MOTION` : 120Hz touch coalescing & `Spring1D` physics.
+ - **2 Graphics Workers (`W05..W06 GFX-0..1` — NEW in Stage-30!)**:
+   * `GFX-0 COMPOSITOR`     : FHD `1080x1920` Liquid Glass layer compositing + TrueType AA.
+   * `GFX-1 BLIT-PRESENT`   : 4-Core SMP parallel `BACK_BUFFER -> FRONT_FB` tear-free commit.
+ - **3 Async I/O Workers (`W07..W09 IO-0..2` — NEW in Stage-30!)**:
+   * `IO-0 DISK-AEAD`       : VirtIO-Blk `NitrogenFS` v2 sector AEAD (zero UI stutter!).
+   * `IO-1 NET-STACK`       : VirtIO-Net ARP/UDP/DNS packets + AI Spyware Firewall.
+   * `IO-2 AUDIO-DSP`       : Lightweight audio/haptic mixer (VirtIO-Sound ready).
+ - **2 Security Guard Workers (`W10..W11 GUARD-0..1`)**:
+   * `GUARD-0 FAST-PERM`    : O(1) app-own-file fast lane (1 compute unit, blink and you miss it).
+   * `GUARD-1 AI-CONTAIN`   : INT32 anomaly engine + Instant Halt, CoW Rollback & Force Purge.
+ - **4 Hidden Core Workers (`W12..W15 CORE-0..3`, `hidden_from_userspace = true`)**:
+   Pinned to 4 physical ARM64 SMP cores (`PSCI CPU_ON`) with automatic **Core Work-Stealing**
+   when one core gets swamped!
+   * `CORE-0 SMP-DISPATCH`  : Parallel cluster dispatch & ARM64 work-stealing.
+   * `CORE-1 THREAD-CTX`    : Zero-padding 128B `TaskContext` thread swaps.
+   * `CORE-2 MEM-ALLOC`     : 4 KiB bitmap frame alloc/reclaim & zero-wipe slab pool.
+   * `CORE-3 MMU-TLB`       : W^X bouncer, EL0 L2[2]/L2[3] slots, & TLB/I-Cache flushes.
 
- KODE LAMA STAGE-20 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-20 (KEPT FOR ARCHAEOLOGY — DO NOT DELETE!):
  // pub const TOTAL_VISIBLE_WORKERS: usize = ADMIN_WORKER_COUNT + SCHED_WORKER_COUNT + GUARD_WORKER_COUNT; // 7
  // pub const TOTAL_KERNEL_WORKERS: usize = TOTAL_VISIBLE_WORKERS + HIDDEN_CORE_WORKER_COUNT; // 11 (44 KiB max)
- // KENAPA DIGANTI DI STAGE-30:
- // 11 worker belum memisahkan jalur Graphics FHD (`GFX-0..1`) dan jalur Async I/O (`IO-0..2`),
- // serta belum memiliki 4-Tier QoS & Core Work-Stealing sehingga I/O disk/jaringan bisa menunda UI.
+ // WHY WE UPGRADED IN STAGE-30:
+ // 11 workers lacked dedicated FHD Graphics (`GFX-0..1`) and Async I/O (`IO-0..2`) lanes,
+ // plus no 4-Tier QoS or Work-Stealing — disk/net traffic could body-block the UI thread.
 
- NOTE: Seluruh 16 worker tetap 100% event-driven (langsung tidur `ParkedZeroCpu` begitu selesai).
- FUTURE FIX: Skalakan `CORE-0..3` menjadi `CORE-0..7` secara dinamis saat FDT melaporkan SoC Octa-Core 8-core!
-                "16 Worker Nitrogen Fabric v2 — 4-Tier QoS, Work-Stealing, & 0% CPU idle!"
+ NOTE: All 16 workers are 100% event-driven (straight back to `ParkedZeroCpu` the instant they finish).
+ FUTURE FIX: Auto-scale `CORE-0..3` up to `CORE-0..7` whenever FDT reports an Octa-Core SoC!
+                "16-Worker Nitrogen Fabric v2 — 4-Tier QoS, Work-Stealing, & 0% idle CPU!"
                                                     - 23/11/2026: RozukenZ
  */
 

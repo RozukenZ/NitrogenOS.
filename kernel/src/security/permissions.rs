@@ -8,18 +8,17 @@ pub const NPRM_VERSION_ENCRYPTED: u8 = 2;
 const NPRM_KEYSTORE_NONCE: u32 = 0x5045_524D; // "PERM"
 
 /*
- Nah, fitur ini langsung ngejawab prinsip kunci desain HP NitrogenOS:
- 1. Akses pertama kali ke data sensitif (Foto, Dokumen, Kontak, Lokasi, Kamera/Mikrofon, Jaringan
-    Background) WAJIB memunculkan pop-up interaktif **ALLOW / DENY** langsung ke layar HP user!
- 2. Tapi kalau aplikasi cuma mengakses atau mencari file di dalam folder datanya sendiri atau
-    file yang memang dibuat oleh aplikasi itu sendiri (`is_file_owned_by_app == true`), kernel
-    langsung meloloskannya lewat jalur super cepat O(1) tanpa pop-up & komputasi super minim
-    (hemat baterai & CPU ala iOS), sambil tetap mengawasi anomali lintas direktori!
+ Core NitrogenOS mobile permission philosophy in two lines:
+ 1. First touch of sensitive turf (Photos, Docs, Contacts, GPS, Camera/Mic, Background Net) MUST
+    pop an interactive **ALLOW / DENY** modal right on the user's screen — no sneaky silent grabs!
+ 2. Touching your own sandbox files (`is_file_owned_by_app == true`)? Straight through the O(1)
+    fast lane — zero popups, minimal CPU burn (iOS-grade battery life), while still side-eyeing
+    cross-directory anomalies!
 
- NOTE: Tabel izin disimpan dalam fixed array 64 entri (`no_std`, nol heap) dengan pencabutan
-       massal otomatis (`revoke_all_for_package`) saat aplikasi jahat kena Force Purge.
- FUTURE FIX: Persistensikan tabel izin user ke sektor terenkripsi di `NitrogenFS` (`VirtIO-Blk`).
-                "Bebas tapi tetap terkendali!"
+ NOTE: 64-entry static table (`no_std`, zero heap) with instant nuke (`revoke_all_for_package`)
+       whenever malware eats a Force Purge.
+ FUTURE FIX: Persist user permissions to an encrypted `NitrogenFS` (`VirtIO-Blk`) sector.
+                "Freedom with a short leash — FAFO at runtime!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -117,14 +116,14 @@ impl PermissionTable {
         is_file_owned_by_app: bool,
     ) -> PermissionDecision {
         /*
-         CONTOH DESAIN BERAT YANG SENGAJA DIHINDARI (DIKOMEN BUAT BELAJAR):
-         // // Panggil AI classifier penuh & munculkan pop-up di SETIAP baca/cari file,
-         // // termasuk file buatan aplikasi itu sendiri!
+         BLOATED ANTI-PATTERN WE DODGED (KEPT FOR EDUCATIONAL ROASTING):
+         // // Run full AI classifier & spam a popup on EVERY file read/lookup,
+         // // even for the app's own files!
          //
-         // KENAPA INI MERUSAK PENGALAMAN & BATERAI HP:
-         // Aplikasi normal seperti galeri, game, atau notes sering membaca ratusan asset/cache
-         // buatannya sendiri. Kalau setiap akses internal dicegat pop-up atau scan AI berat,
-         // HP jadi lemot & boros baterai! Cukup cek kepemilikan `is_file_owned_by_app` O(1).
+         // WHY THAT KILLS UX & BATTERY:
+         // Normal apps (gallery, games, notes) read hundreds of their own cache/asset files.
+         // Gatekeeping internal reads with popups or heavy AI scans turns the phone into a
+         // pocket space-heater. An O(1) `is_file_owned_by_app` check is all it takes.
          */
         if resource == ResourcePermission::AppOwnData || is_file_owned_by_app {
             self.fast_path_checks = self.fast_path_checks.saturating_add(1);
@@ -216,8 +215,8 @@ impl PermissionTable {
         sec[4..6].copy_from_slice(&count.to_le_bytes());
         sec[6] = NPRM_VERSION_ENCRYPTED;
 
-        // Stage-15: Enkripsi payload izin di EL1 sebelum ditulis ke `nitrogen-storage.img`
-        // agar file disk tidak menyimpan daftar izin user dalam bentuk plaintext mentah.
+        // Stage-15: Encrypt permission payload in EL1 before flushing to `nitrogen-storage.img`
+        // so the raw disk image isn't leaking user consent tables in plaintext.
         keystore::xor_keystream_in_place(PERMS_DISK_SECTOR, NPRM_KEYSTORE_NONCE, &mut sec[8..]);
         sec
     }

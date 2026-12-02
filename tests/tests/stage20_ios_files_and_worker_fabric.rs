@@ -4,21 +4,22 @@
 //! 2. Authentic iOS-Style Files App (`On My Nitrogen` Browse root + Documents / Photos / Downloads / Containers)!
 
 /*
- Test suite Stage-20 memastikan arsitektur worker baru & iOS Files berjalan presisi:
+ Stage-20 test suite keeping our new worker architecture & iOS Files on a tight leash:
  1. `KernelWorkerFabric`:
-    - Tepat 11 worker (`1 Admin + 4 Sched + 2 Guard + 4 Hidden Core`), 0 heap allocation!
-    - `userspace_visible_slots()` hanya mengekspos 7 worker publik dan menyembunyikan 4 worker Core/Thread/Mem/MMU.
-    - Total batas RAM maksimal seluruh fabric hanya `44 KiB` (`4 KiB/worker`), dan setelah
-      `admin_supervise_cycle()` seluruh 11 worker diparkir ke `ParkedZeroCpu` (`11 KiB` total!).
-    - Jalur `GUARD-0` untuk file own-data hanya memakan `1` unit komputasi & `1 KiB` RAM!
+    - Exact 11 workers (`1 Admin + 4 Sched + 2 Guard + 4 Hidden Core`), 0 heap allocations!
+    - `userspace_visible_slots()` exposes only the 7 public workers and keeps the 4 Core/Thread/Mem/MMU
+      ninjas hidden in the shadows.
+    - Entire fabric RAM ceiling is a ridiculous `44 KiB` (`4 KiB/worker`), and after
+      `admin_supervise_cycle()` all 11 park in `ParkedZeroCpu` (`11 KiB` total!).
+    - `GUARD-0` own-data fast path burns a microscopic `1` compute unit & `1 KiB` RAM!
  2. iOS Files (`ActiveApp::Files`):
-    - Merender `BrowseRoot` (4 folder khas iOS) dan setiap isi folder (`Documents`, `Photos`,
-      `Downloads`, `AppContainers`) lengkap dengan hit-test folder & breadcrumb `< BROWSE`.
- 3. Perintah `workers` & `demo-workers` di `NitrogenSH` lolos dispatch cleanly!
+    - Renders `BrowseRoot` (4 classic iOS folders) plus every folder view (`Documents`, `Photos`,
+      `Downloads`, `AppContainers`) with spot-on folder hitboxes & `< BROWSE` breadcrumb.
+ 3. `workers` & `demo-workers` in `NitrogenSH` dispatch cleanly!
 
- NOTE: Di QEMU ARM64, buka ikon `FILES` untuk menjelajah folder khas iOS, dan ketik `demo-workers`
-       di terminal untuk menginspeksi seluruh 11 worker (termasuk 4 hidden core worker) secara live!
- FUTURE FIX: Petakan 4 Hidden Core Worker langsung ke 4 core SMP ARM64 via PSCI `CPU_ON`.
+ NOTE: In QEMU ARM64, tap `FILES` to browse iOS-style folders, and run `demo-workers` in the shell
+       to inspect all 11 workers (including the 4 hidden core ninjas) live!
+ FUTURE FIX: Pin those 4 Hidden Core Workers directly to 4 ARM64 SMP cores via PSCI `CPU_ON`.
                 "1 Admin, 4 Sched, 2 Guard, 4 Hidden Core + iOS Files!"
                                                     - 21/11/2026: RozukenZ
  */
@@ -41,15 +42,15 @@ use nitrogen_kernel::ui::{
 fn hierarchical_11_worker_fabric_enforces_topology_hidden_isolation_and_minimal_ram() {
     let mut fabric = KernelWorkerFabric::new();
     /*
-     KODE LAMA STAGE-20 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-20 BUDGET (COMMENTED OUT FOR HISTORY — DO NOT DELETE!):
      // assert_eq!(fabric.total_worker_count(), 11);
      // assert_eq!(fabric.visible_worker_count(), 7); // 1 Big Admin + 4 Sched + 2 Guard
      // assert_eq!(fabric.total_ram_budget_kib(), 44); // 11 x 4 KiB
      // assert_eq!(fabric.total_ram_used_kib(), 11);   // 11 x 1 KiB idle
      //
-     // KENAPA DIUBAH DI STAGE-30 (NITROGEN FABRIC V2):
-     // Ditambah 2 Graphics Workers (`GFX-0..1`) + 3 Async I/O Workers (`IO-0..2`) agar layar
-     // Full HD 1080x1920 & I/O disk/net tidak pernah bikin stutter -> total 16 Worker (64 KiB max / 16 KiB idle)!
+     // WHY IT LEVELED UP IN STAGE-30 (NITROGEN FABRIC V2):
+     // Hired 2 Graphics Workers (`GFX-0..1`) + 3 Async I/O Workers (`IO-0..2`) so Full HD
+     // 1080x1920 frames & disk/net I/O never stutter -> 16 Workers total (64 KiB max / 16 KiB idle)!
      */
     assert_eq!(fabric.total_worker_count(), 16);
     assert_eq!(fabric.visible_worker_count(), 12); // 1 Big Admin + 4 Sched + 2 GFX + 3 IO + 2 Guard

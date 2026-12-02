@@ -4,15 +4,15 @@ use core::arch::asm;
 use core::mem::size_of;
 
 /*
- Jadi Gini ini dibawah ini adalah struktur hardware IDT (Interrupt Descriptor Table) 64-bit
- buat x86_64. Tanpa IDT yang valid, begitu CPU kena exception (misal Page Fault atau Divide By Zero),
- x86_64 bakal langsung Triple Fault dan reboot paksa tanpa pesan error apapun.
+ 64-bit hardware Interrupt Descriptor Table (IDT) layout for x86_64.
+ Without a valid IDT, the second the CPU hits a Page Fault or Divide-By-Zero, x86_64 skips the
+ polite error message and slams straight into a Triple Fault hard reboot.
 
- NOTE: Ini masih menyiapkan layout IDT & loader `lidt`, belum mendaftarkan naked ISR stub assembly
-       untuk semua 256 vektor (IRQ timer & syscall int 0x80 / syscall MSR).
- FUTURE FIX: Tambahkan naked assembly ISR stubs (`extern "x86-interrupt"`) + APIC timer di Stage-3
-             supaya preemptive multitasking beneran jalan dari hardware timer.
-                "Cihuuuuy"
+ NOTE: Covers the IDT descriptor layout & `lidt` loader; naked assembly ISR stubs for all 256
+       vectors (timer IRQ + `int 0x80` / `syscall` MSR) come next.
+ FUTURE FIX: Wire naked assembly ISR stubs (`extern "x86-interrupt"`) + APIC timer in Stage-3
+             so hardware-driven preemptive multitasking actually ticks.
+                "Triple Faults? Not today, Intel!"
                                                     - 20/11/2026: RozukenZ
  */
 

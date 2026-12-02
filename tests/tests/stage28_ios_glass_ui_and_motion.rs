@@ -13,20 +13,20 @@ use nitrogen_kernel::ui::{
 };
 
 /*
- Suite Uji Integrasi Stage-28 (iOS Glass UI Overhaul, Zero System Logs, Modern Typography & Spring Physics):
- Memastikan:
- 1. `Spring1D` fixed-point berkonvergensi stabil ke target (untuk Power Up & Home Unlock) dan
-    berosilasi bolak-balik negatif-positif sebelum mereda (untuk Wrong-PIN Shake khas iOS!).
- 2. `font_modern` bersifat proporsional sejati (`measure_modern_text("iii") < measure_modern_text("MMM")`)
-    dan SDF Display Clock (`draw_ios_clock_centered`) merender lengkungan anti-aliased mulus.
- 3. Seluruh alur visual `Power Up -> Lockscreen (drag-up & shake) -> Homescreen (staggered glass)`
-    serta real backdrop blur (`draw_glass_panel` / `draw_glass_circle`) ter-render aman tanpa panic.
- 4. Perintah `demo-boot-ui` & hit-test press-scale (`hit_test_home_icon_index`, `hit_test_lock_keypad_index`)
-    berjalan akurat 100%!
+ Stage-28 Integration Suite (iOS Glass UI Overhaul, Zero System Logs, Modern Typography & Spring Physics):
+ Proving:
+ 1. Fixed-point `Spring1D` converges smoothly onto target (Power Up & Home Unlock) and bounces
+    neg/pos before settling (classic iOS Wrong-PIN "nope" shake!).
+ 2. `font_modern` is genuinely proportional (`measure_modern_text("iii") < measure_modern_text("MMM")`)
+    and the SDF Display Clock (`draw_ios_clock_centered`) renders razor-smooth anti-aliased curves.
+ 3. The full visual pipeline `Power Up -> Lockscreen (drag-up & shake) -> Homescreen (staggered glass)`
+    plus real backdrop blur (`draw_glass_panel` / `draw_glass_circle`) renders panic-free.
+ 4. `demo-boot-ui` & press-scale hitboxes (`hit_test_home_icon_index`, `hit_test_lock_keypad_index`)
+    hit dead-center 100%!
 
- NOTE: Jalankan `.\scripts\run-qemu-aarch64.ps1` untuk langsung menikmati animasi Power Up -> Lock -> Home!
- FUTURE FIX: Muat aset wallpaper & emblem PNG buatan user saat loader PNG bare-metal ditambahkan.
-                "Glass UI mulus ala iOS, 0 log di layar!"
+ NOTE: Run `.\scripts\run-qemu-aarch64.ps1` to witness the Power Up -> Lock -> Home glow-up live!
+ FUTURE FIX: Load custom user PNG wallpapers & emblems once the bare-metal PNG decoder lands.
+                "Buttery iOS Glass UI, zero ugly kernel logs on screen!"
                                                     - 22/11/2026: RozukenZ
  */
 

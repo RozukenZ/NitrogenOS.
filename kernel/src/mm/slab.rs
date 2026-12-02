@@ -1,21 +1,20 @@
 //! Stage-3 fixed-size Kernel Slab Pool allocator (zero external fragmentation, O(1) reuse).
 
 /*
- Jadi Gini ini dibawah ini adalah Slab Pool Allocator buat objek-objek kecil di kernel
- (seperti buffer IPC, metadata paket, atau struktur file). Alih-alih pakai bump allocator
- yang gak bisa dipakai ulang memorinya, slab membagi memori jadi blok ukuran tetap sehingga
- cepat, deterministik, dan bebas fragmentasi eksternal (ala zalloc di XNU/iOS).
+ Slab Pool Allocator for bite-sized kernel objects (IPC buffers, package metadata, file structs).
+ Unlike a bump allocator that hoards freed RAM like a dragon, a slab slices memory into fixed-size
+ blocks — fast, deterministic, and zero external fragmentation (XNU/iOS `zalloc` vibes).
 
- NOTE: Ini masih versi fixed-array statis (`SlabPool<BLOCK_SIZE, BLOCK_COUNT>`) agar 100% aman
-       tanpa pointer raw `unsafe` selama belum memasang global `#[global_allocator]`.
- FUTURE FIX: Bangun `GlobalAlloc` berbasis multi-size slab (64B, 256B, 1KiB, 4KiB) yang mengambil
-             halaman langsung dari `BitmapFrameAllocator` untuk mendukung crate `alloc`.
-                "Cihuuuuy"
+ NOTE: Static fixed-array edition (`SlabPool<BLOCK_SIZE, BLOCK_COUNT>`) so it stays 100% safe
+       with zero raw `unsafe` pointers until we wire up a global `#[global_allocator]`.
+ FUTURE FIX: Build a multi-size `GlobalAlloc` slab (64B, 256B, 1KiB, 4KiB) pulling pages straight
+             from `BitmapFrameAllocator` to unlock the `alloc` crate.
+                "Zero fragmentation, O(1) recycling!"
                                                     - 20/11/2026: RozukenZ
  */
 
 /*
- CONTOH BUMP ALLOCATOR NAIF YANG SENGAJA TIDAK DIPAKAI (DIKOMEN BUAT BELAJAR):
+ NAIVE BUMP ALLOCATOR WE DELIBERATELY LEFT IN THE TRASH (KEPT FOR LORE):
  // struct NaiveBump { next: usize, end: usize }
  // fn alloc(&mut self, size: usize) -> Option<usize> {
  //     let start = self.next;
@@ -23,10 +22,9 @@
  //     if self.next <= self.end { Some(start) } else { None }
  // }
  //
- // KENAPA INI BERMASALAH / MEMICU OOM DI OS KERNEL:
- // Bump allocator TIDAK BISA membebaskan blok individual yang sudah di-free! Setiap kali
- // ada aplikasi buka-tutup atau pesan IPC masuk-keluar, `self.next` terus maju sampai RAM
- // habis permanen (memory leak sistemik) meskipun objek lamanya sudah tidak dipakai.
+ // WHY THIS SPEEDRUNS AN OS KERNEL STRAIGHT INTO OOM:
+ // A bump allocator CANNOT free individual blocks! Every app launch or IPC burst pushes `self.next`
+ // forward until RAM hits zero (systemic memory leak) even if every old object is long dead.
  */
 
 /// Opaque handle identifying a single allocated block inside a [`SlabPool`].

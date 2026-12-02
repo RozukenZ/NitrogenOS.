@@ -13,44 +13,43 @@ use crate::security::policy::{
 };
 
 /*
- Ini dia pembuktian nyata tingkat silikon dari visi NitrogenOS di Stage-10!
- Sekarang kita punya 3 aplikasi mesin ARM64 asli yang benar-benar dijalankan di **Hardware EL0**
- (mode tak berprivilese di L2[2] `0x4040_0000`, PXN=1):
- 1. `run_first_el0_userspace_app()`      -> Sideload aman (`svc #0` heartbeat & exit mulus).
- 2. `run_el0_ransomware_attack_app()`    -> Aplikasi crack EL0 asli yang menembak syscall
-    `SYS_VFS_WRITE_BURST (64)` (75 file, 96% entropy) lewat `svc #0` -> **AI Security Guard**
-    langsung menghukum `InstantHaltAndPurge`, **MENGHAPUS NOL kode mesinnya di `0x4040_0000`**,
-    dan melukis modal merah darurat di layar HP potret 360x640!
- 3. `run_el0_kernel_exploit_app()`       -> Aplikasi jahat EL0 yang nekat membaca memori kernel
-    (`ldr x0, [0x4008_0000]`) -> **MMU ARM64 langsung menjegal dengan Data Abort (`EC=0x24`)**,
-    menghapus kode jahatnya, dan kembali bersih ke `NitrogenSH` tanpa OS crash!
+ Silicon-level proof of NitrogenOS's Stage-10 vision — zero smoke, zero mirrors!
+ Three real ARM64 native machine-code apps actually executing in **Hardware EL0**
+ (unprivileged peasant mode at L2[2] `0x4040_0000`, PXN=1):
+ 1. `run_first_el0_userspace_app()`      -> Clean sideload (`svc #0` heartbeat & polite exit).
+ 2. `run_el0_ransomware_attack_app()`    -> Rogue cracked EL0 app firing `SYS_VFS_WRITE_BURST (64)`
+    (75 files, 96% entropy) via `svc #0` -> **AI Security Guard** slaps it with `InstantHaltAndPurge`,
+    **ZERO-WIPES its opcodes at `0x4040_0000`**, and paints an angry red panic modal on the 360x640 screen!
+ 3. `run_el0_kernel_exploit_app()`       -> Bold EL0 app trying to peek at kernel RAM
+    (`ldr x0, [0x4008_0000]`) -> **ARM64 MMU clotheslines it with a Data Abort (`EC=0x24`)**,
+    nukes its bytecode, and returns cleanly to `NitrogenSH` without breaking a sweat!
 
- NOTE: Memakai PID sementara (`900..902`) di sandbox L2[2] untuk demonstrasi EL0 berulang.
- FUTURE FIX: Muat biner ELF64 sideload nyata dari storage UFS/VirtIO-Blk langsung ke per-PID TTBR0!
-                "Anti ransomware & anti exploit sampai ke silikon!"
+ NOTE: Uses temporary PIDs (`900..902`) in sandbox L2[2] for repeatable EL0 demos.
+ FUTURE FIX: Load real sideloaded ELF64 binaries from UFS/VirtIO-Blk straight into per-PID TTBR0!
+                "Anti-ransomware & anti-exploit enforced down to the silicon!"
                                                     - 20/11/2026: RozukenZ
  */
 
 /*
- KODE LAMA STAGE-10..60 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-10..60 CODE (KEPT FOR LORE — DO NOT DELETE!):
  // pub const EL0_SANDBOX_CODE_ADDR: usize = 0x4040_0000;
  // pub const EL0_SANDBOX_STACK_TOP: u64 = 0x4050_0000;
  // pub const EL0_SLOT_B_CODE_ADDR: usize = 0x4060_0000;
  // pub const EL0_SLOT_B_STACK_TOP: u64 = 0x4070_0000;
- // KENAPA DIRELOKASI DI STAGE-61:
- // Kernel EL1-only diperluas dari 4 MiB -> 8 MiB (`0x4000_0000..0x407F_FFFF`) agar punya +4 MiB
- // ruang tumbuh lega; Dual EL0 Sandbox pindah bersih ke L2[4] (`0x4080_0000`) & L2[5] (`0x40A0_0000`)!
+ // WHY RELOCATED IN STAGE-61:
+ // EL1-only Kernel grew from 4 MiB -> 8 MiB (`0x4000_0000..0x407F_FFFF`) for +4 MiB breathing room;
+ // Dual EL0 Sandbox packed its bags and moved to L2[4] (`0x4080_0000`) & L2[5] (`0x40A0_0000`)!
  */
 /*
- KODE LAMA STAGE-61..88 (JENDELA KERNEL 8 MiB -> EL0 SLOT A/B DI 0x4080_0000 / 0x40A0_0000):
+ LEGACY STAGE-61..88 CODE (8 MiB KERNEL WINDOW -> EL0 SLOT A/B AT 0x4080_0000 / 0x40A0_0000):
  // pub const EL0_SANDBOX_CODE_ADDR: usize = 0x4080_0000;
  // pub const EL0_SANDBOX_STACK_TOP: u64 = 0x4090_0000;
  // pub const EL0_SLOT_B_CODE_ADDR: usize = 0x40A0_0000;
  // pub const EL0_SLOT_B_STACK_TOP: u64 = 0x40B0_0000;
  //
- // KENAPA DIRELOKASI DI STAGE-89:
- // Jendela Kernel EL1 diperluas 4x menjadi **32 MiB penuh (`0x4000_0000..0x41FF_FFFF`)**!
- // Dual Hardware EL0 Sandbox pindah bersih ke L2[88] (`0x4B00_0000`) & L2[89] (`0x4B20_0000`)!
+ // WHY RELOCATED IN STAGE-89:
+ // EL1 Kernel window went 4x to a **full 32 MiB (`0x4000_0000..0x41FF_FFFF`)**!
+ // Dual Hardware EL0 Sandboxes evicted cleanly to L2[88] (`0x4B00_0000`) & L2[89] (`0x4B20_0000`)!
  */
 /// Hardware-isolated 2 MiB Strict-W^X EL0 userspace sandbox Slot A mapped by L2[88] in `mmu.rs`.
 pub const EL0_SANDBOX_CODE_ADDR: usize = 0x4B00_0000;
@@ -77,10 +76,10 @@ static ACTIVE_EL0_PID: AtomicU64 = AtomicU64::new(900);
 static ACTIVE_EL0_CODE_ADDR: AtomicU64 = AtomicU64::new(EL0_SANDBOX_CODE_ADDR as u64);
 
 /*
- CATATAN AUDIT STAGE-85 (GLOBAL SINGLE-CORE EL1_RETURN_SP/LR — JANGAN DIPAKAI UNTUK MULTI-CORE EL0!):
- Variabel global tunggal di bawah ini aman hanya untuk demo single-core Core 0 (`demo-el0`).
- Untuk eksekusi EL0 preemptive lintas 8 core RK3588S, gunakan `crate::sched::eas_smp::PerCpuBlock`
- (berbasis register per-CPU `TPIDR_EL1`)!
+ STAGE-85 AUDIT NOTE (GLOBAL SINGLE-CORE EL1_RETURN_SP/LR — DO NOT USE FOR MULTI-CORE EL0!):
+ These lonely global statics are strictly for Core 0 single-core demos (`demo-el0`).
+ Touch them from 8 concurrent RK3588S cores and enjoy a free stack-smashing rave!
+ For preemptive multi-core EL0, use `crate::sched::eas_smp::PerCpuBlock` (backed by `TPIDR_EL1`).
  */
 #[no_mangle]
 pub static mut EL1_RETURN_SP: u64 = 0;
@@ -441,18 +440,18 @@ pub fn total_el0_syscalls() -> u64 {
 
 /*
  Stage-24: REAL Hardware Preemptive EL0 Multitasking driven by GICv2 100Hz Timer IRQ!
- Dua aplikasi EL0 dengan **infinite loop** (TANPA `svc #0`, TANPA yield kooperatif!):
+ Two stubborn EL0 infinite-loop apps (ZERO `svc #0`, ZERO cooperative yield — pure CPU hogs):
  - App A (`L2[2] @ 0x4040_0000`): `add x19, x19, #1; b -4`
  - App B (`L2[3] @ 0x4060_0000`): `add x19, x19, #2; b -4`
- Setiap 10 ms saat GICv2 PPI #30 menembak interupsi ke `__el0_irq_trampoline` (Entry 9 `VBAR_EL1`),
- seluruh 272-byte `El0TrapFrame` (`x0..x30`, `sp_el0`, `elr_el1`, `spsr_el1`) disimpan otomatis
- dan diganti dengan frame aplikasi lawannya sebelum `eret`! Setelah 4 kali preemption nyata (~40 ms),
- keduanya kembali bersih ke `NitrogenSH` dengan bukti nilai `x19` & `elr_el1` yang terjaga utuh!
+ Every 10 ms when GICv2 PPI #30 kicks `__el0_irq_trampoline` (VBAR_EL1 Entry 9), the entire 272-byte
+ `El0TrapFrame` (`x0..x30`, `sp_el0`, `elr_el1`, `spsr_el1`) gets hot-swapped with its rival before
+ `eret`! After 4 real hardware preemptions (~40 ms), both return cleanly to `NitrogenSH` with intact
+ `x19` & `elr_el1` receipts!
 
- NOTE: Membuktikan CPU ARM64 benar-benar memotong paksa proses EL0 tak berujung lewat hardware IRQ!
- FUTURE FIX: Ganti `TTBR0_EL1` (ASID per-PID) tepat di dalam `on_preemptive_timer_irq` saat
-             tabel halaman 4 KiB dinamis per-PID aktif penuh di Stage-25+.
-                "Preemptive multitasking nyata di silikon ARM64!"
+ NOTE: Proves ARM64 silicon forcibly yanks the CPU away from infinite EL0 loops via hardware IRQ!
+ FUTURE FIX: Swap `TTBR0_EL1` (per-PID ASID) right inside `on_preemptive_timer_irq` once dynamic
+             per-PID 4 KiB page tables go live in Stage-25+.
+                "Real preemptive multitasking on ARM64 silicon — infinite loops fear the timer!"
                                                     - 21/11/2026: RozukenZ
  */
 

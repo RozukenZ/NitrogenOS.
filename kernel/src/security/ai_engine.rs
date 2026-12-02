@@ -142,13 +142,12 @@ impl FeatureVector {
                 outside_own_sandbox,
             } => {
                 /*
-                 Prinsip efisiensi & akurasi NitrogenOS:
-                 - Kalau aplikasi cuma nyari file di folder datanya sendiri (`outside_own_sandbox == false`),
-                   langsung lewat jalur super enteng (skor perilaku = 0, Benign) — tidak makan CPU & tidak
-                   bikin false positive!
-                 - Tapi kalau aplikasi tiba-tiba nge-scan banyak direktori & file milik user di luar
-                   sandbox-nya (`dirs >= 8` & `files >= 60`), itu ciri khas pre-enkripsi RANSOMWARE ->
-                   langsung dorong skor ke ambang InstantHaltAndPurge sebelum file pertama sempat dikunci!
+                 NitrogenOS speed-and-precision doctrine:
+                 - App poking around its own sandbox (`outside_own_sandbox == false`)? Fast-tracked as
+                   Benign (risk = 0) — zero CPU waste, zero false-positive drama!
+                 - App suddenly vacuum-scanning user dirs outside its sandbox (`dirs >= 8` & `files >= 60`)?
+                   Textbook pre-encryption RANSOMWARE recon -> insta-shoved to `InstantHaltAndPurge`
+                   before it even touches file #1!
                  */
                 if !outside_own_sandbox {
                     ThreatClass::Benign

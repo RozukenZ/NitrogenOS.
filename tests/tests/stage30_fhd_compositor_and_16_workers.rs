@@ -5,21 +5,21 @@
 //!    64 KiB max / 16 KiB idle (`ParkedZeroCpu`), 4-Tier QoS Lanes, & Automatic Core Work-Stealing!
 
 /*
- Test suite Stage-30 memastikan kedua lompatan arsitektur flagship NitrogenOS lulus 100%:
+ Stage-30 test suite certifying two massive flagship upgrades in NitrogenOS:
  1. **Full HD `1080x1920` Liquid Glass + TrueType 8-Bit AA Font Atlas**:
-    - 4 Atlas TrueType (`FONT_SM_28`, `FONT_MD_46`, `FONT_LG_68`, `FONT_CLOCK_200`) benar-benar
-      memiliki nilai alpha anti-aliasing 8-bit (`1..254`, bukan 1-bit kotak!) dan merender tajam.
-    - Kanvas Full HD `1080x1920` mendeteksi `dpi_scale() == 3`, memakai `with_blur_backdrop(...)`
-      secara O(1), dan merender LockScreen, HomeScreen, & PreviewScreen tanpa error/panic!
-    - Layout VRAM fisik `0x4200_0000` (4 permukaan 8 MiB selaras 2 MiB) 100% bebas tumpang tindih.
+    - All 4 TrueType Atlases (`FONT_SM_28`, `FONT_MD_46`, `FONT_LG_68`, `FONT_CLOCK_200`) pack real
+      8-bit AA alpha gradients (`1..254`, zero crunchy 1-bit pixel blocks!) and render razor-sharp.
+    - Full HD `1080x1920` canvas auto-detects `dpi_scale() == 3`, reads `with_blur_backdrop(...)` in
+      O(1), and renders LockScreen, HomeScreen, & PreviewScreen without flinching!
+    - Physical VRAM layout at `0x4200_0000` (four 2 MiB-aligned 8 MiB surfaces) has 0 byte overlaps.
  2. **16-Worker Nitrogen Fabric v2**:
-    - Tepat 16 worker (`12` terlihat + `4` Hidden Core), batas RAM `64 KiB` (`16 KiB` idle 0% CPU).
-    - Jalur `GFX-0/1` (`Q0Interactive`) & `IO-0/1/2` (`Q2Utility`) terpisah dari sentuh UI.
-    - **Core Work-Stealing**: saat `CORE-0` sibuk (`pending_load > 0`), job berikutnya otomatis
-      dicuri oleh core tersembunyi yang menganggur (`work_stolen_from == Some(12)`, `work_steal_count() >= 1`)!
+    - Exact 16 workers (`12` visible + `4` Hidden Core), `64 KiB` RAM cap (`16 KiB` idle @ 0% CPU).
+    - `GFX-0/1` (`Q0Interactive`) & `IO-0/1/2` (`Q2Utility`) lanes stay cleanly decoupled from touch UI.
+    - **Core Work-Stealing**: when `CORE-0` is swamped (`pending_load > 0`), an idle hidden core
+      yoinks the next job automatically (`work_stolen_from == Some(12)`, `work_steal_count() >= 1`)!
 
- NOTE: Seluruh 31 test suite Stage-0..29 tetap berjalan pada `360x640` tanpa satu pun regresi!
- FUTURE FIX: Tambah dirty-rectangle partial blit 4-core & hardware VirtIO-GPU 3D virgl di Stage-31.
+ NOTE: All 31 legacy Stage-0..29 test suites still crush it at `360x640` with zero regressions!
+ FUTURE FIX: Add 4-core dirty-rectangle partial blits & VirtIO-GPU 3D virgl in Stage-31.
                 "Full HD 1080x1920 + TrueType AA + 16-Worker Fabric v2!"
                                                     - 23/11/2026: RozukenZ
  */

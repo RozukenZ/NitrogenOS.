@@ -9,16 +9,15 @@ use crate::pkg::PackageId;
 use crate::security::policy::{ProcessId, ThreatClass};
 
 /*
- Jadi Gini ini dibawah ini adalah saluran IPC (Inter-Process Communication) antar proses &
- sistem notifikasi kernel. Contohnya: pas AI Security Guard selesai nge-halt dan nge-purge
- aplikasi crack berbahaya, kernel ngirim pesan `PurgeCompleted` lewat channel ini ke UI
- biar user tahu data fotonya aman dan malware-nya sudah dibasmi!
+ Kernel IPC (Inter-Process Communication) & alert hotline: the second AI Security Guard halts
+ and purges a sketchy cracked app, the kernel blasts a `PurgeCompleted` message down this pipe
+ straight to the UI so the user knows their photos survived and the malware got vaporized!
 
- NOTE: Ini masih ring-buffer sinkron berkapasitas tetap (`IpcChannel<CAPACITY>`) dengan
-       payload maksimal 64 byte per pesan aplikasi supaya hemat RAM & zero heap allocation.
- FUTURE FIX: Tambah dukungan async wakeup ke scheduler (blocking recv) + shared-memory ring
-             zero-copy untuk transfer data besar (audio/kamera/UI compositor).
-                "Cihuuuuy"
+ NOTE: Fixed-capacity synchronous ring buffer (`IpcChannel<CAPACITY>`, max 64B app payload) —
+       zero heap allocation, whisper-light RAM footprint.
+ FUTURE FIX: Wire async scheduler wakeup (blocking recv) + zero-copy shared-memory rings for
+             heavy firehoses (audio/camera/UI compositor).
+                "Kernel-to-UI snitch line — LETSGOOO!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -109,13 +108,13 @@ impl<const CAPACITY: usize> IpcChannel<CAPACITY> {
         F: Fn(ProcessId) -> bool,
     {
         /*
-         CONTOH IPC TANPA CEK SECURITY HALT (DIKOMEN BUAT BELAJAR):
+         UNCHECKED IPC ANTI-PATTERN (KEPT FOR EDUCATIONAL ROASTING):
          // self.push_raw(msg)
          //
-         // KENAPA INI BAHAYA KALAU DITINGGAL BEGITU SAJA:
-         // Proses trojan/ransomware yang sudah di-halt bisa saja masih punya thread/handle
-         // IPC yang mencoba mengirim perintah palsu ke service lain (misal nyuruh app lain
-         // lanjut mengunduh payload). Cek `is_task_halted(sender)` menutup celah ini total!
+         // WHY SKIPPING THE HALT CHECK IS A FREE EXPLOIT:
+         // A halted trojan/ransomware might still have a lingering thread/IPC handle trying to
+         // puppet another service into downloading stage-2 payloads. Checking `is_task_halted(sender)`
+         // slams the phone down on zombie malware!
          */
         if is_task_halted(sender) {
             return Err(IpcError::SenderHaltedBySecurity(sender));

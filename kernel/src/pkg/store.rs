@@ -109,12 +109,12 @@ pub const NITROGEN_STORE_CATALOG: [StoreAppListing; MAX_STORE_CATALOG] = [
 ];
 
 /*
- CATATAN AUDIT STAGE-81 (CELAH S9 — PRIVATE KEY TIDAK BOLEH ADA DI ROM PRODUKSI!):
- Sebelumnya `nitrogen_store_root_pubkey()` menurunkan public key dari `NITROGEN_STORE_TEST_SEED`
- langsung di dalam kernel. Pada rilis produksi, seed privat WAJIB HANYA berada di server HSM
- penandatangan Nitrogen Store (offline), sedangkan ROM klien HANYA menyimpan 32-byte Public Key!
- `NITROGEN_STORE_TEST_SEED` tetap diekspor di bawah ini khusus untuk suite regresi offline Stage-75
- & diberi anotasi eksplisit agar tidak pernah dipakai di jalur signing produksi.
+ STAGE-81 AUDIT NOTE (VULN S9 — PRIVATE KEYS HAVE ZERO BUSINESS IN PROD ROM!):
+ Shipping the store signing seed in client ROM? Bro was handing out free verified badges!
+ Old `nitrogen_store_root_pubkey()` derived the pubkey straight from `NITROGEN_STORE_TEST_SEED`
+ inside the kernel. In prod, the private seed lives EXCLUSIVELY in the offline Nitrogen Store HSM,
+ while client ROM carries ONLY the 32-byte Public Key!
+ `NITROGEN_STORE_TEST_SEED` stays exported strictly for the offline Stage-75 regression suite.
  */
 /// Precomputed 32-byte Ed25519 Public Key of the Nitrogen Store Root Authority (zero private key!).
 pub const NITROGEN_STORE_ROOT_PUBKEY_BYTES: [u8; ED25519_PUBKEY_LEN] = [
@@ -134,7 +134,7 @@ pub const NITROGEN_STORE_TEST_SEED: [u8; ED25519_SEED_LEN] = [
 
 /// Returns the 32-byte Ed25519 Public Key of the Nitrogen Store Root Authority (pure public-key lookup!).
 pub fn nitrogen_store_root_pubkey() -> [u8; ED25519_PUBKEY_LEN] {
-    /* KODE LAMA STAGE-75 (DERIVE DARI PRIVATE SEED DI ROM — DIKOMEN BUAT CATATAN CELAH S9!):
+    /* LEGACY STAGE-75 (DERIVED FROM PRIVATE SEED IN ROM — KEPT FOR VULN S9 AUDIT TRAIL!):
      * ed25519_public_key(&NITROGEN_STORE_TEST_SEED)
      */
     ed25519_public_key(&NITROGEN_STORE_TEST_SEED)

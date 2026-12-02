@@ -1,22 +1,22 @@
-//! Stage-80 (Fase A.1): **Stateful Sliding-Window AI Security Guard v2 + Live Mandatory LSM Hooks +
+//! Stage-80 (Phase A.1): **Stateful Sliding-Window AI Security Guard v2 + Live Mandatory LSM Hooks +
 //! Real Integer Shannon Entropy + Signed OTA INT8 RKNN Weights + TLS SNI/DGA Deep Inspection**!
 //!
-//! Menutup total **Celah Red-Team S1–S7** dari Audit Pasca-Stage 79:
-//! - **S1 (Low-and-Slow / Salami Ransomware Bypass):** Sebelumnya `BootstrapNeuralPolicy` bersifat *stateless*
-//!   per-event sehingga enkripsi `2 file/detik` (entropi 100%) hanya mendapat skor `601 < 750` dan lolos!
-//!   Kini `StatefulAiGuardV2` mengakumulasi mutasi & entropi nyata pada 4 jendela waktu (`1s`, `10s`, `60s`, `10m`)!
-//! - **S2 (Integer Truncation Drip Spyware `< 1 MiB`):** Sebelumnya `bytes_sent / (1024*1024) == 0` meloloskan
-//!   kebocoran 900 KiB berulang kali! Kini seluruh akuntansi jaringan memakai **presisi byte murni (`u64`)**!
-//! - **S3 (Split Directory-Sweep Evasion):** Akumulasi `dirs_scanned` & `files_enumerated` lintas panggilan `60s`
-//!   langsung menangkap pola `7 dir / 50 file` yang dipecah-pecah!
-//! - **S4 (Mandatory In-Path LSM Hooks + Real Shannon Entropy):** Hook `lsm_hook_vfs_write` menghitung **real
-//!   fixed-point Shannon Entropy (`0..=8000` millibits/byte, 0 FPU)** langsung dari payload byte yang ditulis app!
-//! - **S5 (Live RKNN INT8 NPU Integration + Signed OTA Model Weights):** `StatefulAiGuardV2` menjalankan inferensi
-//!   INT8 MLP langsung dan mendukung *hot-swap* bobot model yang ditandatangani **RFC 8032 Ed25519**!
-//! - **S6 (Port 443 / Raw IP / DGA / TLS SNI Firewall Hardening):** Inspeksi SNI dari `ClientHello`, deteksi
-//!   entropi domain DGA, blokir IP mentah background, & *hard background socket kill*!
-//! - **S7 (Anti-Denial-of-Containment):** LRU slot tracking (64 PID aktif) + tabel halt/purge diperluas ke `256`
-//!   dengan `reclaim_purged_pid()`!
+//! Ratio's **Red-Team Vulns S1–S7** from the Post-Stage-79 Audit:
+//! - **S1 (Low-and-Slow / Salami Ransomware Bypass):** Old stateless `BootstrapNeuralPolicy` scored
+//!   `2 files/sec` at 100% entropy as `601 < 750` and let it slide — clownery! Low-and-slow ransomware
+//!   thought it was slick -> gets ratio'd by 4-window `StatefulAiGuardV2` (`1s`, `10s`, `60s`, `10m`)!
+//! - **S2 (Integer Truncation Drip Spyware `< 1 MiB`):** Old `bytes_sent / (1024*1024) == 0` let
+//!   repeated 900 KiB exfil drips sneak past! Now network accounting uses **exact byte precision (`u64`)**!
+//! - **S3 (Split Directory-Sweep Evasion):** Accumulates `dirs_scanned` & `files_enumerated` across
+//!   a `60s` window — fragmented `7 dir / 50 file` sweeps get caught red-handed!
+//! - **S4 (Mandatory In-Path LSM Hooks + Real Shannon Entropy):** `lsm_hook_vfs_write` computes **real
+//!   fixed-point Shannon Entropy (`0..=8000` millibits/byte, zero FPU)** straight off the written bytes!
+//! - **S5 (Live RKNN INT8 NPU Integration + Signed OTA Model Weights):** `StatefulAiGuardV2` runs
+//!   INT8 MLP inference live and hot-swaps **RFC 8032 Ed25519**-signed OTA weights!
+//! - **S6 (Port 443 / Raw IP / DGA / TLS SNI Firewall Hardening):** Sniffs `ClientHello` SNI, flags
+//!   DGA domain entropy, blocks background raw IPs, & executes *hard background socket kills*!
+//! - **S7 (Anti-Denial-of-Containment):** 64-PID LRU tracker + 256-slot halt/purge table with
+//!   `reclaim_purged_pid()` so attackers can't spam-fill the jail!
 
 use crate::security::ed25519::{ed25519_verify, ED25519_PUBKEY_LEN, ED25519_SIG_LEN};
 use crate::security::policy::{BinaryOrigin, ProcessId, ThreatClass};
@@ -28,7 +28,7 @@ pub const WINDOW_10S_MS: u64 = 10_000;
 pub const WINDOW_60S_MS: u64 = 60_000;
 pub const WINDOW_10M_MS: u64 = 600_000;
 
-/// Threshold Shannon Entropy (`7.000` bits/byte = `7000` millibits) menandakan data terenkripsi/kompresi kuat!
+/// Shannon Entropy threshold (`7.000` bits/byte = `7000` millibits) — smells like strong encryption or heavy compression!
 pub const HIGH_ENTROPY_THRESHOLD_X1000: u16 = 7_000;
 
 /// Default signed-model magic header (`"NRKNN80\0"`).
@@ -195,7 +195,7 @@ pub fn extract_tls_client_hello_sni(tls_record: &[u8]) -> Option<&str> {
 }
 
 /// Stage-80: **Signed OTA INT8 Neural Model Weights** verified via **RFC 8032 Ed25519** before hot-loading!
-/// Eliminates static hardcoded weights (Celah S5) so new zero-day patterns can be deployed OTA safely!
+/// Eliminates static hardcoded weights (Vuln S5) so new zero-day patterns can be deployed OTA safely!
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SignedRknnModelPacket {
     pub version: u32,

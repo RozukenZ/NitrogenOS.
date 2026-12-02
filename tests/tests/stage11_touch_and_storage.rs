@@ -2,17 +2,17 @@
 //! hit-testing, and VirtIO-Blk persistent 512-byte sector encoding/decoding.
 
 /*
- Test suite Stage-11 menguji 3 tulang punggung interaksi & penyimpanan HP NitrogenOS:
- 1. `TouchDecoder`: menerjemahkan koordinat mentah VirtIO `0..=32767` + `BTN_LEFT` + `EV_SYN`
-    menjadi `TouchInputEvent::TouchDown` tepat di pixel potret `360x640`.
- 2. `hit_test_launcher()`: memastikan klik ke keempat ikon (`CAM`, `NTS`, `GRD`, `SHL`) maupun
-    klik untuk menutup modal merah darurat terpetakan 100% akurat.
- 3. `virtio_blk` persistent sector codec (`"NBLK"`): memastikan catatan user tersimpan &
-    terbaca balik utuh dari sektor 512-byte.
+ Stage-11 test suite stress-testing 3 backbones of NitrogenOS touch & storage:
+ 1. `TouchDecoder`: turns raw VirtIO `0..=32767` coords + `BTN_LEFT` + `EV_SYN` into crisp
+    `TouchInputEvent::TouchDown` hits on our `360x640` portrait canvas.
+ 2. `hit_test_launcher()`: guarantees taps on all 4 icons (`CAM`, `NTS`, `GRD`, `SHL`) and the
+    panic-red modal dismiss hit bullseye 100% of the time.
+ 3. `virtio_blk` persistent sector codec (`"NBLK"`): proves user notes survive the round-trip to
+    a 512-byte disk sector without losing a single byte.
 
- NOTE: Di QEMU ARM64 nyata, kamu tinggal KLIK langsung ikon di jendela HP 360x640!
- FUTURE FIX: Tambah driver filesystem multi-blok (NitrogenFS) di atas VirtIO-Blk pada Stage-12.
-                "Sentuh & simpan permanen!"
+ NOTE: In live QEMU ARM64, just CLICK the icons directly in the 360x640 phone window!
+ FUTURE FIX: Layer a real multi-block filesystem (NitrogenFS) over VirtIO-Blk in Stage-12.
+                "Tap it, save it, never lose it!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -40,7 +40,7 @@ fn virtio_touch_decoder_scales_abs_coords_and_hits_all_four_launcher_icons() {
     assert_eq!(ev, Some(TouchInputEvent::TouchDown { pointer_id: 0, x: 52, y: 220 }));
 
     // Verify hit-testing across Stage-29 Liquid Glass `ALL APPs here` 4x2 grid + gesture pill + modal dismiss
-    // (KODE LAMA STAGE-14 `y=220/320` dipindahkan ke `y=330/430` di dalam kartu `ALL APPs here` Gambar 1!)
+    // (LEGACY STAGE-14 coords `y=220/320` evicted to `y=330/430` inside the `ALL APPs here` Mockup 1 card!)
     assert_eq!(hit_test_launcher(52, 330, false), Some(LauncherHitAction::LaunchIndieCamEl0));
     assert_eq!(hit_test_launcher(137, 330, false), Some(LauncherHitAction::SaveAndReadPersistentNote));
     assert_eq!(hit_test_launcher(52, 430, false), Some(LauncherHitAction::RunEl0RansomwareDefense));

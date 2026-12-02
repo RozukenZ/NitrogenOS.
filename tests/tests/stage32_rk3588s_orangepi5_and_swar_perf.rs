@@ -6,21 +6,21 @@
 //! 3. Zero-Division SWAR Pixel Blender (`swar_blend_bgra`) & Fused Single-Pass Liquid Glass Accuracy!
 
 /*
- Suite uji Stage-32 memverifikasi kesesuaian simulasi hardware permanen user (**Orange Pi 5 RK3588S**)
- sekaligus mesin akselerasi grafis SWAR Zero-Division untuk layar Full HD `1080x1920`:
+ Stage-32 test suite verifying our permanent hardware simulation (**Orange Pi 5 RK3588S**)
+ plus the Zero-Division SWAR pixel blender for Full HD `1080x1920`:
  1. `MobileSocProfile::RockchipRk3588sOrangePi5.hardware_spec()`:
     - Mainboard `Orange Pi 5`, `62 x 100 mm`, `46g`, `8GB LPDDR4/4X` (`8192 MiB`).
     - SoC `Rockchip RK3588S`, `8nm LP`, `4x Cortex-A76 @ 2400 MHz` + `4x Cortex-A55 @ 1800 MHz`.
     - GPU `ARM Mali-G610 MP4` (`Vulkan 1.2, OpenGL ES 3.2`) + NPU `6.0 TOPS` (`INT4 / INT8 / INT16`).
- 2. Octa-Core big.LITTLE SMP (`MAX_SMP_CORES == 8`): Core 0..3 = `LittleA55`, Core 4..7 = `BigA76`,
-    checksum paralel 8-core cocok 100% deterministik!
- 3. `swar_blend_bgra()` akurat tepat pada `alpha = 0`, `alpha = 128`, dan `alpha = 255` tanpa overflow
-    dan tanpa satu pun pembagian integer (`/ 255`), plus perintah shell **`soc`**!
+ 2. Octa-Core big.LITTLE SMP (`MAX_SMP_CORES == 8`): Cores 0..3 = `LittleA55`, Cores 4..7 = `BigA76`,
+    8-core parallel checksum matches 100% deterministically!
+ 3. `swar_blend_bgra()` hits bullseye at `alpha = 0`, `alpha = 128`, and `alpha = 255` with zero
+    overflow and NOT A SINGLE slow integer division (`/ 255`), plus the new **`soc`** shell command!
 
- NOTE: Di QEMU Windows, `.\scripts\run-qemu-aarch64.ps1` kini langsung mensimulasikan
-       `-cpu cortex-a76 -smp 8 -m 8192M` dengan profil `Release` (`opt-level = 3` + LTO)!
- FUTURE FIX: Tambah driver DRM/Panthor Mali-G610 & RKNN NPU 6 TOPS untuk board fisik Orange Pi 5!
-                "Orange Pi 5 RK3588S 8-Core + SWAR FHD ngebut mulus!"
+ NOTE: On Windows QEMU, `.\scripts\run-qemu-aarch64.ps1` now emulates `-cpu cortex-a76 -smp 8 -m 8192M`
+       with full `Release` juice (`opt-level = 3` + LTO)!
+ FUTURE FIX: Wire up real DRM/Panthor Mali-G610 & 6 TOPS RKNN NPU drivers for physical Orange Pi 5 silicon!
+                "Orange Pi 5 RK3588S 8-Core + zero-div SWAR FHD flying at lightspeed!"
                                                     - 23/11/2026: RozukenZ
  */
 

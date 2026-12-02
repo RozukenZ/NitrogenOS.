@@ -1,16 +1,15 @@
 //! Smartphone-first hardware descriptors: SoC profile, portrait display, touch input, and power/thermal state.
 
 /*
- Nah, modul ini yang bikin identitas NitrogenOS kerasa 100% OS Handphone — bukan OS komputer PC!
- Di HP, interaksi utamanya adalah layar sentuh potret (Touchscreen), manajemen daya baterai &
- suhu SoC (Power/Thermal), serta layar hidup/mati (Screen On/Off) yang langsung memengaruhi
- agresivitas background throttling ala iOS.
+ This is what makes NitrogenOS scream "actual smartphone OS" instead of another desktop wannabe.
+ Portrait touchscreen first, battery & SoC thermals front and center, and screen on/off state
+ straight-up bossing the iOS-style background freezer around when things get spicy.
 
- NOTE: Masih berupa abstraksi & state model kernel-side sebelum driver I2C Touchscreen (Goodix/
-       Synaptics/VirtIO-Input) dan PMIC baterai fisik ditulis per-SoC.
- FUTURE FIX: Sambungkan `TouchInputEvent` ke driver VirtIO-Input & `PowerThermalState` ke sensor
-             thermal/PMIC melalui node Device Tree HP.
-                "Mode HP aktif!"
+ NOTE: Kernel-side hardware model & state descriptors before per-SoC I2C Touch (Goodix/Synaptics/
+       VirtIO-Input) and physical PMIC battery drivers drop in.
+ FUTURE FIX: Wire `TouchInputEvent` into VirtIO-Input and hook `PowerThermalState` to real
+             Device Tree thermal/PMIC nodes so the phone stops pretending it's 34°C forever.
+                "Smartphone mode: engaged!"
                                                     - 20/11/2026: RozukenZ
  */
 

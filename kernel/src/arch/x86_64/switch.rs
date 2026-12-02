@@ -5,16 +5,16 @@ use core::arch::asm;
 use crate::arch::context::TaskContext;
 
 /*
- Bagian assembly ini yang beneran menukar isi register CPU x86_64 dari proses lama (`old`) ke
- proses baru (`new`) saat `SystemClock` memerintahkan switch! Kita pakai offset byte eksak
- sesuai layout `#[repr(C)] TaskContext`:
- - offset 8  : `stack_pointer` (`rsp`)
+ Raw assembly that actually hot-swaps x86_64 CPU registers from `old` to `new` whenever
+ `SystemClock` calls time! Byte offsets are hardcoded to `#[repr(C)] TaskContext` (reorder a
+ field and enjoy debugging random RIPs at 3 AM):
+ - offset 8      : `stack_pointer` (`rsp`)
  - offset 24..64 : `saved_gprs[0..6]` (`rbx`, `rbp`, `r12`, `r13`, `r14`, `r15`)
 
- NOTE: Hanya dikompilasi pada target bare-metal `x86_64-unknown-none`.
- FUTURE FIX: Tambah pergantian `cr3` (address space) + `fxsave`/`fxrstor` lazy FPU pas multi-process
-             userspace aktif penuh di QEMU.
-                "Tukar register super kilat!"
+ NOTE: Compiled strictly for bare-metal `x86_64-unknown-none`.
+ FUTURE FIX: Add `cr3` address-space switch + lazy `fxsave`/`fxrstor` FPU save once full
+             multi-process userspace goes live in QEMU.
+                "Blink and you missed the register swap!"
                                                     - 20/11/2026: RozukenZ
  */
 

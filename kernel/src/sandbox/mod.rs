@@ -7,20 +7,19 @@ use crate::pkg::PackageId;
 use crate::security::policy::ProcessId;
 
 /*
- Singkatnya, di bawah ini adalah benteng isolasi ruang alamat (Userspace Sandbox EL0/Ring-3)
- buat tiap aplikasi yang jalan di NitrogenOS — termasuk aplikasi sideload bebas dari luar store!
- Setiap aplikasi dipaksa hidup di zona virtual sendiri dengan aturan super ketat:
- 1. Halaman Code cuma boleh Read+Execute (gak bisa diubah jadi RWX!).
- 2. Halaman Data/Stack cuma boleh Read+Write+NoExecute + ada Guard Page di bawah stack.
- 3. Pointer userspace yang mencoba ngintip alamat kernel (`>= 0xFFFF_8000_0000_0000`) langsung ditolak.
- 4. Begitu aplikasi jahat kena Force Purge, `destroy_and_reclaim_frames()` langsung nyedot balik
-    semua frame RAM 4 KiB-nya ke `BitmapFrameAllocator` biar nol memory leak!
+ Userspace Sandbox fortress (`EL0` / `Ring-3`) locking every app — sideloaded or not — inside its
+ own tightly padded virtual room:
+ 1. Code pages are strictly Read+Execute (RWX? Not in this house!).
+ 2. Data/Stack pages are strictly Read+Write+NoExecute with an unmapped Guard Page underneath.
+ 3. Any userspace pointer peeking at kernel land (`>= 0xFFFF_8000_0000_0000`) gets instant-bounced.
+ 4. Malware catches a Force Purge? `destroy_and_reclaim_frames()` vacuums 100% of its 4 KiB RAM
+    frames right back to `BitmapFrameAllocator` — zero memory leaks!
 
- NOTE: Memakai jendela virtual Stage-2 2 MiB (`0x0040_0000..0x0060_0000`) supaya setiap slot
-       `p1_index` (Code, Data, Guard Page, Stack) tidak pernah bertabrakan saat diuji di host.
- FUTURE FIX: Pasang root page table CR3 (x86_64) / TTBR0_EL1 (AArch64) per-proses + ASID/PCID
-             supaya perpindahan konteks antar aplikasi makin ngebut tanpa flush TLB penuh.
-                "Anti jebol club"
+ NOTE: Uses a clean Stage-2 2 MiB virtual window (`0x0040_0000..0x0060_0000`) so `p1_index` slots
+       (Code, Data, Guard Page, Stack) never collide during host tests.
+ FUTURE FIX: Give every process its own CR3 (x86_64) / TTBR0_EL1 (AArch64) root + ASID/PCID for
+             blazing-fast context switches without nuking the entire TLB.
+                "No-escape sandbox club — exploits stay mad!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -135,14 +134,13 @@ impl AppSandbox {
         }
 
         /*
-         CONTOH VALIDASI POINTER YANG BOLONG (DIKOMEN BUAT BELAJAR):
+         SWISS-CHEESE POINTER CHECK (KEPT FOR EDUCATIONAL ROASTING):
          // if ptr.as_u64() < KERNEL_HIGHER_HALF_START { return Ok(()); }
          //
-         // KENAPA INI RENTAN EXPLOIT PRIVILEGE ESCALATION:
-         // Kalau cuma cek alamat awal tanpa `checked_add(len)`, penyerang bisa kirim
-         // `ptr = 0x0000_7FFF_FFFF_F000` dengan `len = 0xFFFF_8000_0000_2000` sehingga terjadi
-         // integer wraparound atau meluber masuk ke memori kernel! Wajib pakai `checked_add`
-         // dan cek batas ujung `end <= KERNEL_HIGHER_HALF_START`.
+         // WHY THAT'S A FREE PRIVILEGE-ESCALATION TICKET:
+         // Checking only the start address without `checked_add(len)` lets an attacker pass
+         // `ptr = 0x0000_7FFF_FFFF_F000` + `len = 0xFFFF_8000_0000_2000` and wrap straight into
+         // kernel RAM! Always `checked_add` and verify `end <= KERNEL_HIGHER_HALF_START`.
          */
         let Some(end) = ptr.as_u64().checked_add(len) else {
             return Err(SandboxError::AddressOverflow);

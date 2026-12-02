@@ -1,16 +1,16 @@
 //! ARM64 Flattened Device Tree (FDT / DTB) early header parser for smartphones & QEMU `virt`.
 
 /*
- Oke, karena NitrogenOS fokus 100% buat HP (Smartphone ARM64), kita wajib kenal sama yang namanya
- Device Tree Blob (DTB / FDT)! Di dunia HP (Snapdragon, Dimensity, Exynos, Tensor), gak ada BIOS/ACPI
- kayak PC — bootloader HP (ABL / U-Boot / Fastboot) ngasih tahu kernel soal ukuran RAM, jumlah core
- CPU, layar, touchscreen, dan sensor lewat file biner DTB yang alamat fisiknya ditaruh di register `x0`!
+ Because NitrogenOS is 100% ARM64 smartphone-first, we gotta speak fluent Device Tree Blob
+ (DTB / FDT)! On mobile SoCs (Snapdragon, Dimensity, Exynos, Tensor, RK3588S), there's no PC
+ BIOS/ACPI hand-holding — the bootloader (ABL / U-Boot / Fastboot) hands the kernel RAM size,
+ CPU cores, display, touch, and sensors via a binary DTB stuffed straight into register `x0`!
 
- NOTE: Saat ini baru mem-parsing header FDT 40-byte (`0xD00D_FEED` big-endian) untuk memastikan
-       validitas DTB & total ukurannya tanpa alokasi heap.
- FUTURE FIX: Tambah node walker (`/memory`, `/cpus`, `/soc/touchscreen`, `/soc/npu`) biar kernel
-             otomatis mendeteksi RAM asli & driver HP yang terpasang secara dinamis.
-                "Smartphone ARM64 tulen!"
+ NOTE: Currently parses the 40-byte FDT header (`0xD00D_FEED` big-endian) to verify DTB sanity
+       & total size with zero heap allocation.
+ FUTURE FIX: Expand node walker (`/memory`, `/cpus`, `/soc/touchscreen`, `/soc/npu`) for full
+             dynamic hardware & driver discovery on real phones.
+                "Pure-blood ARM64 smartphone boot!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -52,13 +52,13 @@ impl DtbHeader {
         }
 
         /*
-         CONTOH BUG ENDIANNESS KLASIK DI ARM64 (DIKOMEN BUAT BELAJAR):
+         CLASSIC ARM64 ENDIANNESS TRAP (KEPT FOR LORE):
          // let magic = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
          //
-         // KENAPA INI SELALU GAGAL BACA DTB HP:
-         // Meskipun CPU HP ARM64 jalan dalam mode Little-Endian, spesifikasi Flattened Device Tree
-         // (FDT) mewajibkan SEMUA angka di header DTB disimpan dalam format Big-Endian!
-         // Kalau dibaca pakai `from_le_bytes`, `0xD00DFEED` malah terbaca `0xEDFE0DD0`!
+         // WHY THIS FAILS 100% OF THE TIME ON PHONE DTBs:
+         // Even though ARM64 phones run Little-Endian, the Flattened Device Tree (FDT) spec
+         // insists EVERY header field is Big-Endian! Read it with `from_le_bytes` and
+         // `0xD00DFEED` morphs into `0xEDFE0DD0` — instant "invalid magic" facepalm!
          */
         let magic = read_be_u32(bytes, 0);
         if magic != FDT_MAGIC {

@@ -1,15 +1,15 @@
 //! Stage-2 integration tests for Virtual Paging (W^X security) and CoW VFS Anti-Ransomware Rollback.
 
 /*
- Jadi Gini ini dibawah ini adalah test suite Stage-2 buat ngebuktiin 2 hal krusial di NitrogenOS:
- 1. Paging MMU bisa mapping/unmapping halaman virtual ke frame fisik DAN langsung nolak halaman
-    Writable+Executable (W^X violation) biar malware gak bisa inject kode sembarangan.
- 2. CoW VFS Snapshot beneran bisa nyelametin foto/dokumen user yang sempat dirusak aplikasi crack
-    berisi ransomware, lalu otomatis nge-rollback file balik ke byte asli pas Force Purge jalan!
+ Stage-2 vibe check proving two non-negotiable NitrogenOS flexes:
+ 1. MMU Paging maps/unmaps virtual pages to physical frames AND insta-yeets Writable+Executable
+    (W^X) pages so malware can't pull a sneaky shellcode injection.
+ 2. CoW VFS Snapshot actually rescues user photos/docs trashed by a shady cracked app's ransomware,
+    rolling every byte back to factory-fresh perfection the moment Force Purge drops the hammer!
 
- NOTE: Test ini jalan di host (`cargo test -p nitrogen-tests`) jadi bisa dicek cepat tanpa QEMU.
- FUTURE FIX: Tambahin test integrasi multi-core & page fault recovery pas Stage-3 siap.
-                "Cihuuuuy"
+ NOTE: Runs straight on the host (`cargo test -p nitrogen-tests`) — zero QEMU wait time, pure speed.
+ FUTURE FIX: Add multi-core & page-fault recovery chaos tests once Stage-3 lands.
+                "W^X or GTFO!"
                                                     - 20/11/2026: RozukenZ
  */
 

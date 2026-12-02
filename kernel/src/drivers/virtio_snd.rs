@@ -15,18 +15,18 @@ use crate::drivers::virtio::{
 };
 
 /*
- Stage-39 Perbaikan Audio Kritis (Fix Bug Suara Ngeloop Saat Pause & Suara Jernih Bebas Putus-Putus!):
- KODE LAMA STAGE-38 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
- // pub const PCM_PERIOD_FRAMES: usize = 1024; // hanya 23 ms x 2 slot = 46 ms (mudah underrun saat render FHD!)
- // init(): langsung kirim VIRTIO_SND_R_PCM_START saat boot!
- // pump(): if !playing { return; } // <-- BUG: DirectSound host terus memutar ulang 4096B buffer terakhir (ngeloop!)
+ Stage-39 Critical Audio Rescue (Kills Pause-Loop Buzz & Stuttering Dead!):
+ LEGACY STAGE-38 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
+ // pub const PCM_PERIOD_FRAMES: usize = 1024; // barely 23 ms x 2 slots = 46 ms (instant underrun during FHD renders!)
+ // init(): fired VIRTIO_SND_R_PCM_START immediately at boot!
+ // pump(): if !playing { return; } // <-- BUG: Windows DirectSound kept looping the last 4096B buffer like a broken microwave!
  //
- // KENAPA DIPERBAIKI DI STAGE-39:
- // 1. Menaikkan ring ke 4 slot x 2048 stereo frames (8192B = 46.4 ms x 4 = 185 ms cushion!)
- //    sehingga render layar FHD 1080x1920 tidak pernah memutus/membuat suara berderak!
- // 2. Saat Pause (`playing == false`), driver langsung mengirim `PCM_STOP -> PCM_RELEASE -> SET_PARAMS -> PREPARE`
- //    + meng-nol-kan buffer DMA sehingga Windows DirectSound langsung HENNING SEKETIKA (0 suara ngeloop!).
- // 3. Saat Play (`playing == true`), driver memanggil `PCM_START` lalu mengisi seluruh 4 slot sekaligus!
+ // WHY FIXED IN STAGE-39:
+ // 1. Bumped ring to 4 slots x 2048 stereo frames (8192B = 46.4 ms x 4 = 185 ms cushion)
+ //    so 1080x1920 FHD frame renders stop making the audio crackle like a campfire.
+ // 2. On Pause (`playing == false`), immediately fire `PCM_STOP -> PCM_RELEASE -> SET_PARAMS -> PREPARE`
+ //    and zero the DMA buffers so DirectSound shuts up INSTANTLY (zero zombie loop!).
+ // 3. On Play (`playing == true`), hit `PCM_START` and fill all 4 slots in one burst!
  */
 
 pub const VIRTIO_SND_R_PCM_SET_PARAMS: u32 = 0x0101;
@@ -42,12 +42,12 @@ pub const VIRTIO_SND_PCM_RATE_44100: u8 = 6;
 /// Stage-43: 5 ring slots x 3072 stereo frames (12288 B = 69.6 ms each) = **348 ms** anti-underrun buffer!
 /// (Max descriptor index = `5 * 3 - 1 = 14 < QUEUE_SIZE (16)` — 100% safe!)
 /*
- KODE LAMA STAGE-39 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-39 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
  // pub const TX_RING_SLOTS: usize = 4;
- // pub const PCM_PERIOD_FRAMES: usize = 2048; // 185 ms total (bisa habis saat animasi swipe > 185 ms!)
- // KENAPA DINAIKKAN DI STAGE-43:
- // Dinaikkan menjadi 5 x 3072 frame = 348 ms cushion + dipompa langsung di dalam `pace_animation_frame()`
- // dan `TouchMove` drag loop agar musik tetap 100% halus tanpa patah-patah saat swipe Home Screen!
+ // pub const PCM_PERIOD_FRAMES: usize = 2048; // 185 ms total (starves on >185 ms swipe animations!)
+ // WHY BUMPED IN STAGE-43:
+ // Upgraded to 5 x 3072 frames = 348 ms cushion + actively pumped inside `pace_animation_frame()`
+ // and the `TouchMove` drag loop so Home Screen swipes never choke the music!
  */
 pub const TX_RING_SLOTS: usize = 5;
 pub const PCM_PERIOD_FRAMES: usize = 3072;

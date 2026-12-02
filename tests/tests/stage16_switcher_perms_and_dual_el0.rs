@@ -2,19 +2,19 @@
 //! Permissions & BG Micro-Quota Control Center (`ActiveApp::Perms`), and Dual-Slot EL0 (`L2[2]` & `L2[3]`)!
 
 /*
- Test suite Stage-16 memvalidasi 3 fitur flagship terbaru NitrogenOS:
- 1. **iOS App Switcher (`ActiveApp::Switcher`)**: merender 4 kartu aplikasi lengkap dengan status
-    `FROZEN 0%` vs `BG 2T/4F`, hit-test ketuk kartu -> `SwitchToApp` (Instant Resume), ketuk `[ X ]`
-    -> `ForceCloseApp`, tombol `FREEZE ALL APPS NOW`, & pill bawah `SwipeHome`.
- 2. **Interactive Permissions & BG Quota Center (`ActiveApp::Perms`)**: merender 4 baris toggle
+ Stage-16 test suite validating 3 flagship NitrogenOS flexing points:
+ 1. **iOS App Switcher (`ActiveApp::Switcher`)**: draws 4 app cards with `FROZEN 0%` vs `BG 2T/4F`
+    badges, tap card -> `SwitchToApp` (Instant Resume), tap `[ X ]` -> `ForceCloseApp`,
+    `FREEZE ALL APPS NOW` button, & bottom pill `SwipeHome`.
+ 2. **Interactive Permissions & BG Quota Center (`ActiveApp::Perms`)**: renders 4 toggle rows
     (`CAMERA & MIC`, `DOCS & FILES`, `CAM BG QUOTA`, `NOTES BG QUOTA`) + `RESET ALL PERMS`.
- 3. **Dual-Slot EL0 Command (`demo-el0-dual`)**: verifikasi dispatch di `NitrogenSH` dan kontrak
-    `grant_background_permission` / `revoke_background_permission` di `TaskScheduler`.
+ 3. **Dual-Slot EL0 Command (`demo-el0-dual`)**: verifies `NitrogenSH` dispatch and
+    `grant_background_permission` / `revoke_background_permission` contracts in `TaskScheduler`.
 
- NOTE: Eksekusi nyata biner EL0 di DUA slot MMU terpisah (`0x4040_0000` & `0x4060_0000`) dapat
-       diuji langsung lewat `demo-el0-dual` di QEMU ARM64!
- FUTURE FIX: Tambah enkripsi kunci per-user + ARM64 SMP dual-core scheduler di Stage-17.
-                "Multitasking visual + dual sandbox silikon!"
+ NOTE: Real bare-metal EL0 execution across TWO separate MMU slots (`0x4040_0000` & `0x4060_0000`)
+       is live-testable via `demo-el0-dual` in QEMU ARM64!
+ FUTURE FIX: Add per-user key encryption + ARM64 SMP dual-core scheduler in Stage-17.
+                "Visual multitasking + dual silicon sandboxes!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -72,7 +72,7 @@ fn ios_app_switcher_renders_cards_and_hit_tests_resume_vs_force_close() {
         Some(InAppAction::CloseSelectedRecent)
     );
 
-    // Left / right peeking cards slide carousel prev / next (Gambar 2!)
+    // Left / right peeking cards slide carousel prev / next (Mockup 2!)
     assert_eq!(
         hit_test_active_app(ActiveApp::Switcher, 16, 240),
         Some(InAppAction::SwitcherPrev)

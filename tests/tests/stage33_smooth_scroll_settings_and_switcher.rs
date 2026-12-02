@@ -1,5 +1,5 @@
 //! Stage-33 Integration Tests verifying:
-//! 1. Opsi A Final Completion: Pre-Darkened FHD Glass Cache in VRAM (`0x4400_0000`, 42 MiB VRAM) &
+//! 1. Option A Final Completion: Pre-Darkened FHD Glass Cache in VRAM (`0x4400_0000`, 42 MiB VRAM) &
 //!    `GestureRecognizer::live_drag_scroll_y()` for TouchMove Coalescing smooth drag!
 //! 2. Neutral Gray Settings Background (`SETTINGS_BG_GRAY`) + Continuous Smooth Vertical Scrolling
 //!    across all 16 iOS x Android categories (no Next/Prev page buttons!) + accurate scrolled hit-test!
@@ -8,19 +8,19 @@
 //!    so it appears inside Recent Apps / Freeze PreviewScreen alongside Camera, Notes, Files & Guard!
 
 /*
- Suite uji Stage-33 memastikan keempat permintaan terakhir user 100% terverifikasi:
- 1. **Pre-Darkened FHD Glass Cache (`0x4400_0000`)**: tidak ada lagi full-screen alpha scrim ulang
-    saat membuka PreviewScreen / LockScreen Passcode / Control Center!
- 2. **Settings Abu-Abu + Smooth Scroll**: background abu-abu netral (`rgb(206, 211, 218)`), scrolling
-    halus kontinu dari `Search` & `Login Account` hingga `Developer & System` + scrollbar kanan.
- 3. **PreviewScreen Kiri & Kanan = Aplikasi Beku Nyata**: `switcher_neighbor_apps()` &
-    `render_active_app_with_triplet()` menggambar aplikasi tetangga asli beserta thumbnail pra-bekunya!
- 4. **Fix Bug Settings Masuk Freeze Option**: `ActiveApp::Settings.preview_slot() == Some(4)`,
-    sehingga membuka `Settings` lalu swipe-up memasukkannya ke daftar Frozen Recent Apps!
+ Stage-33 test suite certifying all 4 user wishlist items landed cleanly:
+ 1. **Pre-Darkened FHD Glass Cache (`0x4400_0000`)**: zero wasted full-screen alpha scrim re-blends
+    when opening PreviewScreen / LockScreen Passcode / Control Center!
+ 2. **Neutral Gray Settings + Smooth Scroll**: crisp neutral gray (`rgb(206, 211, 218)`), continuous
+    scroll from `Search` & `Login Account` all the way down to `Developer & System` + right scrollbar.
+ 3. **Real Frozen Neighbors on PreviewScreen**: `switcher_neighbor_apps()` &
+    `render_active_app_with_triplet()` paint real left/right neighbor apps with their pre-freeze thumbs!
+ 4. **Settings Freeze-List Bug Squashed**: `ActiveApp::Settings.preview_slot() == Some(4)`, so
+    swiping up out of `Settings` actually parks it in Frozen Recent Apps instead of ghosting it!
 
- NOTE: Seluruh 34 suite terdahulu tetap 100% lulus tanpa regresi.
- FUTURE FIX: Tambah inersia scroll (momentum fling) berbasis `Spring1D` untuk layar Settings di Stage-34.
-                "Settings abu-abu smooth scroll + PreviewScreen kiri-kanan hidup + Settings masuk Freeze!"
+ NOTE: All 34 prior suites stay 100% green with zero regressions.
+ FUTURE FIX: Add `Spring1D` scroll momentum fling to Settings in Stage-34.
+                "Gray smooth-scroll Settings + live side-preview cards + Settings finally freezes!"
                                                     - 23/11/2026: RozukenZ
  */
 

@@ -8,17 +8,17 @@
 //!    Battery Ring + frosted `Clear All` & `About Phone` buttons!).
 
 /*
- Suite uji Stage-35 memastikan perbaikan performa FHD, bug keluar Control Center, dan desain ulang
- Notification Center iOS 26 Beta 4 100% terverifikasi:
- - `FramebufferCanvas::row_mut()` aman dengan 1x bounds check per baris.
- - `ActiveApp::ControlCenter.is_system_overlay() == true` (dan `NotificationCenter`, `LockScreen`),
-   sedangkan aplikasi nyata (`Camera`, `Notes`, `Files`, `Guard`, `Settings`) mengembalikan `false`!
- - Notification Center iOS 26 Beta 4 merender mulus di 360x640 maupun Native FHD `1080x1920`,
-   dan hitbox `[ x ]`, `[ About ]`, `Clear All`, serta `About Phone` semua akurat!
+ Stage-35 test suite locking in the FHD speed boost, Control Center exit fix, and iOS 26 Beta 4
+ Notification Center glow-up:
+ - `FramebufferCanvas::row_mut()` stays safe with a single bounds check per scanline.
+ - `ActiveApp::ControlCenter.is_system_overlay() == true` (plus `NotificationCenter`, `LockScreen`),
+   while real apps (`Camera`, `Notes`, `Files`, `Guard`, `Settings`) rightly return `false`!
+ - iOS 26 Beta 4 Notification Center renders crisp at both 360x640 and Native FHD `1080x1920`,
+   with dead-on hitboxes for `[ x ]`, `[ About ]`, `Clear All`, and `About Phone`!
 
- NOTE: Seluruh 36 suite lama tetap 100% lulus tanpa regresi.
- FUTURE FIX: Tambah dukungan swipe-left untuk hapus 1 kartu notifikasi individual di Stage-36.
-                "Zero-div DDA blitter + Control Center instant back + iOS 26 Notification Center!"
+ NOTE: All 36 prior suites stay 100% green with zero regressions.
+ FUTURE FIX: Add swipe-left per-card notification dismissal in Stage-36.
+                "Zero-div DDA blitter + instant Control Center dismiss + iOS 26 Notification Center!"
                                                     - 23/11/2026: RozukenZ
  */
 

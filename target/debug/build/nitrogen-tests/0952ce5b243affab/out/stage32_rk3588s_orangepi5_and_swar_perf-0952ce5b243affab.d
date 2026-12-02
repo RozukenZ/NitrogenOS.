@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/0952ce5b243affab\out\stage32_rk3588s_orangepi5_and_swar_perf-0952ce5b243affab.d: tests\tests\stage32_rk3588s_orangepi5_and_swar_perf.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/0952ce5b243affab\out\libstage32_rk3588s_orangepi5_and_swar_perf-0952ce5b243affab.rmeta: tests\tests\stage32_rk3588s_orangepi5_and_swar_perf.rs
+
+tests\tests\stage32_rk3588s_orangepi5_and_swar_perf.rs:

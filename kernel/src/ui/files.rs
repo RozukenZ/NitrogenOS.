@@ -165,11 +165,11 @@ pub fn render_files_app(
             }
             IosFolder::Downloads => {
                 /*
-                 KODE LAMA STAGE-53..65 (HANYA 2 KARTU — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+                 LEGACY STAGE-53..65 CODE (ONLY 2 CARDS — KEPT FOR LORE & TRAUMA PREVENTION, DO NOT DELETE!):
                  // draw_file_card(canvas, 120, APP_GUARD, "APP", "Calculator.app", "NAPP v1 • ELF64 W^X Verified", &theme);
                  // draw_file_card(canvas, 206, APP_FILES, "APP", "Camera.app", "com.nitrogen.camera • Installed", &theme);
-                 // KENAPA DIGANTI DI STAGE-66:
-                 // Sekarang seluruh 6 aplikasi native N7 Kit ditampilkan dalam grid 2x3 siap ketuk langsung!
+                 // WHY WE UPGRADED IT IN STAGE-66:
+                 // Two lonely cards felt like an empty fridge at 2 AM — now all 6 native N7 Kit apps rock a 2x3 tap-ready grid!
                  */
                 draw_compact_app_card(canvas, 16, 118, Color::rgb(236, 91, 69), "CALC", "Calculator.app", &theme);
                 draw_compact_app_card(canvas, 186, 118, Color::rgb(14, 165, 233), "WEB", "Browser.app", &theme);

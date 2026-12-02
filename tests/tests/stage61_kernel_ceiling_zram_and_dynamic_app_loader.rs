@@ -31,13 +31,13 @@ const REAL_CALCULATOR_APP: &[u8] = include_bytes!("../../assets/apps/Calculator.
 fn stage61_relocated_8mib_kernel_ceiling_shields_entire_el1_ram_window() {
     assert_eq!(KERNEL_EL1_RAM_START, 0x4000_0000);
     /*
-     KODE LAMA STAGE-61..88 (8 MiB Kernel Window — DIKOMEN BUAT BELAJAR!):
+     LEGACY STAGE-61..88 (8 MiB Kernel Window — COMMENTED OUT FOR LORE!):
      // assert_eq!(KERNEL_EL1_RAM_END, 0x4080_0000);
      // assert_eq!(EL0_SLOT_A_ENTRY, 0x4080_0000);
      // assert_eq!(EL0_SLOT_B_ENTRY, 0x40A0_0000);
      // let _ = tbl.create_space(pid, 0x4100_0000).unwrap();
      // assert!(tbl.map_user_page(pid, 0x0040_0000, 0x4110_0000, UserPageRole::UserCode, false, true).is_ok());
-     STAGE-89 UPGRADE: Kernel EL1 RAM window diperluas 4x menjadi 32 MiB (`0x4000_0000..0x41FF_FFFF`)!
+     STAGE-89 UPGRADE: Kernel EL1 RAM window hit the gym and grew 4x to 32 MiB (`0x4000_0000..0x41FF_FFFF`)!
      */
     assert_eq!(KERNEL_EL1_RAM_END, 0x4200_0000); // Stage-89: Full 32 MiB EL1 Kernel Window!
     assert_eq!(EL0_SLOT_A_ENTRY, 0x4B00_0000);

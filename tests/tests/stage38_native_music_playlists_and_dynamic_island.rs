@@ -1,8 +1,8 @@
 //! Stage-38 Integration Tests:
 //! 1. Universal Audio Container Parser (`MP3`, `MP4/M4A`, `WAV`, `FLAC`, `OGG/OPUS`) + Integer PCM Synth.
 //! 2. Spotify-Style Playlist Manager (`create_playlist`, add/remove tracks, play playlist, repeat/shuffle, seek).
-//! 3. Native Music App UI (`ActiveApp::Music` Gambar 1 NowPlaying & Gambar 2 `[ Playlist | Music ]` Sheet).
-//! 4. Live Reactive Music Dynamic Island on Home Screen (Gambar 3: Play/Pause + Duration + 5 Beat Bars + Skip!).
+//! 3. Native Music App UI (`ActiveApp::Music` Mockup 1 NowPlaying & Mockup 2 `[ Playlist | Music ]` Sheet).
+//! 4. Live Reactive Music Dynamic Island on Home Screen (Mockup 3: Play/Pause + Duration + 5 Beat Bars + Skip!).
 
 use nitrogen_kernel::audio::{
     format_mm_ss, parse_audio_container, AudioFormat, IntegerMusicSynth, LibraryTab, MusicState,
@@ -131,7 +131,7 @@ fn native_music_app_ui_and_home_reactive_dynamic_island_render_and_hit_test() {
     let mut music = MusicState::default_library();
     let mut fb = vec![0u32; FHD_PIXELS];
 
-    // 1. Gambar 1 (`NowPlaying`): hit-testing all controls + rendering cleanly at FHD 1080x1920!
+    // 1. Mockup 1 (`NowPlaying`): hit-testing all controls + rendering cleanly at FHD 1080x1920!
     assert_eq!(hit_test_music(&music, 55, 68), Some(MusicAction::ToggleLibraryView));
     assert_eq!(hit_test_music(&music, 244, 68), Some(MusicAction::ToggleAddToPlaylistPopup));
     assert_eq!(hit_test_music(&music, 308, 68), Some(MusicAction::ToggleOptionsPopup));
@@ -146,7 +146,7 @@ fn native_music_app_ui_and_home_reactive_dynamic_island_render_and_hit_test() {
     }
     let now_playing_px = fb[600 * FHD_WIDTH + 540];
 
-    // 2. Gambar 2 (`Library` Pop-Up Sheet): switch tabs `[ Playlist | Music ]`, create playlist, & render!
+    // 2. Mockup 2 (`Library` Pop-Up Sheet): switch tabs `[ Playlist | Music ]`, create playlist, & render!
     music.view = MusicViewMode::Library;
     assert_eq!(hit_test_music(&music, 90, 130), Some(MusicAction::SelectLibraryTab(LibraryTab::Playlist)));
     assert_eq!(hit_test_music(&music, 260, 130), Some(MusicAction::SelectLibraryTab(LibraryTab::Music)));
@@ -157,7 +157,7 @@ fn native_music_app_ui_and_home_reactive_dynamic_island_render_and_hit_test() {
     }
     assert_ne!(fb[600 * FHD_WIDTH + 540], now_playing_px);
 
-    // 3. Gambar 3 (Home Screen Expanded Reactive Dynamic Island when music runs in background!)
+    // 3. Mockup 3 (Home Screen Expanded Reactive Dynamic Island when music runs in background!)
     let apps = HomeAppsState::default_groups();
     // Before playback: Dynamic Island is compact, top center tap locks screen as usual
     assert_eq!(hit_test_launcher_full(180, 20, false, &apps, &music), Some(LauncherHitAction::LockScreen));

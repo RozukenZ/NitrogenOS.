@@ -7,15 +7,15 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use crate::arch::timer::read_counter_freq_hz;
 
 /*
- Bagian ini yang bikin NitrogenOS di QEMU ARM64 punya "detak jantung" hardware sungguhan!
- Kita mengaktifkan GICv2 (Generic Interrupt Controller di 0x0800_0000 / 0x0801_0000) dan
- mengarahkan PPI #30 (ARM EL1 Non-Secure Physical Timer) supaya berdetak 100 kali per detik
- (tiap 10 ms) ke `__el1_irq_trampoline` -> `handle_irq()`!
+ This is what gives NitrogenOS on QEMU ARM64 a real hardware heartbeat!
+ Brings up GICv2 (Generic Interrupt Controller at 0x0800_0000 / 0x0801_0000) and routes
+ PPI #30 (ARM EL1 Non-Secure Physical Timer) to tick 100 times per second (every 10 ms)
+ straight into `__el1_irq_trampoline` -> `handle_irq()`!
 
- NOTE: Memakai GICv2 (`-machine virt,gic-version=2`) agar stabil di semua versi QEMU.
- FUTURE FIX: Tambah driver GICv3 (system register `ICC_*_EL1`) untuk SoC HP modern 2024+
-             dan sambungkan `handle_irq()` langsung ke preemptive `switch_context_aarch64`.
-                "Detak jantung 100Hz nyala!"
+ NOTE: Uses GICv2 (`-machine virt,gic-version=2`) so it behaves across every QEMU build.
+ FUTURE FIX: Add a GICv3 driver (`ICC_*_EL1` sysregs) for modern 2024+ mobile SoCs
+             and wire `handle_irq()` straight into preemptive `switch_context_aarch64`.
+                "100Hz silicon heartbeat online — it's alive!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -114,12 +114,12 @@ pub fn handle_irq() -> u32 {
     }
 
     /*
-     CONTOH BUG FATAL KALAU LUPA TULIS `GICC_EOIR` (DIKOMEN BUAT BELAJAR):
-     // // Tanpa `mmio_write(GICC_EOIR, iar);`!
+     CLASSIC FATAL BUG IF YOU FORGET `GICC_EOIR` (KEPT AS A WARNING SIGN):
+     // // Omitting `mmio_write(GICC_EOIR, iar);`!
      //
-     // KENAPA INI BIKIN IRQ BERHENTI SELAMANYA SETELAH TICK PERTAMA:
-     // GICv2 menganggap IRQ #30 masih "Active" sampai kernel melapor End-Of-Interrupt ke `GICC_EOIR`.
-     // Kalau lupa ditulis, GICv2 tidak akan pernah mengirim tick timer ke-2, ke-3, dst!
+     // WHY YOUR TIMER DIES FOREVER AFTER TICK #1:
+     // GICv2 keeps IRQ #30 marked "Active" until the kernel sends End-Of-Interrupt to `GICC_EOIR`.
+     // Forget this one MMIO write and GICv2 ghosts you forever — zero ticks ever again!
      */
     if irq_id < 1020 {
         mmio_write(GICC_EOIR, iar);

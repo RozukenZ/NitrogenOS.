@@ -8,22 +8,22 @@ use crate::security::keystore::{self, AEAD_MAX_PAYLOAD};
 use crate::vfs::nitrogenfs::BlockBackend;
 
 /*
- Akhirnya `NitrogenFS` naik kelas besar-besaran dari prototipe mini (4 file x 512B) ke **v2**!
- Layout disk persisten `NitrogenFS` v2 di `target\nitrogen-storage.img` (dimulai dari sektor #32
- agar 100% aman berdampingan tanpa menimpa sektor #1..#12 milik v1, izin, & PIN vault):
- - Sektor #32 (`NFS2_SUPER_SECTOR`)   : Superblock `"NFS2"`, jumlah file aktif, & versi layout.
- - Sektor #33 (`NFS2_JOURNAL_SECTOR`) : Write-Ahead Journal (`"NJRN"`) mendeteksi penulisan
-                                        multi-blok yang terputus listrik -> auto-recovery saat mount!
- - Sektor #34..#35 (`NFS2_INODE_BASE`): 16 Inode x 64 byte (nama, `NfsDirId` folder iOS nyata di disk,
-                                        `owner_pkg_id`, `live_start_sec`, `snap_start_sec`,
-                                        `block_count`, `data_len`, `snap_len`, & flag `dirty`).
- - Sektor #36..#291 (`NFS2_DATA_BASE`): Extent multi-blok (tiap file punya hingga 8 blok live +
-                                        8 blok CoW snapshot = 3.968 byte payload bersih tersegel
-                                        AEAD 128-bit di SETIAP bloknya!).
+ `NitrogenFS` just hit its glow-up era: from tiny 4-file x 512B prototype straight to **v2**!
+ Persistent disk layout in `target\nitrogen-storage.img` (starts at sector #32 so it plays nice
+ next to sectors #1..#12 owned by v1, permissions, & the PIN vault):
+ - Sector #32 (`NFS2_SUPER_SECTOR`)   : `"NFS2"` superblock, active file count, & layout version.
+ - Sector #33 (`NFS2_JOURNAL_SECTOR`) : Write-Ahead Journal (`"NJRN"`) catching power-loss mid-write
+                                        multi-block ops -> auto-recovers cleanly on mount!
+ - Sectors #34..#35 (`NFS2_INODE_BASE`): 16 Inodes x 64B (name, real on-disk iOS `NfsDirId` folder,
+                                         `owner_pkg_id`, `live_start_sec`, `snap_start_sec`,
+                                         `block_count`, `data_len`, `snap_len`, & `dirty` flag).
+ - Sectors #36..#291 (`NFS2_DATA_BASE`): Multi-block extents (up to 8 live + 8 CoW snapshot blocks
+                                         per file = 3,968 bytes clean payload, 128-bit AEAD-sealed
+                                         on EVERY SINGLE BLOCK!).
 
- NOTE: Murni `#![no_std]` tanpa heap; 100% bisa jalan di `VirtIO-Blk` QEMU maupun RAM disk test!
- FUTURE FIX: Perluas indirect extent pointers agar mendukung file foto/video/APK puluhan MB.
-                "Filesystem multi-blok ber-jurnal + AEAD di tiap sektor!"
+ NOTE: Pure `#![no_std]`, zero heap; runs identically on QEMU `VirtIO-Blk` and test RAM disks!
+ FUTURE FIX: Add indirect extent pointers to handle multi-megabyte photos, videos, and APKs.
+                "Journaled multi-block FS with AEAD stamped on every sector!"
                                                     - 21/11/2026: RozukenZ
  */
 

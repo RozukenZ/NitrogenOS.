@@ -2,16 +2,16 @@
 //! policies, iOS-grade screen-off background freeze, and portrait mobile status bar rendering.
 
 /*
- Test suite khusus identitas Smartphone ARM64 NitrogenOS! Kita pastikan:
- 1. Parser DTB (Flattened Device Tree) baca header Big-Endian `0xD00D_FEED` dengan benar dan
-    menolak DTB korup / salah endian.
- 2. Kebijakan daya HP (`PowerThermalState` + `TaskScheduler::set_power_saving_freeze`) otomatis
-    membekukan aplikasi background saat layar HP mati atau baterai <= 20% (hemat daya ala iOS!).
- 3. Framebuffer mode potret HP bisa melukis status bar atas + indikator AI Security Guard aktif.
+ Dedicated ARM64 Smartphone DNA test suite for NitrogenOS! Proving:
+ 1. DTB (Flattened Device Tree) parser reads Big-Endian magic `0xD00D_FEED` cleanly and rejects
+    corrupted or wrong-endian blobs.
+ 2. Mobile power policy (`PowerThermalState` + `TaskScheduler::set_power_saving_freeze`) auto-freezes
+    background apps when screen is off or battery <= 20% (iOS-grade battery stinginess!).
+ 3. Portrait framebuffer paints the top status bar + active AI Security Guard badge cleanly.
 
- NOTE: Jalan di host lewat `cargo test -p nitrogen-tests` sebelum diuji ke perangkat/emulator ARM64.
- FUTURE FIX: Tambah simulasi sentuhan `TouchInputEvent` untuk interaksi tombol di banner peringatan.
-                "Layar potret, performa ngebut!"
+ NOTE: Runs on host via `cargo test -p nitrogen-tests` before touching real ARM64 silicon/QEMU.
+ FUTURE FIX: Add `TouchInputEvent` tap simulation for alert banner buttons.
+                "Portrait screen, blistering speed!"
                                                     - 20/11/2026: RozukenZ
  */
 

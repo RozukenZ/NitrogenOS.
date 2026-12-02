@@ -1,7 +1,7 @@
 //! Stage-38 Native NitrogenOS Music App UI (`ActiveApp::Music`) — Matches User Reference Mockups:
-//! - Gambar 1 (`MusicViewMode::NowPlaying`): Top Icon Pill + Playlist Pop-Up Oval + 2 Option Circles +
+//! - Mockup 1 (`MusicViewMode::NowPlaying`): Top Icon Pill + Playlist Pop-Up Oval + 2 Option Circles +
 //!   Large Album Art Thumbnail + Centered Title/Artist + Interactive Duration Seek Bar + Prev/Play/Next Pill!
-//! - Gambar 2 (`MusicViewMode::Library`): Pop-Up Sheet with `[ Playlist | Music ]` Segmented Pills,
+//! - Mockup 2 (`MusicViewMode::Library`): Pop-Up Sheet with `[ Playlist | Music ]` Segmented Pills,
 //!   Smooth Vertical Scroll List, Spotify-Style `+ Create Playlist` (Touch QWERTY), & Add-to-Playlist!
 
 use crate::audio::assets_audio::{packed_cover_for_track, PackedCoverArt};
@@ -15,25 +15,24 @@ use crate::drivers::framebuffer::{Color, FramebufferCanvas};
 use crate::ui::{assets, SystemQuickState};
 
 /*
- Desain layar Music bawaan NitrogenOS mengikuti 100% sketsa referensi user (Gambar 1 & 2):
- - Palet cerah elegan abu-abu perak (`MUSIC_BG`, `MUSIC_PILL`) + tombol bulat gelap (`MUSIC_BTN_DARK`)
-   + sampul album gradien penuh warna & visualizer beat live + lencana format (`MP3`, `MP4`, `FLAC`,
+ Native NitrogenOS Music screen built pixel-for-pixel off the user reference sketches (Mockups 1 & 2):
+ - Clean silver-gray flagship layout (`MUSIC_BG`, `MUSIC_PILL`) + dark circular buttons (`MUSIC_BTN_DARK`)
+   + vibrant gradient album covers + live beat visualizer + format badges (`MP3`, `MP4`, `FLAC`,
    `WAV`, `OGG`)!
- - Gambar 1: Now Playing (tombol oval kiri untuk buka pop-up Playlist/Music, 2 tombol bulat kanan
-   untuk Add-to-Playlist & Opsi `•••`, kotak besar thumbnail musik, Judul & Penyanyi di tengah,
-   pill durasi + slider geser/tap interaktif, dan pill tombol Skip Prev / Play-Pause / Skip Next).
- - Gambar 2: Pop-up Sheet berujung bulat dengan tab segmented `[ Playlist | Music ]` di atas +
-   daftar panjang yang bisa di-scroll vertikal mulus ke atas/bawah + fitur buat playlist kustom
-   ala Spotify langsung dengan Touch QWERTY Keyboard di layar!
+ - Mockup 1: Now Playing (left oval pops open Playlist/Music, 2 right circles for Add-to-Playlist &
+   `•••` Options, jumbo album art card, centered Track Title & Artist, interactive drag/tap seek pill,
+   and Skip Prev / Play-Pause / Skip Next transport bar).
+ - Mockup 2: Rounded Pop-Up Sheet with segmented `[ Playlist | Music ]` tabs up top, silky vertical
+   scroll list, and Spotify-style custom playlist creation straight via on-screen Touch QWERTY!
 
- NOTE: Nol alokasi heap (`#![no_std]`), sangat ringan di Full HD 1080x1920 (`@3x` DPI)!
- FUTURE FIX: Tambah ekstraksi sampul album JPEG/PNG tertanam dari tag ID3v2 APIC di Stage-39.
-                "Tampilan bersih ala referensi user + fitur playlist Spotify!"
+ NOTE: Zero heap allocations (`#![no_std]`), feather-light even at Full HD 1080x1920 (`@3x` DPI)!
+ FUTURE FIX: Rip embedded JPEG/PNG album art straight out of ID3v2 APIC tags in Stage-39.
+                "Clean flagship UI + Spotify playlists — zero Electron bloatware!"
                                                     - 24/11/2026: RozukenZ
  */
 
 /*
- KODE LAMA STAGE-38 (PALET ABU-ABU TERANG — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+ LEGACY STAGE-38 CODE (LIGHT SILVER-GRAY PALETTE — KEPT FOR LORE & TRAUMA PREVENTION, DO NOT DELETE!):
  // pub const MUSIC_BG: Color = Color::rgb(240, 243, 248);
  // pub const MUSIC_PILL: Color = Color::rgb(198, 206, 218);
  // pub const MUSIC_CARD: Color = Color::rgb(226, 232, 240);
@@ -41,10 +40,10 @@ use crate::ui::{assets, SystemQuickState};
  // pub const MUSIC_TEXT_DARK: Color = Color::rgb(20, 24, 34);
  // pub const MUSIC_TEXT_SUBTLE: Color = Color::rgb(84, 94, 112);
  //
- // KENAPA DIMODERNISASI DI STAGE-39:
- // User meminta tema Music lebih modern mengikuti warna logo `MusicIcon.png` (**merah keoranyean**
- // `rgb(237, 110, 77)` / `rgb(236, 91, 69)`) dengan permukaan kaca gelap obsidian-crimson
- // ala Apple Music x Liquid Glass sehingga jauh lebih elegan, kontras tinggi, & modern!
+ // WHY WE MODERNIZED IT IN STAGE-39:
+ // Light gray had big "tax software" energy. Swapped to `MusicIcon.png`'s fiery **red-orange**
+ // (`rgb(237, 110, 77)` / `rgb(236, 91, 69)`) over dark obsidian-crimson Apple Music x Liquid Glass
+ // surfaces — instant high-contrast flagship drip!
  */
 /// Stage-39 Modern Apple Music x Liquid Glass Red-Orange Palette (matched to `MusicIcon.png`!)
 pub const MUSIC_BG: Color = Color::rgb(18, 10, 14);
@@ -151,8 +150,8 @@ pub fn blit_rgb565_cover_rounded(
 /// Stage-52: Renders the **Double-Tap Expanded Full Music Dynamic Island** on the Home Screen!
 /// Matches user's mockup (`media_1795519408297_cd9a0d82.png`) with OLED Black Dynamic Island styling:
 /// - Top-left: Large rounded Album Art Thumbnail + live pulsing vinyl beat disc (`70..162, 18..112 dp`)
-/// - Top-right: Track Title (`Judul Musik`) + Artist (`Nama Penyanyi`) + Rounded Live Visualizer &
-///   Play/Pause/Next Pill (`"Animasi yang sama di musik"`, `170..294, 72..110 dp`)
+/// - Top-right: Track Title + Artist + Rounded Live Visualizer &
+///   Play/Pause/Next Pill (matching the Music app's live visualizer, `170..294, 72..110 dp`)
 /// - Bottom: Full-width draggable duration scrubber pill (`66..294, 128..168 dp`) in Music Red-Orange/Coral!
 pub fn render_expanded_music_dynamic_island(
     canvas: &mut FramebufferCanvas<'_>,
@@ -196,7 +195,7 @@ pub fn render_expanded_music_dynamic_island(
         Color::rgb(6, 9, 16),
     );
 
-    // 2. Top-Left Rounded Album Art Thumbnail (`"Thumbnail Musik"`, `70..162, 18..112 dp`, `92x94 dp`)
+    // 2. Top-Left Rounded Album Art Thumbnail (`70..162, 18..112 dp`, `92x94 dp`)
     let tx = 70usize;
     let ty = 18usize;
     let tw = 92usize;
@@ -264,9 +263,9 @@ pub fn render_expanded_music_dynamic_island(
         canvas.fill_rounded_rect((vcx - 3) * s, (vcy - 3) * s, 6 * s, 6 * s, 3 * s, Color::TEXT_PRIMARY);
     }
 
-    // 3. Top-Right: Track Title (`Judul Musik`) & Artist (`Nama Penyanyi`) (`x = 170..294`, `w = 124 dp`)
+    // 3. Top-Right: Track Title & Artist (`x = 170..294`, `w = 124 dp`)
     /*
-     KODE LAMA STAGE-52..78 (UNCLIPPED `draw_ui_text_centered` — JUDUL LAGU TEMBUS KELUAR KOTAK DYNAMIC ISLAND!):
+     LEGACY STAGE-52..78 CODE (UNCLIPPED `draw_ui_text_centered` — SONG TITLES LITERALLY ESCAPED THE ISLAND!):
      // let title_full = tr.title_str();
      // let title_disp = if title_full.len() > 14 { &title_full[..14] } else { title_full };
      // let artist_full = tr.artist_str();
@@ -274,10 +273,10 @@ pub fn render_expanded_music_dynamic_island(
      // draw_ui_text_centered(canvas, 170, 124, 24, title_disp, UiFontSize::Medium, Color::TEXT_PRIMARY, 255, false);
      // draw_ui_text_centered(canvas, 170, 124, 48, artist_disp, UiFontSize::Small, Color::rgb(174, 182, 198), 240, false);
      //
-     // KENAPA DIGANTI DI STAGE-79:
-     // `UiFontSize::Medium` untuk 14 karakter lebarnya ~168 dp > kotak 124 dp, sehingga piksel huruf tembus keluar
-     // ke kanan melewati batas kartu Dynamic Island (`x = 302`)! Kini memakai `draw_ui_text_marquee()` dengan
-     // strict pixel-exact horizontal clipping `[170..294)` + animasi berjalan halus kanan -> kiri looping terus!
+     // WHY WE NUKED IT IN STAGE-79:
+     // 14 chars at `UiFontSize::Medium` took ~168 dp inside a 124 dp box, so glyphs casually walked
+     // straight past the Dynamic Island right border (`x = 302`)! Now `draw_ui_text_marquee()` enforces
+     // pixel-exact `[170..294)` clipping + smooth looping right -> left ticker scroll!
      */
     let anim_ms = music.marquee_anim_ms();
     let _ = draw_ui_text_marquee(
@@ -305,7 +304,7 @@ pub fn render_expanded_music_dynamic_island(
         anim_ms,
     );
 
-    // 4. Top-Right Animated Pill (`"Animasi yang sama di musik"`, `x = 170..294, y = 72..110 dp`)
+    // 4. Top-Right Animated Pill (same live visualizer as Music app, `x = 170..294, y = 72..110 dp`)
     canvas.fill_rounded_rect(170 * s, 72 * s, 124 * s, 38 * s, 19 * s, Color::rgb(26, 20, 26));
     canvas.stroke_rounded_rect_glass(170 * s, 72 * s, 124 * s, 38 * s, 19 * s, 35, 85);
 
@@ -433,7 +432,7 @@ pub enum MusicAction {
     DismissPopups,
 }
 
-/// Renders the complete Stage-38 Native Music App (Gambar 1 `NowPlaying` & Gambar 2 `Library`)!
+/// Renders the complete Stage-38 Native Music App (Mockup 1 `NowPlaying` & Mockup 2 `Library`)!
 pub fn render_music_screen(
     canvas: &mut FramebufferCanvas<'_>,
     clock_str: &str,
@@ -477,7 +476,7 @@ pub fn render_music_screen(
     // 3. Top Action Bar (`y = 46..94 dp`): Left Playlist Pop-Up Oval + Right 2 Option Circles!
     draw_music_top_action_bar(canvas, music);
 
-    // 4. Main Body: Gambar 1 (`NowPlaying`) OR Gambar 2 (`Library` Playlist/Music Sheet)!
+    // 4. Main Body: Mockup 1 (`NowPlaying`) OR Mockup 2 (`Library` Playlist/Music Sheet)!
     match music.view {
         MusicViewMode::NowPlaying => draw_now_playing_view(canvas, music),
         MusicViewMode::Library => draw_library_sheet_view(canvas, music),
@@ -551,7 +550,7 @@ fn draw_music_top_action_bar(canvas: &mut FramebufferCanvas<'_>, music: &MusicSt
     let white = Color::TEXT_PRIMARY;
     let tr = music.current();
 
-    // Left Oval Button (`x = 22..96, y = 46..90`, `74x44 dp`) — Pop-Up Playlist & Library (Gambar 1 & 2!)
+    // Left Oval Button (`x = 22..96, y = 46..90`, `74x44 dp`) — Pop-Up Playlist & Library (Mockups 1 & 2!)
     let left_col = if music.view == MusicViewMode::Library {
         MUSIC_ACCENT_RED_ORANGE
     } else {
@@ -598,7 +597,7 @@ fn draw_music_top_action_bar(canvas: &mut FramebufferCanvas<'_>, music: &MusicSt
     canvas.fill_rounded_rect(315 * s, 65 * s, 5 * s, 5 * s, 2 * s, white);
 }
 
-/// Gambar 1 — Now Playing View: Large Album Art Thumbnail + Title/Artist + Duration Scrubber + Controls!
+/// Mockup 1 — Now Playing View: Large Album Art Thumbnail + Title/Artist + Duration Scrubber + Controls!
 fn draw_now_playing_view(canvas: &mut FramebufferCanvas<'_>, music: &MusicState) {
     let s = canvas.dpi_scale();
     let lw = canvas.width() / s;
@@ -718,13 +717,13 @@ fn draw_now_playing_view(canvas: &mut FramebufferCanvas<'_>, music: &MusicState)
         }
     }
 
-    // 2. Centered / Clipped Looping Marquee Track Title (`Judul Musik`) & Artist (`Nama Penyanyi`) (`y = 406..472 dp`)
+    // 2. Centered / Clipped Looping Marquee Track Title & Artist (`y = 406..472 dp`)
     /*
-     KODE LAMA STAGE-38..78 (UNCLIPPED `draw_ui_text_centered` — JUDUL PANJANG KELUAR LAYAR!):
+     LEGACY STAGE-38..78 CODE (UNCLIPPED `draw_ui_text_centered` — LONG TITLES YEETED OFF-SCREEN!):
      // draw_ui_text_centered(canvas, 16, lw - 32, 406, tr.title_str(), UiFontSize::Large, MUSIC_TEXT_DARK, 255, false);
      // draw_ui_text_centered(canvas, 16, lw - 32, 444, tr.artist_str(), UiFontSize::Medium, MUSIC_TEXT_SUBTLE, 245, false);
-     // KENAPA DIGANTI DI STAGE-79:
-     // Judul MP3 asli hingga 64 karakter kini digulirkan halus kanan->kiri (marquee looping) & terpotong rapi!
+     // WHY WE NUKED IT IN STAGE-79:
+     // Real MP3 titles up to 64 chars now glide smoothly right->left in a cleanly clipped looping marquee!
      */
     let anim_ms = music.marquee_anim_ms();
     let _ = draw_ui_text_marquee(
@@ -813,7 +812,7 @@ fn draw_now_playing_view(canvas: &mut FramebufferCanvas<'_>, music: &MusicState)
     draw_skip_glyph(canvas, lw - 49, 578, true, Color::TEXT_PRIMARY);
 }
 
-/// Gambar 2 — Pop-Up Playlist & Music Library Sheet (`[ Playlist | Music ]` + Smooth Scroll List!)
+/// Mockup 2 — Pop-Up Playlist & Music Library Sheet (`[ Playlist | Music ]` + Smooth Scroll List!)
 fn draw_library_sheet_view(canvas: &mut FramebufferCanvas<'_>, music: &MusicState) {
     let s = canvas.dpi_scale();
     let lw = canvas.width() / s;
@@ -857,12 +856,12 @@ fn draw_library_sheet_view(canvas: &mut FramebufferCanvas<'_>, music: &MusicStat
             let p_idx = usize::from(pi).min(MAX_PLAYLISTS - 1);
             let pl = &music.playlists[p_idx];
             /*
-             KODE LAMA STAGE-38..50 (TOMBOL `< Back` — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+             LEGACY STAGE-38..50 CODE (`< Back` BUTTON — KEPT FOR LORE & TRAUMA PREVENTION, DO NOT DELETE!):
              // canvas.fill_rounded_rect(row_x * s, list_top * s, 72 * s, 32 * s, 16 * s, MUSIC_BTN_DARK);
              // draw_ui_text_centered(canvas, row_x, 72, list_top + 10, "< Back", UiFontSize::Small, Color::TEXT_PRIMARY, 255, false);
              // draw_ui_text(canvas, row_x + 82, list_top + 9, pl.name_str(), UiFontSize::Small, MUSIC_TEXT_DARK, 255, false);
-             // KENAPA DIGANTI DI STAGE-51:
-             // Navigasi kembali di seluruh NitrogenOS kini murni gestur swipe kiri -> kanan ala iOS (tanpa tombol Back!).
+             // WHY WE NUKED IT IN STAGE-51:
+             // Back buttons are banned across NitrogenOS — pure iOS left -> right edge swipe-back supremacy!
              */
             draw_ui_text(canvas, row_x + 6, list_top + 8, pl.name_str(), UiFontSize::Medium, MUSIC_TEXT_DARK, 255, false);
             canvas.fill_rounded_rect((row_x + row_w - 76) * s, list_top * s, 76 * s, 32 * s, 16 * s, pl.accent);
@@ -1144,7 +1143,7 @@ fn draw_options_popup(canvas: &mut FramebufferCanvas<'_>, music: &MusicState) {
     draw_ui_text(canvas, px + 16, py + 166, music.current().format.codec_desc(), UiFontSize::Small, MUSIC_TEXT_SUBTLE, 230, false);
 }
 
-/// Hit-tests all interactive elements in `ActiveApp::Music` (Gambar 1, Gambar 2, QWERTY, & Pop-Ups)!
+/// Hit-tests all interactive elements in `ActiveApp::Music` (Mockup 1, Mockup 2, QWERTY, & Pop-Ups)!
 pub fn hit_test_music(music: &MusicState, x: u16, y: u16) -> Option<MusicAction> {
     let x = usize::from(x);
     let y = usize::from(y);
@@ -1211,7 +1210,7 @@ pub fn hit_test_music(music: &MusicState, x: u16, y: u16) -> Option<MusicAction>
         }
     }
 
-    // 4. Gambar 1: Now Playing View
+    // 4. Mockup 1: Now Playing View
     if music.view == MusicViewMode::NowPlaying {
         // Duration & Seek Bar Pill (`y = 482..538`)
         if (482..538).contains(&y) && (70..310).contains(&x) {
@@ -1231,7 +1230,7 @@ pub fn hit_test_music(music: &MusicState, x: u16, y: u16) -> Option<MusicAction>
         return None;
     }
 
-    // 5. Gambar 2: Library Sheet (`Playlist` / `Music`)
+    // 5. Mockup 2: Library Sheet (`Playlist` / `Music`)
     if (106..156).contains(&y) {
         if (14..178).contains(&x) {
             return Some(MusicAction::SelectLibraryTab(LibraryTab::Playlist));

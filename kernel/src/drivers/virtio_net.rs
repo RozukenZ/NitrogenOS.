@@ -12,17 +12,16 @@ use crate::drivers::virtio::{
 };
 
 /*
- Akhirnya NitrogenOS punya kartu jaringan (NIC) hardware sungguhan di QEMU ARM64!
- `virtio_net` ini menginisialisasi perangkat `virtio-net-device` (Device ID = 1, Modern v2)
- dengan **2 Virtqueue terpisah**:
- - **Queue 0 (RX)**: 8 buffer DMA 1536-byte yang langsung siap menangkap frame Ethernet (ARP Reply,
-   UDP, DNS) dari router virtual QEMU (`10.0.2.2`).
- - **Queue 1 (TX)**: Mengirim frame Ethernet mentah lengkap dengan header VirtIO-Net 12-byte
-   (`VirtioNetHdr`) lewat *volatile DMA* + `dsb sy` anti-elision!
+ NitrogenOS finally grew a real hardware NIC on QEMU ARM64 — no more pretending localhost is the internet!
+ `virtio_net` brings up `virtio-net-device` (Device ID = 1, Modern v2) with **2 split Virtqueues**:
+ - **Queue 0 (RX)**: 8 DMA buffers (1536 bytes each) camping for incoming Ethernet frames (ARP Reply,
+   UDP, DNS) from QEMU's virtual router (`10.0.2.2`).
+ - **Queue 1 (TX)**: Yeets raw Ethernet frames wrapped in a 12-byte `VirtioNetHdr` via volatile DMA
+   + `dsb sy` so LLVM can't silently optimize our packets into the void.
 
- NOTE: Seluruh buffer DMA disimpan di `.bss` ter-align 4096-byte (0 heap allocation!).
- FUTURE FIX: Tambah IRQ SPI VirtIO-Net di GICv2 agar paket RX langsung membangunkan `wfi`!
-                "NIC hardware nyala, paket Ethernet terbang beneran!"
+ NOTE: All DMA buffers sit 4096-byte aligned in `.bss` (zero heap — this ain't Electron).
+ FUTURE FIX: Hook up VirtIO-Net SPI IRQ on GICv2 so RX packets kick the CPU out of `wfi`!
+                "Hardware NIC alive — real Ethernet frames in flight!"
                                                     - 21/11/2026: RozukenZ
  */
 

@@ -5,17 +5,17 @@ use core::arch::asm;
 use crate::arch::context::{FullHardwareContext, TaskContext};
 
 /*
- Kalau yang di atas tadi buat x86_64, yang ini versi ARM64 (target utama HP NitrogenOS)!
- Sesuai AAPCS64, kita simpan semua register callee-saved `x19` sampai `x30` (termasuk `x29` FP
- dan `x30` LR) plus `sp` ke `old` (`x0`), lalu muat ulang semuanya dari `new` (`x1`).
- Offset byte cocok 100% dengan `#[repr(C)] TaskContext`:
- - offset 8   : `stack_pointer` (`sp`)
- - offset 24..112 : `saved_gprs[0..12]` (`x19..x30`, disimpan berpasangan pakai `stp`/`ldp`)
+ The x86_64 sibling lives next door; this one is the ARM64 main character (NitrogenOS mobile target)!
+ Per AAPCS64, we save all callee-saved registers `x19..x30` (including `x29` FP and `x30` LR) plus
+ `sp` into `old` (`x0`), then reload the whole crew from `new` (`x1`).
+ Byte offsets match `#[repr(C)] TaskContext` down to the last bit (touch the struct, break reality):
+ - offset 8       : `stack_pointer` (`sp`)
+ - offset 24..112 : `saved_gprs[0..12]` (`x19..x30`, paired neatly via `stp`/`ldp`)
 
- NOTE: Hanya dikompilasi pada target bare-metal `aarch64-unknown-none`.
- FUTURE FIX: Tambahkan pergantian `ttbr0_el1` + `dsb ish; tlbi vmalle1is; isb` saat beralih
-             antar AppSandbox berbeda di hardware mobile.
-                "ARM64 mulus jaya!"
+ NOTE: Compiled strictly for bare-metal `aarch64-unknown-none`.
+ FUTURE FIX: Add `ttbr0_el1` swap + `dsb ish; tlbi vmalle1is; isb` when hopping across AppSandboxes
+             on real mobile silicon.
+                "ARM64 context switch smooth as butter!"
                                                     - 20/11/2026: RozukenZ
  */
 

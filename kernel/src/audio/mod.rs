@@ -8,31 +8,29 @@ pub mod mixer;
 use crate::drivers::framebuffer::Color;
 
 /*
- Mesin Audio & Music Library bawaan NitrogenOS (`#![no_std]`, 0 heap allocation!):
+ NitrogenOS Native Audio Engine & Music Library (`#![no_std]`, zero heap — RAM isn't free, this ain't Electron!):
  1. **Universal Container & Format Parser (`AudioFormat::detect`)**:
-    - Mendeteksi & mem-parsing header biner nyata maupun ekstensi untuk:
-      * **MP3** (`ID3v2` `b"ID3"` + frame sync `0xFF 0xE0` + ekstraksi tag `TIT2`/`TPE1`)
-      * **MP4 / M4A / AAC** (ISO BMFF `ftyp` box + pembacaan `moov`/`mvhd` timescale & durasi)
-      * **WAV** (`RIFF....WAVE`, `fmt ` + `data` PCM 16-bit langsung!)
-      * **FLAC** (`fLaC` + `STREAMINFO` 34-byte)
-      * **OGG / OPUS** (`OggS` + `OpusHead` / `\x01vorbis`)
+    Sniffs real binary headers (with extension fallback) for:
+    * **MP3** (`ID3v2` `b"ID3"` + frame sync `0xFF 0xE0` + `TIT2`/`TPE1` tag extraction)
+    * **MP4 / M4A / AAC** (ISO BMFF `ftyp` box + `moov`/`mvhd` timescale & duration)
+    * **WAV** (`RIFF....WAVE`, `fmt ` + raw 16-bit PCM `data`)
+    * **FLAC** (`fLaC` + 34-byte `STREAMINFO`)
+    * **OGG / OPUS** (`OggS` + `OpusHead` / `\x01vorbis`)
  2. **Spotify-Style Playlist Manager (`MusicState`)**:
-    - Hingga **16 lagu** di Library (sudah memuat aset asli user `Nitrogen_Zenith.mp3`,
-      `BootUpSounds.mp4`, `Keyboard1Sounds.mp4` + koleksi multi-format `.flac`, `.wav`, `.ogg`,
-      serta bisa `import_track()` lagu tambahan!).
-    - Hingga **8 Playlist kustom** (`Favorites`, `Chill Night`, `Coding Focus`, + playlist buatan
-      user langsung lewat tombol `+ Create Playlist` di layar atau `playlist-new <nama>`!).
-    - Mendukung tambah/hapus lagu ke playlist, **Shuffle**, **Repeat (`Off`/`All`/`One`)**,
-      **Seek bar interaktif**, dan **Background Playback** via Dynamic Island!
+    - Up to **16 library tracks** (ships with real user assets `Nitrogen_Zenith.mp3`, `BootUpSounds.mp4`,
+      `Keyboard1Sounds.mp4` + multi-format `.flac`/`.wav`/`.ogg`, plus `import_track()`!).
+    - Up to **8 custom playlists** (`Favorites`, `Chill Night`, `Coding Focus`, plus user-made ones via
+      `+ Create Playlist` on-screen or `playlist-new <name>`).
+    - Supports add/remove track, **Shuffle**, **Repeat (`Off`/`All`/`One`)**, **interactive Seek bar**,
+      and **Background Playback** via Dynamic Island.
  3. **Integer Polyphonic Synthesizer + 5-Band Reactive Rhythm Spectrum**:
-    - Menghasilkan audio PCM 16-bit Stereo 44.1 kHz unik per lagu (tiap lagu punya nada dasar,
-      tempo BPM, & pola melodi berbeda!) untuk dikirim ke `VirtIO-Sound` (`virtio-sound-device`)
-      sekaligus menghitung 5-band amplitudo irama *real-time* (`spectrum_bars: [u8; 5]`) yang
-      menggerakkan bar equalizer di **Dynamic Island** (Gambar 3)!
+    - Generates per-track 16-bit Stereo 44.1 kHz PCM (unique root key, BPM, & melody) for `VirtIO-Sound`
+      (`virtio-sound-device`) while computing live 5-band rhythm levels (`spectrum_bars: [u8; 5]`) that
+      make the **Dynamic Island** equalizer bounce (View 3)!
 
- NOTE: Seluruh operasi DSP memakai aritmetika integer fixed-point (bebas FPU/NEON kernel!).
- FUTURE FIX: Tambah decoder hardware AAC/MP3 penuh berbasis NPU/NEON di Stage-40 BSP RK3588S.
-                "Putar MP3/MP4/FLAC/WAV/OGG + Playlist ala Spotify + Dynamic Island reaktif!"
+ NOTE: Pure fixed-point integer DSP (zero kernel FPU/NEON registers harmed!).
+ FUTURE FIX: Add full hardware AAC/MP3 decode on NPU/NEON in the Stage-40 RK3588S BSP.
+                "MP3/MP4/FLAC/WAV/OGG + Spotify playlists + reactive Dynamic Island — zero heap!"
                                                     - 24/11/2026: RozukenZ
  */
 
@@ -149,7 +147,7 @@ pub struct ParsedAudioHeader {
 /// Stage-79: Pure `#![no_std]` zero-heap ID3v2.3 / ID3v2.4 metadata & embedded `APIC` cover-art descriptor!
 /// Reads real MP3 tags directly from raw file bytes:
 /// - `TIT2` (Song Title, ISO-8859-1 / UTF-8 / UTF-16 LE & BE)
-/// - `TPE1` (Lead Performer / Artist / Penyanyi)
+/// - `TPE1` (Lead Performer / Artist)
 /// - `TALB` (Album Name)
 /// - `APIC` (Attached Picture — locates exact raw PNG/JPEG cover payload offset & length!)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -575,13 +573,13 @@ impl RepeatMode {
     }
 }
 
-/// Active view inside `ActiveApp::Music` (Gambar 1 = `NowPlaying`, Gambar 2 = `Library`!)
+/// Active view inside `ActiveApp::Music` (View 1 = `NowPlaying`, View 2 = `Library`!)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum MusicViewMode {
-    /// Gambar 1: Large Album Art Thumbnail + Title/Artist + Duration Seek Bar + Prev/Play/Next!
+    /// View 1: Large Album Art Thumbnail + Title/Artist + Duration Seek Bar + Prev/Play/Next!
     NowPlaying = 0,
-    /// Gambar 2: Pop-up Sheet with `[ Playlist | Music ]` Segmented Tabs + Smooth Scroll List!
+    /// View 2: Pop-up Sheet with `[ Playlist | Music ]` Segmented Tabs + Smooth Scroll List!
     Library = 1,
 }
 
@@ -593,7 +591,7 @@ pub enum LibraryTab {
 }
 
 /*
- KODE LAMA STAGE-38..78 (TITLE 24B / ARTIST 20B TANPA COVER ART ASSET — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+ LEGACY STAGE-38..78 CODE (24B TITLE / 20B ARTIST, NO COVER ART — KEPT FOR LEARNING, DO NOT DELETE!):
  // pub struct MusicTrack {
  //     pub valid: bool,
  //     pub title: [u8; 24],
@@ -603,11 +601,10 @@ pub enum LibraryTab {
  //     ...
  // }
  //
- // KENAPA DIGANTI DI STAGE-79:
- // User melaporkan bug: judul MP3 panjang terpotong keras di 24 byte, penyanyi MP3 dari tag ID3v2
- // (`TPE1`) tidak terbaca, & thumbnail lagu cuma foto vinyl manual (tidak membaca cover art `APIC`!).
- // Kini `title` diperlebar jadi `[u8; 64]`, `artist` jadi `[u8; 32]`, dan ditambah `cover_asset_idx: Option<u8>`
- // untuk merender thumbnail asli `128x128 RGB565` langsung dari MP3 ID3v2 `APIC`!
+ // WHY REPLACED IN STAGE-79:
+ // Long MP3 titles were getting guillotined at 24 bytes, ID3v2 `TPE1` artist tags went ignored, and
+ // album covers were hand-drawn fake vinyl instead of real `APIC` art. Widened `title` to `[u8; 64]`,
+ // `artist` to `[u8; 32]`, and added `cover_asset_idx: Option<u8>` for genuine `128x128 RGB565` MP3 art!
  */
 pub const MAX_TRACK_TITLE_LEN: usize = 64;
 pub const MAX_TRACK_ARTIST_LEN: usize = 32;
@@ -839,7 +836,7 @@ pub struct MusicState {
     pub shuffle: bool,
     /// Live 5-band rhythm amplitude bars (`0..=100`) driving the reactive Dynamic Island visualizer!
     pub spectrum_bars: [u8; 5],
-    /// UI navigation state for `ActiveApp::Music` (Gambar 1 vs Gambar 2).
+    /// UI navigation state for `ActiveApp::Music` (View 1 vs View 2).
     pub view: MusicViewMode,
     pub library_tab: LibraryTab,
     pub opened_playlist: Option<u8>,
@@ -860,7 +857,7 @@ impl MusicState {
     pub const fn default_library() -> Self {
         let mut tracks = [MusicTrack::empty(); MAX_MUSIC_TRACKS];
         /*
-         KODE LAMA STAGE-38..66 (LAGU DUMMY HARDCODED — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+         LEGACY STAGE-38..66 CODE (HARDCODED DUMMY TRACKS — KEPT FOR LEARNING, DO NOT DELETE!):
          // tracks[0] = MusicTrack::new("Nitrogen Zenith", "RozukenZ", AudioFormat::Mp3, 204, ...);
          // tracks[1] = MusicTrack::new("Boot Up Overture", "Nitrogen Sound Lab", AudioFormat::Mp4, 168, ...);
          // tracks[2] = MusicTrack::new("Neon Pulse Key", "RK3588S Synth", AudioFormat::Mp4, 192, ...);
@@ -868,9 +865,9 @@ impl MusicState {
          // tracks[4] = MusicTrack::new("Skyline Breeze", "Orange Pi Acoustic", AudioFormat::Wav, 176, ...);
          // tracks[5] = MusicTrack::new("Starlight Echo", "Orbit Lo-Fi", AudioFormat::Ogg, 220, ...);
          //
-         // KENAPA DIGANTI DI STAGE-67:
-         // User meminta aplikasi Music HANYA memindai file musik nyata yang ada di folder `assets/audio/`
-         // atau folder Music user (`/storage/emulated/0/Music`) — ZERO lagu dummy/sintetis buatan!
+         // WHY REPLACED IN STAGE-67:
+         // Music app now ONLY scans real audio files from `assets/audio/` or `/storage/emulated/0/Music` —
+         // ZERO fake hardcoded placeholder songs cluttering the library!
          */
         let palettes: [(Color, Color); 6] = [
             (Color::rgb(237, 110, 77), Color::rgb(206, 44, 68)),
@@ -1304,16 +1301,16 @@ impl MusicState {
             return;
         }
         /*
-         KODE LAMA STAGE-38..66 (LOMPATAN KASAR PER SETENGAH BEAT — DIKOMEN BUAT BELAJAR, JANGAN DIHAPUS!):
+         LEGACY STAGE-38..66 CODE (JANKY HALF-BEAT JUMPS — KEPT FOR LEARNING, DO NOT DELETE!):
          // let step_idx = self.elapsed_ms / (beat_ms / 2).max(100);
          // let h = step_idx.wrapping_mul(17 + (band as u32) * 13)...
          // let wave = tri_wave_u8((h * 41 + phase / 4) as u16) as u32;
          // self.spectrum_bars[band] = energy.clamp(16, 100) as u8;
          //
-         // KENAPA DIGANTI DI STAGE-67:
-         // `step_idx` melompat secara diskrit tiap setengah ketukan & tanpa smoothing, sehingga bar
-         // Dynamic Island kecil tampak patah-patah! Kini memakai 2 harmonik sinus kontinu (`fast_sine_i16`)
-         // berbasis `elapsed_ms` milidetik + exponential damping agar mengalir super mulus @ 30 FPS!
+         // WHY REPLACED IN STAGE-67:
+         // `step_idx` teleported discretely every half-beat with zero smoothing, making the mini
+         // Dynamic Island bars twitch like a caffeinated squirrel! Now driven by 2 continuous sine
+         // harmonics (`fast_sine_i16`) on millisecond `elapsed_ms` + exponential damping @ 30 FPS!
          */
         let tr = *self.current();
         let bpm = u32::from(tr.bpm.max(60));
@@ -1718,14 +1715,14 @@ impl IntegerMusicSynth {
         }
 
         /*
-         KODE LAMA STAGE-38 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+         LEGACY STAGE-38 CODE (KEPT FOR LEARNING — DO NOT DELETE!):
          // let lead = (tri_wave_signed(lead_phase) * (env as i32)) >> 8;
          // let bass = tri_wave_signed(bass_phase);
-         // KENAPA DIGANTI DI STAGE-39:
-         // Gelombang segitiga mentah (`tri_wave_signed`) menghasilkan suara kasar seperti game 8-bit.
-         // Sekarang diganti menjadi **Studio Warm Sine-LUT + 808 Pitch-Drop Sub-Bass Kick (135Hz->48Hz)
-         // + Warm Rhodes Electric Piano Minor-7th/9th Chords + 1-Pole Warm Low-Pass Filter** sehingga
-         // bass-nya dalam, empuk, dan jernih seperti lagu Lo-Fi / Deep House modern!
+         // WHY REPLACED IN STAGE-39:
+         // Raw triangle waves (`tri_wave_signed`) sounded like an angry GameBoy from 1989.
+         // Upgraded to **Studio Warm Sine-LUT + 808 Pitch-Drop Sub-Bass Kick (135Hz->48Hz)
+         // + Warm Rhodes Electric Piano Minor-7th/9th Chords + 1-Pole Warm Low-Pass Filter** so
+         // the bass actually slaps like modern Lo-Fi / Deep House!
          */
         // 2. HI-FI STUDIO WARM SINE + 808 SUB-BASS SYNTH PATH (for FLAC/WAV/OGG & imported tracks!)
         // Lush 4-chord lo-fi/deep-house progression (root, minor 3rd, 5th, minor 7th in Hz x 10)

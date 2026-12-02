@@ -10,16 +10,15 @@ pub mod spotlight;
 use crate::security::policy::ProtectedPathClass;
 
 /*
- Jadi Gini ini dibawah ini adalah VFS (Virtual File System) mini untuk NitrogenOS yang punya
- fitur sakti: Copy-on-Write (CoW) Snapshot otomatis untuk data penting pengguna (Foto, Dokumen,
- Keystore). Jadi kalau ada aplikasi crack/ransomware yang sempat nge-overwrite file sebelum
- atau tepat saat tertangkap AI Security Guard, file aslinya bisa langsung di-rollback 100% utuh!
+ Mini VFS with a killer party trick: automatic Copy-on-Write (CoW) snapshots for sacred user turf
+ (Photos, Docs, Keystore). Even if sketchy cracked ransomware manages to scribble over a file right
+ before AI Security Guard clotheslines it, one rollback restores the original bytes 100% intact!
 
- NOTE: Ini masih in-memory fixed array (maks 32 file, 256 byte/file) karena driver disk NVMe/UFS
-       dan filesystem blok nyata belum dibuat di Stage-2 ini.
- FUTURE FIX: Pindahkan backend storage ke driver block UFS/VirtIO-Blk dengan CoW B-Tree/extent
-             asli supaya bisa melindungi gigabyte foto & dokumen user.
-                "Cihuuuuy"
+ NOTE: Still an in-memory fixed array (max 32 files, 256 B/file) since real NVMe/UFS block drivers
+       weren't up yet in Stage-2.
+ FUTURE FIX: Move backing store to UFS/VirtIO-Blk with a real CoW B-Tree/extent engine to shield
+             gigabytes of user photos & docs.
+                "Ctrl+Z for ransomware — LETSGOOO!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -169,15 +168,14 @@ impl NitrogenVfs {
         let file = self.find_file_mut(id).ok_or(VfsError::FileNotFound(id))?;
 
         /*
-         CONTOH KODE LAMA / TANPA COW SNAPSHOT (DIKOMEN BUAT BELAJAR):
+         LEGACY / NO-COW EXAMPLE (KEPT FOR EDUCATIONAL ROASTING):
          // file.content[..new_data.len()].copy_from_slice(new_data);
          // file.content_len = new_data.len();
          //
-         // KENAPA INI GAGAL MELINDUNGI USER DARI RANSOMWARE:
-         // Kalau langsung timpa `file.content` tanpa menyimpan salinan `snapshot` dulu,
-         // begitu ransomware terlanjur mengenkripsi 1-2 file pertama sebelum ambang deteksi
-         // tercapai, data asli user langsung hilang permanen! Dengan CoW di bawah ini,
-         // salinan bersih disimpan dulu sebelum byte pertama diubah.
+         // WHY THIS FOLDS INSTANTLY AGAINST RANSOMWARE:
+         // Blindly clobbering `file.content` without banking a `snapshot` first means the moment
+         // ransomware encrypts file #1 before tripping the threshold, your data is gone forever!
+         // CoW below snapshots the clean bytes before a single byte gets mutated.
          */
         if !file.has_snapshot {
             file.snapshot[..file.content_len].copy_from_slice(&file.content[..file.content_len]);

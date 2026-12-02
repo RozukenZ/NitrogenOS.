@@ -1,4 +1,4 @@
-//! Stage-42 Integration Tests (Opsi 1):
+//! Stage-42 Integration Tests (Option 1):
 //! 1. True Dual-Layer Separation: Layer 0 Static Background stays 100% UNMOVED & UNCUT while
 //!    Layer 1 Sparse Transparent Foreground (`alpha == 0xFF` icons/cards) glides smoothly at `(dx, dy)`!
 //! 2. `extract_row_spans()` skips empty wallpaper rows (`count == 0`) & marks solid spans branchless!

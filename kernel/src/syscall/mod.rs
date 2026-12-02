@@ -136,15 +136,14 @@ pub fn dispatch_syscall<C: ThreatClassifier>(
 }
 
 /*
- Jadi Gini ini dibawah ini adalah eksekutor Force Purge buat bersih-bersih proses jahat yang
- udah dibekukan AI Security Guard. Versi Stage-1 dulu cuma bisa nandain task jadi `Purged`,
- sekarang di Stage-2 kita sambungin ke `NitrogenVfs` supaya kalau ancamannya Ransomware,
- file user yang sempat disentuh langsung di-rollback balik ke snapshot asli!
+ Force Purge janitor duty: sweeps out rogue processes already frozen by AI Security Guard.
+ Stage-1 could only stamp a task as `Purged`; Stage-2 plugs into `NitrogenVfs` so if the perp
+ was Ransomware, any touched user files get rolled straight back to their pristine CoW snapshot!
 
- NOTE: `execute_pending_purges` lama tetap dipertahankan biar test Stage-1 gak rusak, tapi
-       untuk alur lengkap Stage-2+ pakai `execute_pending_purges_with_vfs`.
- FUTURE FIX: Sambungkan `binary_wiped` ke Package Manager / VFS unlink biner APK beneran.
-                "Cihuuuuy"
+ NOTE: Legacy `execute_pending_purges` stays alive so Stage-1 tests don't cry; Stage-2+ flows
+       should call `execute_pending_purges_with_vfs`.
+ FUTURE FIX: Wire `binary_wiped` into the real Package Manager / VFS binary unlink path.
+                "Yeet the malware, rewind the files — LETSGOOO!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -161,7 +160,7 @@ pub fn execute_pending_purges<C: ThreatClassifier>(
         };
         let task_marked_purged = scheduler.mark_purged(order.pid);
         /*
-         KODE LAMA STAGE-1 (DIKOMEN BUAT BELAJAR):
+         LEGACY STAGE-1 CODE (KEPT FOR ARCHAEOLOGY):
          // *slot = Some(PurgeReport {
          //     pid: order.pid,
          //     classification: order.classification,
@@ -170,10 +169,9 @@ pub fn execute_pending_purges<C: ThreatClassifier>(
          //     snapshot_rollback_requested: order.request_snapshot_rollback,
          // });
          //
-         // KENAPA PERLU DI-UPGRADE DI STAGE-2:
-         // Dulu cuma ada flag `snapshot_rollback_requested: true`, tapi belum ada field
-         // `restored_files` maupun pemanggilan VFS beneran -> jadi cuma "minta rollback"
-         // tanpa benar-benar mengembalikan byte file user!
+         // WHY STAGE-2 HAD TO UPGRADE THIS:
+         // Stage-1 only flipped `snapshot_rollback_requested: true` without tracking `restored_files`
+         // or actually invoking VFS — pure thoughts-and-prayers rollback without restoring a single byte!
          */
         *slot = Some(PurgeReport {
             pid: order.pid,
@@ -223,16 +221,15 @@ pub fn execute_pending_purges_with_vfs<C: ThreatClassifier>(
 }
 
 /*
- Jadi Gini ini dibawah ini adalah Pipeline Force Purge lengkap Stage-3!
- Kalau Stage-2 dulu cuma bisa rollback VFS tanpa benar-benar mencopot aplikasi crack dari
- PackageRegistry dan tanpa ngabarin UI lewat IPC, sekarang semuanya jalan dalam 1 transaksi:
- Halt -> Purge Task -> Hapus Paksa Paket & Cabut Kapabilitas -> CoW Rollback -> Kirim IPC Alert!
+ Full Stage-3 Force Purge combo wombo!
+ Stage-2 rolled back VFS but left the cracked app sitting in `PackageRegistry` and never pinged UI
+ over IPC. Now it's one atomic smackdown:
+ Halt -> Purge Task -> Uninstall Rogue Package & Revoke Caps -> CoW Rollback -> Fire IPC Alert!
 
- NOTE: Jika `alert_channel` penuh, purge tetap berjalan sukses (notifikasi non-blocking agar
-       keamanan kernel tidak pernah terhambat cuma gara-gara antrean UI penuh).
- FUTURE FIX: Tambahkan persistent audit log terenkripsi di partisi `/var/log/guard` saat
-             driver storage fisik sudah aktif.
-                "Cihuuuuy"
+ NOTE: If `alert_channel` is full, the purge STILL completes (non-blocking alert so a congested UI
+       queue can never stall kernel security!).
+ FUTURE FIX: Write encrypted persistent audit logs to `/var/log/guard` once physical storage lands.
+                "One-tap nuclear cleanup — LETSGOOO!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -259,13 +256,12 @@ pub fn execute_full_purge_pipeline<C: ThreatClassifier, const IPC_CAP: usize>(
         };
 
         /*
-         KODE LAMA STAGE-2 (DIKOMEN BUAT BELAJAR):
+         LEGACY STAGE-2 CODE (KEPT FOR ARCHAEOLOGY):
          // let binary_wiped = order.wipe_binary;
          //
-         // KENAPA KURANG LENGKAP SEBELUM STAGE-3:
-         // Di Stage-2 `binary_wiped` cuma menyalin flag boolean dari `PurgeOrder`, paket APK/biner
-         // jahatnya sendiri belum benar-benar dicabut dari `PackageRegistry`, jadi user masih
-         // bisa tidak sengaja membuka lagi aplikasi crack yang sama!
+         // WHY STAGE-2 WASN'T ENOUGH:
+         // Copying `order.wipe_binary` didn't actually evict the shady APK from `PackageRegistry` —
+         // user could accidentally tap the same cursed icon again and re-detonate it!
          */
         let purged_pkg = if order.wipe_binary {
             packages.force_purge_by_pid(order.pid)

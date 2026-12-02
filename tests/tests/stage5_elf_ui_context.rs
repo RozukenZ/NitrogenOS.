@@ -2,18 +2,18 @@
 //! and Userspace `TaskContext` validation & register scrubbing.
 
 /*
- Di test suite Stage-5 ini kita ngetes 3 komponen paling dekat dengan eksekusi aplikasi nyata:
- 1. ELF64 Loader: bikin biner ELF64 sintetis ARM64/x86_64, pastikan segmen bersih (R+X & R+W)
-    bisa masuk `AppSandbox`, sedangkan ELF crack nakal dengan segmen RWX (`PF_W | PF_X`) atau
-    arsitektur salah langsung ditolak mentah-mentah!
- 2. Framebuffer Bitmap Font 8x8: pastikan tulisan `"NITROGENOS"` & `"THREAT HALTED & PURGED!"`
-    beneran menggambar pixel teks di atas layar.
- 3. `TaskContext`: pastikan stack userspace wajib 16-byte aligned (anti hardware fault di ARM64
-    maupun x86_64) dan semua register ter-scrub nol pas Force Purge.
+ Stage-5 test suite hammering the 3 components closest to running real bare-metal apps:
+ 1. ELF64 Loader: crafts synthetic ARM64/x86_64 binaries, confirms clean segments (R+X & R+W) glide
+    into `AppSandbox`, while sketchy RWX (`PF_W | PF_X`) cracks or wrong-arch binaries get bounced
+    at the door!
+ 2. Framebuffer 8x8 Bitmap Font: confirms `"NITROGENOS"` & `"THREAT HALTED & PURGED!"` actually put
+    real text pixels on screen instead of invisible vibes.
+ 3. `TaskContext`: enforces 16-byte aligned userspace stacks (no ARM64/x86_64 alignment faults) and
+    zero-scrubs every register on Force Purge.
 
- NOTE: Biner ELF64 di sini dibuat langsung dari array byte di memori biar test tetap mandiri.
- FUTURE FIX: Tambah test meload biner ELF64 kecil hasil kompilasi Rust userspace asli di Stage-6.
-                "Gaspol terus!"
+ NOTE: ELF64 binaries are forged from in-memory byte arrays to keep tests self-contained.
+ FUTURE FIX: Load a real tiny Rust-compiled userspace ELF64 binary in Stage-6.
+                "Full throttle, zero UB!"
                                                     - 20/11/2026: RozukenZ
  */
 
@@ -141,17 +141,17 @@ fn framebuffer_renders_bitmap_text_on_boot_splash_and_security_alert_banner() {
     let mut backbuffer = [0u32; W * H];
 
     /*
-     KODE LAMA YANG KENA BORROW CHECKER ERROR `E0502` (DIKOMEN BUAT BELAJAR):
+     LEGACY CODE THAT GOT BODY-SLAMMED BY BORROW CHECKER `E0502` (KEPT FOR EDUCATION):
      // let mut canvas = FramebufferCanvas::from_slice(&mut backbuffer, W, H, W).unwrap();
      // canvas.draw_boot_splash();
      // let has_splash_text = backbuffer.iter().any(|&px| px == white); // <-- ERROR E0502!
      // canvas.draw_security_purge_banner(3);
      //
-     // KENAPA RUST MENOLAK INI (`E0502`):
-     // `canvas` masih meminjam `&mut backbuffer` (mutable borrow) sampai pemakaian terakhirnya di
-     // `draw_security_purge_banner(3)`. Aturan memory-safety Rust melarang membaca `backbuffer`
-     // (immutable borrow) di tengah-tengah saat masih ada mutable borrow yang aktif!
-     // Solusinya: pisahkan scope `{ ... }` atau drop `canvas` dulu sebelum membaca `backbuffer`.
+     // WHY RUST SLAPPED THIS DOWN (`E0502`):
+     // `canvas` still holds `&mut backbuffer` (exclusive borrow) until its final use in
+     // `draw_security_purge_banner(3)`. The Borrow Checker strictly forbids peeking at `backbuffer`
+     // (immutable borrow) while a mutable borrow is still alive and kicking!
+     // Fix: isolate it in a `{ ... }` scope or drop `canvas` before reading `backbuffer`.
      */
 
     // Boot splash draws cyan bar + white "NITROGENOS" bitmap text underneath.

@@ -4,20 +4,19 @@
 //! 3. Persistent Permission Sector (`"NPRM"`) round-tripping across reboots!
 
 /*
- Test suite Stage-13 menguji jantung efisiensi HP ala iOS pada NitrogenOS:
- 1. Begitu user pindah dari App A ke App B, App A (tanpa izin background) LANGSUNG dibekukan
-    (`FrozenPreserved`, 0 CPU tick, tidak pernah di-dispatch scheduler!) tapi `TaskContext`
-    (`instruction_pointer`, `saved_gprs[0] = 42`) tersimpan utuh + cache RAM berlebih dipotong.
- 2. Begitu App A dibuka lagi -> langsung lanjut dari step 42 (`resumed_from_freeze = true`)
-    TANPA restart/reset!
- 3. App C yang diizinkan background hanya boleh berjalan dengan kuota super ketat (2 tick CPU,
-    maks 4 frame RAM — percobaan alokasi frame ke-5 langsung ditolak `BackgroundRamCapExceeded`)
-    dan selalu kalah prioritas dari foreground agar HP 0 delay!
- 4. Izin `[ALLOW]` / `[DENY]` terenkode rapi di sektor 512B `"NPRM"` agar tahan reboot!
+ Stage-13 test suite proving the iOS-style efficiency heart of NitrogenOS:
+ 1. The instant you switch from App A to App B, App A (with no background pass) gets cryo-frozen
+    (`FrozenPreserved`, 0 CPU ticks, ghosted by the scheduler!) while its `TaskContext`
+    (`instruction_pointer`, `saved_gprs[0] = 42`) stays intact + bloated RAM caches get trimmed.
+ 2. Reopen App A -> resumes right at step 42 (`resumed_from_freeze = true`) with ZERO restart!
+ 3. Background-approved App C lives on a brutal diet (2 CPU ticks, max 4 RAM frames — asking for
+    frame #5 insta-errors with `BackgroundRamCapExceeded`) and always yields to foreground apps
+    so UI latency stays flat-zero!
+ 4. `[ALLOW]` / `[DENY]` decisions persist cleanly in a 512B `"NPRM"` sector across reboots!
 
- NOTE: Diverifikasi juga secara live di QEMU ARM64 lewat perintah `demo-freeze` & `perms-reset`.
- FUTURE FIX: Tambah zRAM-lite compression untuk halaman `FrozenPreserved` berumur panjang.
-                "Ngebut anti lemot!"
+ NOTE: Also verified live in QEMU ARM64 via `demo-freeze` & `perms-reset`.
+ FUTURE FIX: Add zRAM-lite compression for long-sleeping `FrozenPreserved` pages.
+                "Blazing fast, lag not invited!"
                                                     - 20/11/2026: RozukenZ
  */
 

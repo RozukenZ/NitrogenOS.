@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/b7aa6ed9b71c1390\out\stage53_android_ios_storage_and_dot_app_ecosystem-b7aa6ed9b71c1390.d: tests\tests\stage53_android_ios_storage_and_dot_app_ecosystem.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/b7aa6ed9b71c1390\out\libstage53_android_ios_storage_and_dot_app_ecosystem-b7aa6ed9b71c1390.rmeta: tests\tests\stage53_android_ios_storage_and_dot_app_ecosystem.rs
+
+tests\tests\stage53_android_ios_storage_and_dot_app_ecosystem.rs:

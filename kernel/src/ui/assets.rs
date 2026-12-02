@@ -8,33 +8,32 @@ use crate::ui::assets_generated::{
 };
 
 /*
- Di Stage-30 ini seluruh 14 aset buatan user ditingkatkan ke kualitas **Full HD 3x**:
- 1. `BubbleGalaxy.png`: naik dari 16-bit RGB565 (`180x320`) ke **24-bit True Color RGB888 (`360x640`)**
-    sehingga gradasi galaksi mulus tanpa garis-garis warna (*color banding*), lalu di-upscale 3x
-    bilinear SEKALI saja saat boot ke `WALLPAPER_CACHE` `1080x1920`!
- 2. `NitrogenOS.png`: naik dari `96x96` ke **`144x144` BGRA8888** dengan sampling bilinear halus.
- 3. `BatteryIcon.png` & `BatteryFillIcon.png`: naik dari `28x24` ke **`84x72` AlphaMask** (presisi 3x FHD!),
-    tetap memakai kode warna dinamis permintaan user:
-    - `100%..=80%` -> **Biru** (`Color::rgb(56, 189, 248)`)
-    - `79%..=40%`  -> **Hijau** (`Color::SAFE_EMERALD`)
-    - `39%..=20%`  -> **Oranye** (`Color::rgb(249, 115, 22)`)
-    - `19%..=0%`   -> **Merah** (`Color::ALERT_CRITICAL_RED`)
- 4. 10 Ikon Aplikasi PNG user: naik dari `48x48` ke **`96x96` BGRA8888** dan kini digambar memakai
-    **bilinear interpolation** (`blit_rgba_sprite`) sehingga tidak pernah tampak pecah saat dibesarkan
-    ke `156x156` di layar FHD maupun diperkecil ke dalam kartu App Groups!
+ Stage-30 promoted all 14 custom user assets to crisp **Full HD 3x** glory:
+ 1. `BubbleGalaxy.png`: upgraded from 16-bit RGB565 (`180x320`) to **24-bit True Color RGB888 (`360x640`)**
+    to banish ugly *color banding* in deep galaxy gradients, then bilinear-upscaled 3x ONCE at boot
+    into the `1080x1920` `WALLPAPER_CACHE`!
+ 2. `NitrogenOS.png`: bumped from `96x96` to **`144x144` BGRA8888** with smooth bilinear sampling.
+ 3. `BatteryIcon.png` & `BatteryFillIcon.png`: bumped from `28x24` to **`84x72` AlphaMask** (3x FHD precision!),
+    rocking dynamic user-requested charge colors:
+    - `100%..=80%` -> **Blue** (`Color::rgb(56, 189, 248)`)
+    - `79%..=40%`  -> **Green** (`Color::SAFE_EMERALD`)
+    - `39%..=20%`  -> **Orange** (`Color::rgb(249, 115, 22)`)
+    - `19%..=0%`   -> **Red** (`Color::ALERT_CRITICAL_RED`)
+ 4. All 10 custom PNG App Icons: upgraded from `48x48` to **`96x96` BGRA8888** + **bilinear interpolation**
+    (`blit_rgba_sprite`) so they stay razor-smooth whether scaled up to `156x156` on FHD or shrunk into App Groups!
 
- KODE LAMA STAGE-29 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-29 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
  // pub struct WallpaperRgb565 { pub width: usize, pub height: usize, pub data: &'static [u8] }
- // fn decode_rgb565(...) // 16-bit 5-6-5 color menimbulkan banding halus di gradasi biru tua!
- // let sx = (dx * sprite.width) / dst_w; // nearest-neighbor membuat pinggiran ikon bergerigi!
+ // fn decode_rgb565(...) // 16-bit 5-6-5 color caused nasty banding in deep-blue gradients!
+ // let sx = (dx * sprite.width) / dst_w; // nearest-neighbor turned icon edges into Minecraft stairs!
  //
- // KENAPA DIGANTI DI STAGE-30:
- // RGB888 24-bit menghapus banding 100%, sementara bilinear interpolation membuat seluruh ikon 96x96
- // & mask baterai 84x72 tampil mulus setajam layar HP FHD asli!
+ // WHY WE NUKED IT IN STAGE-30:
+ // 24-bit RGB888 deleted color banding from existence, and bilinear interpolation makes every 96x96 icon
+ // & 84x72 battery mask look like a real flagship FHD display!
 
- NOTE: Seluruh 14 aset + 4 TrueType AA font totalnya hanya ~1.38 MiB (jauh di bawah batas 3.5 MiB!).
- FUTURE FIX: Tambah pemutar PCM dari `assets/audio/` saat driver VirtIO-Sound diaktifkan.
-                "Full HD 24-bit + Bilinear — mulus tanpa pecah!"
+ NOTE: All 14 assets + 4 TrueType AA fonts weigh only ~1.38 MiB total (way under the 3.5 MiB cap!).
+ FUTURE FIX: Wire PCM playback from `assets/audio/` once VirtIO-Sound goes live.
+                "24-bit Full HD + Bilinear — zero crunchy pixels allowed!"
                                                     - 23/11/2026: RozukenZ
  */
 
@@ -322,21 +321,20 @@ pub fn blit_rgba_sprite(
     }
 
     /*
-     KODE LAMA STAGE-30 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+     LEGACY STAGE-30 CODE (KEPT FOR LORE & TRAUMA PREVENTION — DO NOT DELETE!):
      // for dy in 0..dst_h {
      //     let fy_fp = (dy * max_sy * 256) / dst_h.max(1);
      //     for dx in 0..dst_w {
-     //         let fx_fp = (dx * max_sx * 256) / dst_w.max(1); // <-- UDIV PER PIKSEL! (~280.000x/frame!)
+     //         let fx_fp = (dx * max_sx * 256) / dst_w.max(1); // <-- UDIV PER PIXEL! (~280,000x/frame!)
      //         let eff_a = ((u16::from(a) * u16::from(alpha_scale)) / 255) as u8; // <-- UDIV #2!
-     //         ... 16x perkalian bilinear + canvas.blend_pixel(...) bounds check per piksel!
+     //         ... 16x bilinear multiplies + canvas.blend_pixel(...) bounds check per pixel!
      //     }
      // }
-     // KENAPA DIGANTI DI STAGE-35 (ZERO-DIVISION DDA + SWAR DIRECT SCANLINE):
-     // Home Screen menggambar 12 ikon (~280.000 piksel di FHD 1080x1920). Melakukan 2x pembagian
-     // integer + 4-tap bilinear di tiap piksel membuat QEMU TCG patah-patah saat geser Home Screen!
-     // Dengan 16.16 Fixed-Point DDA (`fx += step_x`, 0 pembagian di dalam loop!), skip instan
-     // piksel sudut transparan (`a == 0`), & direct `row_mut(py)` + SWAR `>> 8`, kecepatan gambar
-     // ikon naik 5x-8x lipat dan gerakan Home Screen jauh lebih mulus!
+     // WHY WE NUKED IT IN STAGE-35 (ZERO-DIVISION DDA + SWAR DIRECT SCANLINE):
+     // Home Screen draws 12 icons (~280k pixels at 1080x1920). Running 2x UDIV + 4-tap bilinear per pixel
+     // turned QEMU TCG into a stuttering flipbook! With 16.16 fixed-point DDA (`fx += step_x`, zero divs
+     // inside the loop!), instant transparent-corner skip (`a == 0`), & direct `row_mut(py)` + SWAR `>> 8`,
+     // icon blitting goes 5x-8x brrr and Home Screen swipes feel buttery smooth!
      */
     let cw = canvas.width();
     let ch = canvas.height();

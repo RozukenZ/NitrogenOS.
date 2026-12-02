@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/dda11e007796545a\out\stage41_bg_tags_switcher_cache_and_smooth_swipe-dda11e007796545a.d: tests\tests\stage41_bg_tags_switcher_cache_and_smooth_swipe.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/dda11e007796545a\out\libstage41_bg_tags_switcher_cache_and_smooth_swipe-dda11e007796545a.rmeta: tests\tests\stage41_bg_tags_switcher_cache_and_smooth_swipe.rs
+
+tests\tests\stage41_bg_tags_switcher_cache_and_smooth_swipe.rs:

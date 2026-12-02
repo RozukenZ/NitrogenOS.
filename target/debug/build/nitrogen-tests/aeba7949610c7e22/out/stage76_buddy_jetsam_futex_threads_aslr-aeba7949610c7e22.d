@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/aeba7949610c7e22\out\stage76_buddy_jetsam_futex_threads_aslr-aeba7949610c7e22.d: tests\tests\stage76_buddy_jetsam_futex_threads_aslr.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/aeba7949610c7e22\out\libstage76_buddy_jetsam_futex_threads_aslr-aeba7949610c7e22.rmeta: tests\tests\stage76_buddy_jetsam_futex_threads_aslr.rs
+
+tests\tests\stage76_buddy_jetsam_futex_threads_aslr.rs:

@@ -1,8 +1,8 @@
-//! Stage-83 (Fase B.1): **Real 4-Level ARM64 Hardware Page Table VMM + Demand Paging +
+//! Stage-83 (Phase B.1): **Real 4-Level ARM64 Hardware Page Table VMM + Demand Paging +
 //! File-Backed `mmap` & Unified Page Cache + Copy-on-Write (`CoW`) + Automatic zRAM Swap-In/Out +
 //! Buddy-Backed Dynamic Kernel Slab**!
 //!
-//! Menghapus keterbatasan Stage-23 (`MAX_PAGES_PER_SPACE = 16` = hanya `64 KiB/app`!):
+//! Finally buries Stage-23's claustrophobic `MAX_PAGES_PER_SPACE = 16` (`64 KiB/app` ceiling!):
 //! 1. **Virtual Memory Areas (`VmArea`, up to `64` VMAs/process -> multi-GiB virtual space!)**:
 //!    - `VmaKind::Anonymous` (Heap / `mmap` demand-paged on first touch)
 //!    - `VmaKind::FileBacked` (`mmap` backed by `UnifiedPageCache` — zero duplicate disk I/O!)

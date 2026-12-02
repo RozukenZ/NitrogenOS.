@@ -2,16 +2,16 @@
 //! Threat Modal Card rendering, and the new `demo-el0-ransom` / `demo-el0-exploit` shell commands.
 
 /*
- Test suite Stage-10 memastikan:
- 1. Minimalist Smartphone Launcher UI (`ui::render_mobile_launcher`) melukis status bar, hero card
-    AI Security Guard, grid 2x2 ikon aplikasi, dan home indicator pill tanpa out-of-bounds.
- 2. Threat Modal Card (`ui::render_threat_modal`) melukis modal merah kritis + indikator hijau
-    pemulihan data dengan rapi.
- 3. Perintah `demo-el0-ransom` dan `demo-el0-exploit` di `NitrogenSH` lolos bersih di host test!
+ Stage-10 test suite proving:
+ 1. Minimalist Smartphone Launcher UI (`ui::render_mobile_launcher`) paints status bar, AI Security
+    Guard hero card, 2x2 app icon grid, and home indicator pill without coloring outside the lines.
+ 2. Threat Modal Card (`ui::render_threat_modal`) draws the critical red panic card + green data
+    recovery badge cleanly.
+ 3. `demo-el0-ransom` and `demo-el0-exploit` in `NitrogenSH` pass host tests without breaking a sweat!
 
- NOTE: Eksekusi nyata biner EL0 ransomware & MMU Data Abort `EC=0x24` diverifikasi live di QEMU ARM64.
- FUTURE FIX: Tambah simulasi klik/tap `TouchInputEvent` pada grid ikon Launcher di Stage-11.
-                "Launcher cakep, silikon kebal!"
+ NOTE: Live EL0 ransomware & MMU Data Abort `EC=0x24` smackdowns are verified in QEMU ARM64.
+ FUTURE FIX: Add `TouchInputEvent` tap simulation on Launcher icons in Stage-11.
+                "Clean launcher, bulletproof silicon!"
                                                     - 20/11/2026: RozukenZ
  */
 

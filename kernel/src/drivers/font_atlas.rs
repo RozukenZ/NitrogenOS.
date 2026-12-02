@@ -10,20 +10,19 @@ use crate::drivers::font_modern::{
 use crate::drivers::framebuffer::{Color, FramebufferCanvas};
 
 /*
- Ini dia jawaban tuntas kenapa teks di layar NitrogenOS sebelumnya masih kelihatan kotak/bergerigi!
- Sebelumnya kita cuma punya font bitmap 1-bit `7x9` yang diperbesar 2x/3x. Sekarang di Stage-30,
- setiap huruf (`Segoe UI` 28px, 46px, 68px) & angka jam besar (`Segoe UI Light` 200px!) sudah
- dirasterisasi saat build menjadi **8-Bit Grayscale Anti-Aliased Alpha Atlas** (`0..=255` alpha per piksel)
- dengan total ukuran super mungil cuma **284 KiB** untuk seluruh 4 ukuran font!
+ Here's the real cure for why NitrogenOS text used to look like Minecraft signs!
+ Upscaling a crunchy 1-bit `7x9` bitmap by 3x only gets you so far. In Stage-30, `Segoe UI`
+ (28px, 46px, 68px) and the giant `Segoe UI Light` 200px clock are pre-baked at build time into
+ an **8-Bit Grayscale Anti-Aliased Alpha Atlas** (`0..=255` alpha per pixel) — all 4 tiers packed
+ into a ridiculously smol **284 KiB** (RAM isn't free, this ain't Electron).
 
- Saat dirender di layar **Full HD `1080x1920` (`dpi_scale == 3`)**, setiap lengkungan huruf `o`, `e`,
- `S`, `Monday`, `23 NOVEMBER 2026`, `Close All`, & jam raksasa `12:06` tampil 100% mulus dan tajam
- persis iPhone Liquid Glass — sementara di unit test host `360x640` (`dpi_scale == 1`), otomatis
- jatuh dengan mulus ke `font_modern` sehingga seluruh 31 suite test lama tetap 100% lulus!
+ At **Full HD `1080x1920` (`dpi_scale == 3`)**, every curve on `o`, `e`, `Monday`, `23 NOVEMBER 2026`,
+ `Close All`, and the massive `12:06` clock renders iOS-crisp. Meanwhile on `360x640` host tests
+ (`dpi_scale == 1`), it gracefully falls back to `font_modern` so all 31 legacy tests stay green!
 
- NOTE: 100% `#![no_std]` murni integer (0 heap, 0 FPU, 0 alokasi dinamis).
- FUTURE FIX: Tambah subpixel LCD RGB hinting dan dukungan emoji monokrom di Stage-31.
-                "Teks Full HD tajam setajam iOS — 0% kotak piksel!"
+ NOTE: 100% `#![no_std]` pure integer math (0 heap, 0 FPU, 0 dynamic allocs).
+ FUTURE FIX: Add LCD RGB subpixel hinting and monochrome emoji support in Stage-31.
+                "Full HD text sharp enough to cut glass — 0% jagged pixels!"
                                                     - 23/11/2026: RozukenZ
  */
 

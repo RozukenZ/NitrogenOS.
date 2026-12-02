@@ -87,16 +87,17 @@ impl<T> Drop for SpinLockGuard<'_, T> {
 
 /*
  Stage-22: Deadlock-Safe `IrqSpinLock<T>`!
- Kenapa `SpinLock` biasa berbahaya begitu driver mulai memakai Hardware IRQ (seperti PL011 UART
- SPI #33 & GICv2 Timer PPI #30)?
- Kalau kode utama EL1 sedang memegang `SpinLock`, lalu di tengah jalan IRQ masuk dan handler IRQ
- mencoba mengunci `SpinLock` yang sama -> **SELF-DEADLOCK PERMANEN** di single-core!
- `IrqSpinLock` menyimpan flag `DAIF` lalu mem-mask IRQ lokal sebelum mengambil lock, dan baru
- membuka kembali IRQ saat guard di-`drop` setelah lock dilepas!
+ Why is a plain `SpinLock` a ticking time bomb the second drivers enable Hardware IRQs (like
+ PL011 UART SPI #33 & GICv2 Timer PPI #30)?
+ If EL1 code grabs a `SpinLock`, gets interrupted mid-critical-section, and the IRQ handler tries
+ to lock the EXACT same `SpinLock` -> **PERMANENT SINGLE-CORE SELF-DEADLOCK** (spin forever, heat
+ death of the universe)!
+ `IrqSpinLock` saves `DAIF`, masks local IRQs BEFORE locking, and only unmasks when the guard
+ drops AFTER releasing the lock!
 
- NOTE: Wajib dipakai untuk seluruh struktur data yang diakses bersama oleh IRQ handler & thread EL1.
- FUTURE FIX: Tambah ticket-lock fairness saat ARM64 SMP 4-core (PSCI `CPU_ON`) diaktifkan.
-                "Anti self-deadlock IRQ!"
+ NOTE: Mandatory for every structure shared between IRQ handlers & EL1 threads.
+ FUTURE FIX: Add ticket-lock fairness once 4-core ARM64 SMP (PSCI `CPU_ON`) wakes up.
+                "No IRQ self-deadlocks in this house!"
                                                     - 21/11/2026: RozukenZ
  */
 
@@ -185,7 +186,7 @@ impl<T> Drop for IrqSpinLockGuard<'_, T> {
     }
 }
 
-/// Stage-82 (Fase A.3 — Closes SMP Starvation & ISR Deadlock S14!):
+/// Stage-82 (Phase A.3 — Closes SMP Starvation & ISR Deadlock S14!):
 /// **FIFO Fair Ticket-Based IRQ-Save SpinLock (`FairIrqSpinLock<T>`)** for 8-Core RK3588S SMP!
 /// Guarantees strict FIFO acquisition order across all 8 cores (zero core starvation!) AND saves/masks
 /// local CPU IRQs (`DAIF.I`) for the duration of the critical section (zero ISR self-deadlock!).

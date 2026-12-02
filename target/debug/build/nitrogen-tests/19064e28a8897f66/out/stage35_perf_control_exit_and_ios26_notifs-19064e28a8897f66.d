@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/19064e28a8897f66\out\stage35_perf_control_exit_and_ios26_notifs-19064e28a8897f66.d: tests\tests\stage35_perf_control_exit_and_ios26_notifs.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/19064e28a8897f66\out\libstage35_perf_control_exit_and_ios26_notifs-19064e28a8897f66.rmeta: tests\tests\stage35_perf_control_exit_and_ios26_notifs.rs
+
+tests\tests\stage35_perf_control_exit_and_ios26_notifs.rs:

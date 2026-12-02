@@ -4,45 +4,46 @@ use crate::mm::PAGE_SIZE;
 use crate::security::policy::ProcessId;
 
 /*
- Ini dia jawaban langsung untuk celah arsitektur #1 dari audit Stage-21:
- Sebelumnya kita hanya punya 2 slot EL0 statis (L2[2] & L2[3] 2 MiB) — belum ada isolasi alamat
- virtual 4 KiB per proses (`TTBR0_EL1` + ASID)!
- Sekarang `AsidAddressSpaceTable` mengelola hingga **16 ruang alamat EL0 independen**:
- - Tiap proses mendapat **ASID unik (`1..=16`)** yang langsung dikodekan ke bit `[63:48]`
-   register hardware ARM64 **`TTBR0_EL1`** (sehingga pergantian konteks antar aplikasi tidak perlu
-   membilas seluruh TLB — super cepat & hemat baterai!).
- - Tiap halaman 4 KiB membangun deskriptor L3 ARMv8 asli dengan penegakan **Strict W^X**:
-   * `UserCode`: Read-Only + EL0-Executable (`AP=0b11`, `PXN=1`, `UXN=0`) — mustahil disuntik shellcode!
+ Direct kill-shot for Stage-21 Audit Gap #1:
+ Before this, we only had 2 static EL0 slots (L2[2] & L2[3], 2 MiB each) — zero per-process 4 KiB
+ virtual isolation (`TTBR0_EL1` + ASID)!
+ Now `AsidAddressSpaceTable` herds up to **16 independent EL0 address spaces**:
+ - Every process gets a **unique ASID (`1..=16`)** stamped straight into bits `[63:48]` of ARM64
+   **`TTBR0_EL1`** (context switches skip full TLB nukes — fast AND gentle on battery!).
+ - Every 4 KiB page builds a real ARMv8 L3 descriptor with **Strict W^X** (RWX pages? Yeah nah,
+   this isn't 1998):
+   * `UserCode`: Read-Only + EL0-Executable (`AP=0b11`, `PXN=1`, `UXN=0`) — shellcode rejected!
    * `UserData` / `UserStack`: Read-Write + Non-Executable (`AP=0b01`, `PXN=1`, `UXN=1`)!
- - Menolak otomatis setiap pemetaan yang mencoba menunjuk RAM Kernel EL1 (`0x4000_0000..0x403F_FFFF`)
-   maupun tumpang tindih frame fisik dengan proses lain (`verify_disjoint_from`)!
+ - Auto-blocks any mapping poking EL1 Kernel RAM (`0x4000_0000..0x403F_FFFF`) or poaching another
+   process's physical frames (`verify_disjoint_from`)!
 
- NOTE: Zero-heap `#![no_std]` fixed table; siap diikat langsung ke `msr ttbr0_el1` saat preemptive EL0!
- FUTURE FIX: Alokasikan L1/L2/L3 4 KiB page table nyata per PID dari `BitmapFrameAllocator` di Stage-24.
-                "Tiap aplikasi terisolasi penuh lewat TTBR0 + ASID!"
+ NOTE: Zero-heap `#![no_std]` fixed table; ready to slam straight into `msr ttbr0_el1` on preemptive EL0!
+ FUTURE FIX: Allocate real per-PID 4 KiB L1/L2/L3 page tables from `BitmapFrameAllocator` in Stage-24.
+                "Every app locked in its own TTBR0 + ASID bunker!"
                                                     - 21/11/2026: RozukenZ
  */
 
 /*
- CATATAN AUDIT STAGE-83 (BATAS LAMA 16 HALAMAN = 64 KiB/APP — JANGAN DIPAKAI UNTUK APP BESAR!):
- `MAX_PAGES_PER_SPACE = 16` dipertahankan hanya untuk kompatibilitas backward unit test Stage-23..72.
- Seluruh aplikasi produksi multi-MB/multi-GiB WAJIB memakai `crate::mm::vmm::ProcessVmmSpace`
- (Stage-83: 4-Level HW Page Tables + Buddy 8 GiB + Demand Paging + mmap + CoW + zRAM Swap)!
+ STAGE-83 AUDIT NOTE (LEGACY 16-PAGE = 64 KiB/APP CAP — DO NOT USE FOR REAL APPS!):
+ `MAX_PAGES_PER_SPACE = 16` stays alive strictly for Stage-23..72 backwards-compat unit tests.
+ Real multi-MB/multi-GiB apps MUST use `crate::mm::vmm::ProcessVmmSpace`
+ (Stage-83: 4-Level HW Page Tables + 8 GiB Buddy + Demand Paging + mmap + CoW + zRAM Swap)!
  */
 pub const MAX_PROCESS_SPACES: usize = 16;
 pub const MAX_PAGES_PER_SPACE: usize = 16;
 
 /*
- KODE LAMA STAGE-23..60 (DIKOMEN BUAT BELAJAR — JANGAN DIHAPUS!):
+ LEGACY STAGE-23..60 CODE (KEPT FOR LORE — DO NOT DELETE!):
  // pub const KERNEL_EL1_RAM_END: u64 = 0x4040_0000;
- // KENAPA DIPERLUAS DI STAGE-61:
- // Seluruh jendela 8 MiB Kernel EL1 (`0x4000_0000..0x407F_FFFF`) kini dilindungi dari mapping EL0!
+ // WHY EXPANDED IN STAGE-61:
+ // The full 8 MiB EL1 Kernel window (`0x4000_0000..0x407F_FFFF`) is now fenced off from EL0!
  */
 /*
- KODE LAMA STAGE-61..88 (JENDELA KERNEL 8 MiB — DIKOMEN BUAT CATATAN!):
+ LEGACY STAGE-61..88 CODE (8 MiB KERNEL WINDOW — KEPT FOR LORE!):
  // pub const KERNEL_EL1_RAM_END: u64 = 0x4080_0000;
- // KENAPA DIPERLUAS DI STAGE-89:
- // Seluruh jendela **32 MiB Kernel EL1 (`0x4000_0000..0x41FF_FFFF`)** kini dilindungi dari mapping EL0!
+ // WHY EXPANDED IN STAGE-89:
+ // 32 MiB ceiling now, kernel can finally breathe — the entire **32 MiB EL1 Kernel window
+ // (`0x4000_0000..0x41FF_FFFF`)** is off-limits to EL0 mappings!
  */
 /// Protected EL1-only kernel RAM window (`0x4000_0000..0x41FF_FFFF`, 32 MiB) forbidden to EL0 mappings!
 pub const KERNEL_EL1_RAM_START: u64 = 0x4000_0000;
