@@ -31,6 +31,13 @@ name = "n7-abi"
 version = "0.1.0"
 
 [[package]]
+name = "ncam-kit"
+version = "0.1.0"
+dependencies = [
+ "n7-abi",
+]
+
+[[package]]
 name = "nitrogen-kernel"
 version = "0.1.0"
 dependencies = [
@@ -56,6 +63,7 @@ dependencies = [
  "calculator-app",
  "n-core",
  "n7-abi",
+ "ncam-kit",
  "nitrogen-kernel",
  "nitrogen-suite",
 ]

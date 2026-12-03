@@ -653,6 +653,7 @@ impl N7KernelRuntime {
         crate::security::enclave::SECURE_ENCLAVE.lock().purge_pid(pid);
         crate::ipc::clipboard::SECURE_CLIPBOARD.lock().purge_pid(pid);
         let _ = crate::ipc::binder::BINDER_BROKER.lock().purge_pid(pid);
+        let _ = crate::syscall::ncam_broker::NCAM_BROKER.lock().purge_pid(pid);
         (closed_fds, freed_regions, closed_ports)
     }
 
@@ -1451,6 +1452,93 @@ impl N7KernelRuntime {
                 self.total_syscalls = self.total_syscalls.saturating_add(1);
                 let _ = a1;
                 i64::from(self.power.battery_pct)
+            }
+            // === Stage-94: Dedicated N-Cam Kit AI-Guarded Camera Syscalls (`0x0188..=0x018F`) ===
+            N7Syscall::CamOpenSession => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                match crate::syscall::ncam_broker::NCAM_BROKER
+                    .lock()
+                    .open_session(pid, a0 as u32)
+                {
+                    Ok(sid) => i64::from(sid),
+                    Err(e) => e,
+                }
+            }
+            N7Syscall::CamCloseSession => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                crate::syscall::ncam_broker::NCAM_BROKER
+                    .lock()
+                    .close_session(pid, a0 as u32)
+            }
+            N7Syscall::CamSetOptics => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let aspect_idx = (_a3 & 0xFF) as u8;
+                let format_idx = ((_a3 >> 8) & 0xFF) as u8;
+                crate::syscall::ncam_broker::NCAM_BROKER.lock().set_optics(
+                    pid,
+                    a0 as u32,
+                    a1 as u8,
+                    _a2 as u8,
+                    aspect_idx,
+                    format_idx,
+                )
+            }
+            N7Syscall::CamSetProManual => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                crate::syscall::ncam_broker::NCAM_BROKER.lock().set_pro_manual(
+                    pid,
+                    a0 as u32,
+                    a1,
+                    (_a2 & 0xFF) as u8 as i8,
+                    _a3,
+                )
+            }
+            N7Syscall::CamSetPrivacyAi => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                crate::syscall::ncam_broker::NCAM_BROKER.lock().set_privacy_ai(
+                    pid,
+                    a0 as u32,
+                    a1,
+                    _a2,
+                    _a3,
+                )
+            }
+            N7Syscall::CamCapturePhoto => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let in_rec = (a1 & 1) != 0;
+                let nlens = (a1 & 2) != 0;
+                match crate::syscall::ncam_broker::NCAM_BROKER
+                    .lock()
+                    .capture_photo(pid, a0 as u32, in_rec, nlens)
+                {
+                    Ok(res) => i64::from(res.seq),
+                    Err(e) => e,
+                }
+            }
+            N7Syscall::CamVideoControl => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                let cinematic = (_a2 & 1) != 0;
+                let mic_focus = (_a2 & 2) != 0;
+                match crate::syscall::ncam_broker::NCAM_BROKER.lock().video_control(
+                    pid,
+                    a0 as u32,
+                    a1 as u8,
+                    cinematic,
+                    mic_focus,
+                ) {
+                    Ok(res) => i64::from(res.seq),
+                    Err(e) => e,
+                }
+            }
+            N7Syscall::CamGetTelemetry => {
+                self.total_syscalls = self.total_syscalls.saturating_add(1);
+                match crate::syscall::ncam_broker::NCAM_BROKER
+                    .lock()
+                    .get_telemetry(pid, a0 as u32)
+                {
+                    Ok(tel) => i64::from(tel.ai_sharpen_calls),
+                    Err(e) => e,
+                }
             }
             _ => N7_STATUS_OK,
         }

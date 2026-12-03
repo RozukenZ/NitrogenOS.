@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/2135ee1e5c664c61\out\stage47_snappy_gestures_instant_unlock_and_shade_dismiss-2135ee1e5c664c61.d: tests\tests\stage47_snappy_gestures_instant_unlock_and_shade_dismiss.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/2135ee1e5c664c61\out\libstage47_snappy_gestures_instant_unlock_and_shade_dismiss-2135ee1e5c664c61.rmeta: tests\tests\stage47_snappy_gestures_instant_unlock_and_shade_dismiss.rs
+
+tests\tests\stage47_snappy_gestures_instant_unlock_and_shade_dismiss.rs:

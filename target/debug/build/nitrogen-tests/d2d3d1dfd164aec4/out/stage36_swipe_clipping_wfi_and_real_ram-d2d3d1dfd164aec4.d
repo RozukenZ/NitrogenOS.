@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/d2d3d1dfd164aec4\out\stage36_swipe_clipping_wfi_and_real_ram-d2d3d1dfd164aec4.d: tests\tests\stage36_swipe_clipping_wfi_and_real_ram.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/d2d3d1dfd164aec4\out\libstage36_swipe_clipping_wfi_and_real_ram-d2d3d1dfd164aec4.rmeta: tests\tests\stage36_swipe_clipping_wfi_and_real_ram.rs
+
+tests\tests\stage36_swipe_clipping_wfi_and_real_ram.rs:

@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/a5e866b704fe3d8e\out\stage79_mp3_id3_cover_and_island_marquee-a5e866b704fe3d8e.d: tests\tests\stage79_mp3_id3_cover_and_island_marquee.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/a5e866b704fe3d8e\out\libstage79_mp3_id3_cover_and_island_marquee-a5e866b704fe3d8e.rmeta: tests\tests\stage79_mp3_id3_cover_and_island_marquee.rs
+
+tests\tests\stage79_mp3_id3_cover_and_island_marquee.rs:

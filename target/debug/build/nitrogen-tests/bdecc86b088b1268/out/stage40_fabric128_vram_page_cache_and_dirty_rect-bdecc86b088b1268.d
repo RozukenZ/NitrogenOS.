@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/bdecc86b088b1268\out\stage40_fabric128_vram_page_cache_and_dirty_rect-bdecc86b088b1268.d: tests\tests\stage40_fabric128_vram_page_cache_and_dirty_rect.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/bdecc86b088b1268\out\stage40_fabric128_vram_page_cache_and_dirty_rect-bdecc86b088b1268.exe: tests\tests\stage40_fabric128_vram_page_cache_and_dirty_rect.rs
+
+tests\tests\stage40_fabric128_vram_page_cache_and_dirty_rect.rs:

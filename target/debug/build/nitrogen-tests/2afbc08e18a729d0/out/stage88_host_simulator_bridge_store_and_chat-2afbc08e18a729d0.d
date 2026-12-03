@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/2afbc08e18a729d0\out\stage88_host_simulator_bridge_store_and_chat-2afbc08e18a729d0.d: tests\tests\stage88_host_simulator_bridge_store_and_chat.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/2afbc08e18a729d0\out\libstage88_host_simulator_bridge_store_and_chat-2afbc08e18a729d0.rmeta: tests\tests\stage88_host_simulator_bridge_store_and_chat.rs
+
+tests\tests\stage88_host_simulator_bridge_store_and_chat.rs:

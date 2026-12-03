@@ -1,0 +1,1 @@
+{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":["aura_ui","ncam_kit","nitrogen_suite","nitrogen_tests"]}

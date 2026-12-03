@@ -996,6 +996,9 @@ pub fn dispatch_command(cmd: &str, boot_info: &BootInfo, boot_counter: u64) -> S
             kprintln!("  ncam / ncam-pro  - Launch N-Cam Cryo-Glass Camera (Photo / Pro Dial / Video HUD / Drawer)");
             kprintln!("  ncam-video       - Launch N-Cam Screen 04 Video & Cinematic Recording HUD");
             kprintln!("  ncam-drawer      - Launch N-Cam Screen 02 Quick Settings & STRIP EXIF Drawer");
+            kprintln!("  ncam-drv         - Audit N-Cam ISP 3.0 Driver, 3A, RGB Histogram, IMU & AI Sharpening Hook");
+            kprintln!("  ncam-snap        - Trigger full end-to-end N-Cam ISP Capture + AI Sharpening Hook + DCIM Save");
+            kprintln!("  ncam-sdk-demo    - Demo N-Cam Kit Modular SDK (PhotoKit/VideoKit/All + AI Guard BG-Spy Halt!)");
             kprintln!("  hyp-demo         - Uji Nitrogen-Hyp EL2 SPTM + pKVM + 32 MiB Kernel Window");
             kprintln!("  screen-home      - Kembalikan tampilan layar HP potret ke Launcher utama");
             kprintln!("  halt             - Hentikan core CPU ke mode sleep aman");
@@ -1557,44 +1560,190 @@ pub fn dispatch_command(cmd: &str, boot_info: &BootInfo, boot_counter: u64) -> S
             ShellAction::Continue
         }
         "ncam" | "ncam-photo" => {
-            {
-                let mut mgr = LIVE_APP_MGR.lock();
-                mgr.snap.camera.mode = crate::ui::camera::CameraMode::Photo;
-                mgr.snap.camera.set_drawer_open(false);
-            }
+            sync_camera_driver_with_ui(|cam| {
+                cam.mode = crate::ui::camera::CameraMode::Photo;
+                cam.set_drawer_open(false);
+            });
             open_fullscreen_app(ActiveApp::Camera);
-            kprintln!("[ncam] N-Cam Screen 01 (Main Photo Viewfinder • Cryo-Glass & Tactile Rail)!");
+            kprintln!("[ncam] N-Cam Screen 01 (Main Photo Viewfinder • Cryo-Glass + Live ISP 3.0 Driver)!");
             ShellAction::Continue
         }
         "ncam-drawer" => {
-            {
-                let mut mgr = LIVE_APP_MGR.lock();
-                mgr.snap.camera.mode = crate::ui::camera::CameraMode::Photo;
-                mgr.snap.camera.recording = false;
-                mgr.snap.camera.set_drawer_open(true);
-            }
+            sync_camera_driver_with_ui(|cam| {
+                cam.mode = crate::ui::camera::CameraMode::Photo;
+                cam.recording = false;
+                cam.set_drawer_open(true);
+            });
             open_fullscreen_app(ActiveApp::Camera);
-            kprintln!("[ncam] N-Cam Screen 02 (Quick Settings Drawer • 4x2 Tiles + STRIP EXIF + EV Slider)!");
+            kprintln!("[ncam] N-Cam Screen 02 (Quick Settings Drawer • 4x2 Tiles + STRIP EXIF + AI Assist + EV)!");
             ShellAction::Continue
         }
         "ncam-pro" => {
-            {
-                let mut mgr = LIVE_APP_MGR.lock();
-                mgr.snap.camera.mode = crate::ui::camera::CameraMode::Pro;
-                mgr.snap.camera.set_drawer_open(false);
-            }
+            sync_camera_driver_with_ui(|cam| {
+                cam.mode = crate::ui::camera::CameraMode::Pro;
+                cam.set_drawer_open(false);
+            });
             open_fullscreen_app(ActiveApp::Camera);
-            kprintln!("[ncam] N-Cam Screen 03 (Pro Manual Mode • RGB Histogram + Horizon + Curved Haptic Dial)!");
+            kprintln!("[ncam] N-Cam Screen 03 (Pro Manual Mode • Live ISP RGB Histogram + IMU Horizon + Curved Dial)!");
             ShellAction::Continue
         }
         "ncam-video" => {
-            {
-                let mut mgr = LIVE_APP_MGR.lock();
-                mgr.snap.camera.mode = crate::ui::camera::CameraMode::Video;
-                mgr.snap.camera.set_drawer_open(false);
-            }
+            sync_camera_driver_with_ui(|cam| {
+                cam.mode = crate::ui::camera::CameraMode::Video;
+                cam.set_drawer_open(false);
+            });
             open_fullscreen_app(ActiveApp::Camera);
-            kprintln!("[ncam] N-Cam Screen 04 (Video & Cinematic HUD • 4K 60 N-LOG + Stereo VU + Smooth Zoom)!");
+            kprintln!("[ncam] N-Cam Screen 04 (Video & Cinematic HUD • 4K60 N-LOG + OIS + Live Stereo VU)!");
+            ShellAction::Continue
+        }
+        "ncam-drv" => {
+            sync_camera_driver_with_ui(|_| {});
+            let drv = crate::drivers::camera_isp::CAMERA_ISP_DRV.lock();
+            let t = drv.telemetry();
+            kprintln!("[ncam-drv] === Stage-93 N-Cam Hardware Camera & ISP 3.0 Driver ===");
+            kprintln!(
+                "[ncam-drv] MMIO       : CSI2={:#x} | ISP0={:#x} | VENC={:#x} | RKNN={:#x} | HW-LOCK={}",
+                crate::drivers::camera_isp::RK3588S_CSI2_DPHY0_BASE,
+                crate::drivers::camera_isp::RK3588S_ISP0_BASE,
+                crate::drivers::camera_isp::RK3588S_VENC_4K60_BASE,
+                crate::bsp::rk3588s::RK3588S_RKNN_NPU_BASE,
+                if t.hw_verified { "VERIFIED" } else { "WARN" }
+            );
+            kprintln!(
+                "[ncam-drv] Lens/3A    : {} | ISO={} | SS={}us | EV={:+}t | WB={}K | VCM={} | Peak={}",
+                t.active_sensor.label(),
+                t.isp_3a.iso,
+                t.isp_3a.shutter_us,
+                t.isp_3a.ev_comp_tenths,
+                t.isp_3a.wb_kelvin,
+                t.isp_3a.vcm_dac,
+                t.isp_3a.focus_peaking_score
+            );
+            kprintln!(
+                "[ncam-drv] IMU/Audio  : Horizon={}.{} deg | OIS=({}, {})um | StereoVU=L:{}/R:{} | Frames={}",
+                t.horizon_deg_tenths / 10,
+                t.horizon_deg_tenths.unsigned_abs() % 10,
+                t.video.ois_offset_um.0,
+                t.video.ois_offset_um.1,
+                t.vu_left,
+                t.vu_right,
+                t.total_frames_streamed
+            );
+            kprintln!(
+                "[ncam-drv] AI-Sharpen : calls={} | stub_passthrough={} | last_core=NPU{} | strength={}%",
+                t.ai_sharpen_calls,
+                t.last_ai_sharpen_report.stub_passthrough,
+                t.last_ai_sharpen_report.npu_core_id,
+                t.last_ai_sharpen_report.target_strength_pct
+            );
+            if let Some(last) = drv.latest_capture() {
+                kprintln!(
+                    "[ncam-drv] Last DCIM  : {} ({}x{}, {}B, HDR={}f, STRIP_EXIF={}, GPS=({},{}))",
+                    last.filename_str(),
+                    last.width,
+                    last.height,
+                    last.payload_bytes,
+                    last.hdr_frames_merged,
+                    last.exif.stripped_for_privacy,
+                    last.exif.gps_lat_e7,
+                    last.exif.gps_lon_e7
+                );
+            } else {
+                kprintln!("[ncam-drv] Last DCIM  : <empty — run `ncam-snap` or tap Optic Shutter!>");
+            }
+            ShellAction::Continue
+        }
+        "ncam-snap" => {
+            let cam_state = LIVE_APP_MGR.lock().snap.camera;
+            let rec = {
+                let mut drv = crate::drivers::camera_isp::CAMERA_ISP_DRV.lock();
+                drv.capture_photo(&cam_state)
+            };
+            {
+                let drv = crate::drivers::camera_isp::CAMERA_ISP_DRV.lock();
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.snap.camera_shots = mgr.snap.camera_shots.saturating_add(1);
+                drv.write_telemetry_to_ui(&mut mgr.snap.camera);
+            }
+            kprintln!(
+                "[ncam-snap] SAVED {} ({}x{}, {}B) | HDR={}f | AI-SHARP={} (stub={}, {}%) | STRIP_EXIF={} | CRC={:#010x}",
+                rec.filename_str(),
+                rec.width,
+                rec.height,
+                rec.payload_bytes,
+                rec.hdr_frames_merged,
+                rec.ai_sharpening_called,
+                rec.ai_sharpening_stub,
+                rec.ai_sharpening_strength_pct,
+                rec.exif.stripped_for_privacy,
+                rec.checksum_fnv1a
+            );
+            ShellAction::Continue
+        }
+        "ncam-sdk-demo" => {
+            use crate::pkg::PackageId;
+            use crate::security::permissions::ResourcePermission;
+            use crate::security::policy::ProcessId;
+            use crate::syscall::ncam_broker::NCAM_BROKER;
+            use n7_abi::{N7_CAM_CAP_ALL, N7_CAM_CAP_PHOTO, N7_ERR_AI_GUARD_HALTED, N7_ERR_DENIED};
+
+            let app_pid = ProcessId(401);
+            let spy_pid = ProcessId(402);
+            let _ = security::record_permission_decision(PackageId(app_pid.0), ResourcePermission::CameraAndMic, true);
+            let _ = security::record_permission_decision(PackageId(spy_pid.0), ResourcePermission::CameraAndMic, true);
+
+            let mut broker = NCAM_BROKER.lock();
+            broker.set_foreground_pid(Some(app_pid));
+
+            // 1. Granular PhotoKit (ONLY `N7_CAM_CAP_PHOTO` — cannot escalate to video!)
+            let photo_sid = broker.open_session(app_pid, N7_CAM_CAP_PHOTO);
+            let escalation = match photo_sid {
+                Ok(sid) => broker.video_control(app_pid, sid, 0, true, true).err().unwrap_or(0),
+                Err(e) => e,
+            };
+            let photo_res = match photo_sid {
+                Ok(sid) => {
+                    let r = broker.capture_photo(app_pid, sid, false, false);
+                    let _ = broker.close_session(app_pid, sid);
+                    r
+                }
+                Err(e) => Err(e),
+            };
+
+            // 2. All-in-one NCamSession (`N7_CAM_CAP_ALL`)
+            let all_sid = broker.open_session(app_pid, N7_CAM_CAP_ALL).unwrap_or(0);
+            let _ = broker.set_optics(app_pid, all_sid, 3, 50, 0, 0); // 120mm 5x Tele!
+            let _ = broker.capture_photo(app_pid, all_sid, false, true);
+            let _ = broker.close_session(app_pid, all_sid);
+
+            // 3. Covert Background Camera-Spy Attack -> AI Security Guard INSTANT HALT!
+            let spy_rc = broker.open_session(spy_pid, N7_CAM_CAP_PHOTO).err().unwrap_or(0);
+            let spy_halted = security::is_task_halted(spy_pid);
+            let (opened, bg_halts, cap_blocks, hijack_halts) = broker.security_stats();
+            broker.set_foreground_pid(None);
+            drop(broker);
+
+            kprintln!("[ncam-sdk] === Stage-94 Dedicated N-Cam Kit Modular SDK + AI Security Guard ===");
+            kprintln!(
+                "[ncam-sdk] 1. PhotoKit (CAP_PHOTO only): snap={:?} | video_escalation={} (expected DENIED={})",
+                photo_res.map(|r| (r.seq, r.ai_sharpen_called, r.exif_stripped)),
+                escalation,
+                N7_ERR_DENIED
+            );
+            kprintln!(
+                "[ncam-sdk] 2. Covert BG Spy PID={}: rc={} (expected AI_GUARD_HALTED={}) | halted={}",
+                spy_pid.0,
+                spy_rc,
+                N7_ERR_AI_GUARD_HALTED,
+                spy_halted
+            );
+            kprintln!(
+                "[ncam-sdk] 3. Broker Totals: sessions={} | bg_spy_halts={} | cap_blocks={} | hijack_halts={}",
+                opened,
+                bg_halts,
+                cap_blocks,
+                hijack_halts
+            );
             ShellAction::Continue
         }
         "hyp-demo" => {
@@ -3163,6 +3312,10 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
     let mut last_music_scroll_dy: i32 = 0;
     let mut last_music_tick_counter: u64 = read_hardware_counter();
     let mut last_video_tick_counter: u64 = read_hardware_counter();
+    // Stage-95: Dedicated N-Cam hardware timer (NEVER clobbered by Photos Video Player's `else` branch!)
+    let mut last_ncam_tick_counter: u64 = read_hardware_counter();
+    let mut cam_live_drag_consumed = false;
+    let mut cam_last_dial_x: i32 = 0;
     let mut video_scrubbing_island = false;
     let mut video_scrubbing_fullscreen = false;
     let mut music_scrubbing_island = false;
@@ -3331,28 +3484,26 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
             }
         }
 
-        // Stage-92: Live N-Cam Video HUD Timecode (`00:14.28`) & Stereo VU Meter ticker (100 ms = 10 FPS!)
+        // Stage-92/95: Live N-Cam Video HUD Timecode (`00:14.28`), Stereo VU Meter, Countdown Timer,
+        // & Live Pro ISP Telemetry ticker — powered by dedicated `last_ncam_tick_counter` + `NCAM_BROKER`!
         if ramfb::active_app() == Some(ActiveApp::Camera) {
-            let is_cam_rec = {
+            let (is_cam_rec, has_countdown, has_flash) = {
                 let mgr = LIVE_APP_MGR.lock();
-                mgr.snap.camera.mode == crate::ui::camera::CameraMode::Video
-                    && mgr.snap.camera.recording
-                    && !mgr.snap.camera.rec_paused
+                (
+                    mgr.snap.camera.mode == crate::ui::camera::CameraMode::Video
+                        && mgr.snap.camera.recording
+                        && !mgr.snap.camera.rec_paused,
+                    mgr.snap.camera.timer_countdown_ms > 0,
+                    mgr.snap.camera.shutter_flash_ticks > 0,
+                )
             };
-            if is_cam_rec && hardware_uptime_ms(last_video_tick_counter) >= 100 {
-                last_video_tick_counter = read_hardware_counter();
-                let snap = {
-                    let mut mgr = LIVE_APP_MGR.lock();
-                    mgr.snap.camera.tick_recording_ms(100);
-                    mgr.sync_status_snapshot()
-                };
-                ramfb::render_app_screen(
-                    ActiveApp::Camera,
-                    snap.quick.battery_pct,
-                    security::is_active(),
-                    snap,
-                );
+            let interval_ms: u64 = if is_cam_rec || has_countdown || has_flash { 100 } else { 300 };
+            if hardware_uptime_ms(last_ncam_tick_counter) >= interval_ms {
+                last_ncam_tick_counter = read_hardware_counter();
+                let _ = ncam_ui_tick_100ms();
             }
+        } else {
+            last_ncam_tick_counter = read_hardware_counter();
         }
 
         // Stage-34: Check if user has held a Home Screen app icon for >= 420 ms (Long-Press Pop-Up!)
@@ -3658,6 +3809,75 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                                     snap,
                                 );
                             }
+                            // Stage-95: Live Interactive N-Cam Camera Gestures (Zoom Rail, EV Slider, Curved Pro Dial,
+                            // Swipe-Up Quick Drawer, Swipe-Down Dismiss, & Home Pill-only Minimize!)
+                            Some(ActiveApp::Camera) => {
+                                let cam_st = LIVE_APP_MGR.lock().snap.camera;
+                                if sy >= 612 {
+                                    let drag_up = gesture.live_drag_up_px().clamp(0, 220);
+                                    if (drag_up - last_app_swipe_up).abs() >= 20
+                                        && !virtio_touch::has_pending_event()
+                                        && (last_drag_frame_counter == 0
+                                            || hardware_uptime_ms(last_drag_frame_counter) >= 28)
+                                    {
+                                        last_app_swipe_up = drag_up;
+                                        last_drag_frame_counter = read_hardware_counter();
+                                        ramfb::render_app_swipe_transition(ActiveApp::Camera, drag_up);
+                                    }
+                                } else if cam_st.controls_drawer_open && !cam_st.recording {
+                                    // Live horizontal scrub on Screen 02 EV_SLIDER_TRACK (`y = 472..=538`)
+                                    if (472..=538).contains(&usize::from(sy)) {
+                                        let ev = crate::ui::camera::ev_tenths_for_slider_x(x);
+                                        if ev != cam_st.ev_tenths {
+                                            cam_live_drag_consumed = true;
+                                            let _ = ncam_ui_dispatch_action(
+                                                crate::ui::camera::CameraAction::SetEvTenths(ev),
+                                            );
+                                        }
+                                    } else if gesture.live_drag_scroll_y() <= -36 && !cam_live_drag_consumed {
+                                        // Swipe down on Quick Settings Drawer -> dismiss!
+                                        cam_live_drag_consumed = true;
+                                        let _ = ncam_ui_dispatch_action(
+                                            crate::ui::camera::CameraAction::ToggleDrawer,
+                                        );
+                                    }
+                                } else if !cam_st.gallery_preview_open {
+                                    // 1. Right-Edge VERTICAL_ZOOM_RAIL / SMOOTH_ZOOM_RAIL drag (`x >= 300, y = 160..=354`)
+                                    let sx = gesture.start_pos().0;
+                                    if usize::from(sx) >= 300 && (160..=354).contains(&usize::from(sy)) {
+                                        let stop = ((usize::from(y).saturating_sub(162)) / 46).min(3) as u8;
+                                        if stop != cam_st.zoom_idx {
+                                            cam_live_drag_consumed = true;
+                                            let _ = ncam_ui_dispatch_action(
+                                                crate::ui::camera::CameraAction::SelectZoom(stop),
+                                            );
+                                        }
+                                    } else if cam_st.mode == crate::ui::camera::CameraMode::Pro
+                                        && (290..=418).contains(&usize::from(sy))
+                                    {
+                                        // 2. Screen 03 CURVED_HAPTIC_DIAL live horizontal scrub (1 stop per 18 dp!)
+                                        let dx_dial = i32::from(x) - cam_last_dial_x;
+                                        if dx_dial.abs() >= 18 {
+                                            cam_last_dial_x = i32::from(x);
+                                            cam_live_drag_consumed = true;
+                                            let step = if dx_dial > 0 { 1i8 } else { -1i8 };
+                                            let _ = ncam_ui_dispatch_action(
+                                                crate::ui::camera::CameraAction::StepProDial(step),
+                                            );
+                                        }
+                                    } else if (456..=610).contains(&usize::from(sy))
+                                        && !cam_st.recording
+                                        && gesture.live_drag_up_px() >= 34
+                                        && !cam_live_drag_consumed
+                                    {
+                                        // 3. Swipe UP on BOTTOM_CONTROL_DECK -> opens Screen 02 Quick Settings Drawer!
+                                        cam_live_drag_consumed = true;
+                                        let _ = ncam_ui_dispatch_action(
+                                            crate::ui::camera::CameraAction::ToggleDrawer,
+                                        );
+                                    }
+                                }
+                            }
                             // Stage-34/35/91 Any other Full-Screen App: zero-freeze paced bottom swipe-up live minimize!
                             Some(other_app) => {
                                 if sy >= 565 && !other_app.is_system_overlay() {
@@ -3783,6 +4003,8 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                     video_scrubbing_fullscreen = false;
                     music_scrubbing_island = false;
                     had_video_scrub_drag = false;
+                    cam_live_drag_consumed = false;
+                    cam_last_dial_x = i32::from(x);
                     // Stage-37/48/52: Arm interactive top-edge pull-down shade (unless touching Video/Music Expanded Island!)
                     let cur_active = ramfb::active_app();
                     let (vid_in_island, mus_expanded_in_island, vid_fullscreen, can_arm_edge_back) = {
@@ -3837,6 +4059,7 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                         && cur_active != Some(ActiveApp::LockScreen)
                         && cur_active != Some(ActiveApp::ControlCenter)
                         && cur_active != Some(ActiveApp::NotificationCenter)
+                        && !(cur_active == Some(ActiveApp::Camera) && (70..=290).contains(&x))
                         && !ramfb::is_modal_open()
                         && ramfb::active_permission_prompt().is_none()
                     {
@@ -3907,7 +4130,7 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                     let active_edge_back = edge_back_app.take();
                     let final_edge_back_dx = last_edge_back_dx;
                     let was_long_press = long_press_fired;
-                    let consumed_video_scrub = had_video_scrub_drag;
+                    let consumed_video_scrub = had_video_scrub_drag || cam_live_drag_consumed;
                     let start_y_pos = gesture.start_pos().1;
                     last_drag_rendered = 0;
                     last_drag_x_rendered = 0;
@@ -3923,6 +4146,8 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
                     video_scrubbing_fullscreen = false;
                     music_scrubbing_island = false;
                     had_video_scrub_drag = false;
+                    cam_live_drag_consumed = false;
+                    cam_last_dial_x = 0;
                     let on_home_apps = ramfb::active_app().is_none()
                         && !ramfb::is_modal_open()
                         && ramfb::active_permission_prompt().is_none()
@@ -4652,6 +4877,9 @@ fn handle_swipe_up_home_from_drag(start_drag_px: i32) -> bool {
          // System shades (`app.is_system_overlay()`) dismiss straight back to Home; real app minimizes
          // pass `start_drag_px` + `snap.quick.battery_pct` cleanly with zero freeze!
          */
+        if app == ActiveApp::Camera {
+            release_ncam_sdk_session();
+        }
         let (frozen_cnt, snap) = {
             let mut mgr = LIVE_APP_MGR.lock();
             mgr.snap.settings.search_focused = false;
@@ -4911,6 +5139,11 @@ fn handle_switcher_close_selected() -> bool {
 }
 
 fn open_fullscreen_app(app: ActiveApp) {
+    if app == ActiveApp::Camera {
+        let _ = ensure_ncam_sdk_session();
+    } else if !app.is_system_overlay() {
+        release_ncam_sdk_session();
+    }
     let (resumed, snap) = LIVE_APP_MGR.lock().open_app(app);
     // Stage-34/37: Smooth Spring Entrance for PreviewScreen, Resumed Apps, AND Pull-Down Shades!
     if app == ActiveApp::Switcher {
@@ -5662,11 +5895,267 @@ fn handle_music_action(action: crate::ui::music::MusicAction) -> bool {
 }
 
 /// Stage-92: Handles all interactive controls across all 4 **N-Cam Cryo-Glass & Tactile Rail** screens
-/// (Optic Ring Shutter + LRA Haptics, Quick Drawer + STRIP EXIF + EV Slider, Pro Curved Dial + AE/AF Lock,
-/// and Video Recording HUD + Pause + Live In-Recording Snapshot)!
-fn handle_camera_action(action: crate::ui::camera::CameraAction) -> bool {
-    use crate::drivers::haptics::{HapticPreset, HAPTICS_MGR};
+/// Stage-95: Active EL1 `NCAM_BROKER` Session ID owned by the official N-Cam UI (`APP_CAMERA_PID`).
+static ACTIVE_NCAM_SDK_SESSION: core::sync::atomic::AtomicU32 =
+    core::sync::atomic::AtomicU32::new(0);
+
+/// Opens (or reuses) the official AI-Guarded **N-Cam Kit SDK** session for `ActiveApp::Camera`!
+pub fn ensure_ncam_sdk_session() -> u32 {
+    use crate::pkg::PackageId;
+    use crate::security::permissions::ResourcePermission;
+    use crate::syscall::ncam_broker::NCAM_BROKER;
+    use core::sync::atomic::Ordering;
+    use n7_abi::N7_CAM_CAP_ALL;
+
+    let _ = security::record_permission_decision(
+        PackageId(APP_CAMERA_PID.0),
+        ResourcePermission::CameraAndMic,
+        true,
+    );
+    let mut broker = NCAM_BROKER.lock();
+    broker.set_foreground_pid(Some(APP_CAMERA_PID));
+    let cur = ACTIVE_NCAM_SDK_SESSION.load(Ordering::Relaxed);
+    let sid = if cur > 0 && broker.active_owner_pid() == Some(APP_CAMERA_PID) {
+        cur
+    } else {
+        match broker.open_session(APP_CAMERA_PID, N7_CAM_CAP_ALL) {
+            Ok(id) => {
+                ACTIVE_NCAM_SDK_SESSION.store(id, Ordering::Relaxed);
+                id
+            }
+            Err(_) => 0,
+        }
+    };
+    let tel = if sid > 0 {
+        broker.get_telemetry(APP_CAMERA_PID, sid).ok()
+    } else {
+        None
+    };
+    drop(broker);
+    {
+        let mut mgr = LIVE_APP_MGR.lock();
+        mgr.snap.camera.sdk_session_id = sid;
+        if let Some(t) = tel {
+            apply_ncam_sdk_telemetry_to_ui(&mut mgr.snap.camera, &t);
+        }
+    }
+    sid
+}
+
+/// Releases the N-Cam UI's EL1 `NCAM_BROKER` hardware lease cleanly when leaving Camera!
+pub fn release_ncam_sdk_session() {
+    use crate::syscall::ncam_broker::NCAM_BROKER;
+    use core::sync::atomic::Ordering;
+
+    let sid = ACTIVE_NCAM_SDK_SESSION.swap(0, Ordering::Relaxed);
+    {
+        let mut broker = NCAM_BROKER.lock();
+        if sid > 0 {
+            let _ = broker.close_session(APP_CAMERA_PID, sid);
+        }
+        if broker.foreground_pid() == Some(APP_CAMERA_PID) {
+            broker.set_foreground_pid(None);
+        }
+    }
+    let mut mgr = LIVE_APP_MGR.lock();
+    mgr.snap.camera.sdk_session_id = 0;
+    mgr.snap.camera.recording = false;
+    mgr.snap.camera.rec_paused = false;
+    mgr.snap.camera.timer_countdown_ms = 0;
+}
+
+/// Copies live `n7_abi::N7CamTelemetry` from EL1 `NCAM_BROKER` into `CameraAppState`!
+fn apply_ncam_sdk_telemetry_to_ui(
+    cam: &mut crate::ui::camera::CameraAppState,
+    t: &n7_abi::N7CamTelemetry,
+) {
+    cam.hw_sensor_verified = t.hw_verified != 0;
+    cam.horizon_deg_tenths = t.horizon_deg_tenths;
+    cam.live_hist_r = t.hist_r;
+    cam.live_hist_g = t.hist_g;
+    cam.live_hist_b = t.hist_b;
+    cam.vu_left = t.vu_left;
+    cam.vu_right = t.vu_right;
+    cam.ai_sharpen_calls = t.ai_sharpen_calls;
+    if t.ai_sharpen_calls > 0 {
+        cam.last_capture_ai_sharpened = true;
+    }
+}
+
+/// Stage-95: Live 100 ms N-Cam UI ticker routed directly through `NCAM_BROKER` (SDK) -> `CAMERA_ISP_DRV`!
+/// Advances Video recording timecode + Stereo VU meter, Photo countdown timer, & live Pro histogram/flash!
+pub fn ncam_ui_tick_100ms() -> bool {
+    use crate::syscall::ncam_broker::NCAM_BROKER;
     use crate::ui::camera::{CameraAction, CameraMode};
+    use n7_abi::N7CamVideoOp;
+
+    let sid = ensure_ncam_sdk_session();
+    let (is_rec, rec_paused, countdown_ms, had_flash, cinematic, mic_focus) = {
+        let mgr = LIVE_APP_MGR.lock();
+        let c = &mgr.snap.camera;
+        (
+            c.mode == CameraMode::Video && c.recording,
+            c.rec_paused,
+            c.timer_countdown_ms,
+            c.shutter_flash_ticks > 0,
+            c.cinematic_dof_on,
+            c.mic_focus_on,
+        )
+    };
+
+    // 1. Live Video Recording 100 ms tick (timecode `00:00.10`..`00:14.28` + animated Stereo VU L/R!)
+    if is_rec && !rec_paused && sid > 0 {
+        let tel = {
+            let mut broker = NCAM_BROKER.lock();
+            let _ = broker.video_control(
+                APP_CAMERA_PID,
+                sid,
+                N7CamVideoOp::Tick100Ms as u8,
+                cinematic,
+                mic_focus,
+            );
+            broker.get_telemetry(APP_CAMERA_PID, sid).ok()
+        };
+        let snap = {
+            let mut mgr = LIVE_APP_MGR.lock();
+            mgr.snap.camera.tick_recording_ms(100);
+            if let Some(t) = tel {
+                apply_ncam_sdk_telemetry_to_ui(&mut mgr.snap.camera, &t);
+            }
+            mgr.snap.camera.shutter_flash_ticks = mgr.snap.camera.shutter_flash_ticks.saturating_sub(1);
+            mgr.sync_status_snapshot()
+        };
+        ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
+        return true;
+    }
+
+    // 2. Live Photo Countdown Timer (`3s` / `10s` -> auto-fires ShutterCapture at 0!)
+    if countdown_ms > 0 {
+        let fire_now = {
+            let mut mgr = LIVE_APP_MGR.lock();
+            mgr.snap.camera.timer_countdown_ms = mgr.snap.camera.timer_countdown_ms.saturating_sub(100);
+            mgr.snap.camera.timer_countdown_ms == 0
+        };
+        if fire_now {
+            return ncam_ui_dispatch_action_inner(CameraAction::ShutterCapture, true);
+        }
+        let snap = LIVE_APP_MGR.lock().sync_status_snapshot();
+        ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
+        return true;
+    }
+
+    // 3. Idle / Pro Mode live ISP telemetry refresh (RGB histogram, IMU horizon, clear flash!)
+    if sid > 0 || had_flash {
+        let tel = if sid > 0 {
+            NCAM_BROKER.lock().get_telemetry(APP_CAMERA_PID, sid).ok()
+        } else {
+            None
+        };
+        let snap = {
+            let mut mgr = LIVE_APP_MGR.lock();
+            if let Some(t) = tel {
+                apply_ncam_sdk_telemetry_to_ui(&mut mgr.snap.camera, &t);
+            }
+            mgr.snap.camera.shutter_flash_ticks = mgr.snap.camera.shutter_flash_ticks.saturating_sub(1);
+            mgr.sync_status_snapshot()
+        };
+        if had_flash || snap.camera.mode == CameraMode::Pro {
+            ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
+        }
+        return true;
+    }
+
+    false
+}
+
+/// Stage-93/95 helper: mutates `CameraAppState`, pushes config through AI-Guarded `NCAM_BROKER` (SDK)
+/// into `CAMERA_ISP_DRV`, and mirrors live `N7CamTelemetry` back to UI!
+fn sync_camera_driver_with_ui<F: FnOnce(&mut crate::ui::camera::CameraAppState)>(mutate: F) -> AppSessionSnapshot {
+    use crate::syscall::ncam_broker::NCAM_BROKER;
+    use crate::ui::camera::{CameraAspect, CameraFormat, CameraMode};
+    use n7_abi::N7CamLens;
+
+    let sid = ensure_ncam_sdk_session();
+    let cam_copy = {
+        let mut mgr = LIVE_APP_MGR.lock();
+        mutate(&mut mgr.snap.camera);
+        mgr.snap.camera.sdk_session_id = sid;
+        mgr.snap.camera
+    };
+    let lens = if cam_copy.front_camera {
+        N7CamLens::FrontSelfie22mm
+    } else {
+        match cam_copy.zoom_idx {
+            0 => N7CamLens::RearUltraWide13mm,
+            1 => N7CamLens::RearMain50Mp24mm,
+            2 => N7CamLens::RearTeleCrop48mm,
+            _ => N7CamLens::RearPeriscope120mm,
+        }
+    };
+    let aspect_idx = match cam_copy.aspect {
+        CameraAspect::Ratio4x3 => 0u8,
+        CameraAspect::Ratio16x9 => 1u8,
+        CameraAspect::Square1x1 => 2u8,
+    };
+    let format_idx = match cam_copy.format {
+        CameraFormat::RawHeif => 0u8,
+        CameraFormat::Heif48 => 1u8,
+        CameraFormat::Raw48 => 2u8,
+        CameraFormat::Jpeg12 => 3u8,
+    };
+    let tel = if sid > 0 {
+        let mut broker = NCAM_BROKER.lock();
+        let _ = broker.set_optics(
+            APP_CAMERA_PID,
+            sid,
+            lens as u8,
+            cam_copy.zoom_tenths.min(100) as u8,
+            aspect_idx,
+            format_idx,
+        );
+        let strip_enc = if cam_copy.privacy_exif_strip { 2u64 } else { 1u64 };
+        let ai_enc = if cam_copy.ai_assist_on { 2u64 } else { 1u64 };
+        let hdr_flash = (if cam_copy.hdr_on { 2u64 } else { 1u64 })
+            | ((u64::from(cam_copy.flash_mode.min(2)) + 1) << 8);
+        let _ = broker.set_privacy_ai(APP_CAMERA_PID, sid, strip_enc, ai_enc, hdr_flash);
+        let _ = broker.set_ev_and_focus(
+            APP_CAMERA_PID,
+            sid,
+            cam_copy.ev_tenths,
+            cam_copy.focus_point,
+            cam_copy.night_mode_on,
+        );
+        if cam_copy.mode == CameraMode::Pro {
+            let packed = u64::from(cam_copy.iso_idx)
+                | (u64::from(cam_copy.ss_idx) << 8)
+                | (u64::from(cam_copy.wb_idx) << 16)
+                | (u64::from(cam_copy.mf_idx) << 24);
+            let flags = u64::from(cam_copy.ae_af_locked) | (u64::from(cam_copy.focus_peaking_on) << 1);
+            let _ = broker.set_pro_manual(APP_CAMERA_PID, sid, packed, cam_copy.pro_ev_tenths, flags);
+        }
+        broker.get_telemetry(APP_CAMERA_PID, sid).ok()
+    } else {
+        None
+    };
+
+    let mut mgr = LIVE_APP_MGR.lock();
+    if let Some(t) = tel {
+        apply_ncam_sdk_telemetry_to_ui(&mut mgr.snap.camera, &t);
+    }
+    mgr.sync_status_snapshot()
+}
+
+/// Stage-92/93/95: Handles ALL interactive controls across all 4 **N-Cam Cryo-Glass & Tactile Rail** screens
+/// routed end-to-end through **`NCAM_BROKER` (N-Cam Kit SDK + AI Security Guard) -> `CAMERA_ISP_DRV`**!
+pub fn ncam_ui_dispatch_action(action: crate::ui::camera::CameraAction) -> bool {
+    ncam_ui_dispatch_action_inner(action, false)
+}
+
+fn ncam_ui_dispatch_action_inner(action: crate::ui::camera::CameraAction, bypass_timer: bool) -> bool {
+    use crate::drivers::haptics::{HapticPreset, HAPTICS_MGR};
+    use crate::syscall::ncam_broker::NCAM_BROKER;
+    use crate::ui::camera::{CameraAction, CameraMode};
+    use n7_abi::N7CamVideoOp;
 
     if matches!(action, CameraAction::OpenAllSettings) {
         let _ = HAPTICS_MGR.lock().play_preset(HapticPreset::LightClick);
@@ -5675,63 +6164,170 @@ fn handle_camera_action(action: crate::ui::camera::CameraAction) -> bool {
         return true;
     }
 
+    let sid = ensure_ncam_sdk_session();
+
     if matches!(action, CameraAction::ShutterCapture) {
         let _ = HAPTICS_MGR.lock().play_preset(HapticPreset::MediumTap);
-        let mode = LIVE_APP_MGR.lock().snap.camera.mode;
-        if mode == CameraMode::Video {
+        let cam_before = LIVE_APP_MGR.lock().snap.camera;
+
+        // Photo Countdown Timer (`3s` / `10s`): arm countdown on user tap (bypassed when timer fires at 0!)
+        if !bypass_timer
+            && cam_before.mode != CameraMode::Video
+            && cam_before.timer_sec > 0
+            && cam_before.timer_countdown_ms == 0
+        {
             let snap = {
                 let mut mgr = LIVE_APP_MGR.lock();
-                let saved = mgr.snap.camera.start_or_stop_recording();
-                if saved {
-                    mgr.snap.camera_shots = mgr.snap.camera_shots.saturating_add(1);
-                }
+                mgr.snap.camera.timer_countdown_ms = u32::from(cam_before.timer_sec) * 1000;
                 mgr.sync_status_snapshot()
             };
             ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
-            kprintln!(
-                "\n[ncam] VIDEO {} (clips={}, 4K60 N-LOG, OIS=ON)",
-                if snap.camera.recording { "RECORDING..." } else { "SAVED!" },
-                snap.camera_shots
-            );
+            kprintln!("\n[ncam-sdk] Countdown Timer ARMED: {}s!", cam_before.timer_sec);
             return true;
         }
-        if let Some((svcs, code)) = arch::run_el0_userspace_demo() {
-            kprintln!("\n[ncam] EL0 Slot A Optic Shutter OK ({} svc #0, exit={})", svcs, code);
+
+        if cam_before.mode == CameraMode::Video {
+            let (saved_clip, snap) = {
+                let (was_recording, cam_after) = {
+                    let mut mgr = LIVE_APP_MGR.lock();
+                    let finished = mgr.snap.camera.start_or_stop_recording();
+                    (finished, mgr.snap.camera)
+                };
+                let (clip_res, tel) = if sid > 0 {
+                    let mut broker = NCAM_BROKER.lock();
+                    let op = if was_recording { N7CamVideoOp::Stop } else { N7CamVideoOp::Start };
+                    let r = broker
+                        .video_control(
+                            APP_CAMERA_PID,
+                            sid,
+                            op as u8,
+                            cam_after.cinematic_dof_on,
+                            cam_after.mic_focus_on,
+                        )
+                        .ok();
+                    let t = broker.get_telemetry(APP_CAMERA_PID, sid).ok();
+                    (r, t)
+                } else {
+                    (None, None)
+                };
+                let mut mgr = LIVE_APP_MGR.lock();
+                if was_recording && clip_res.is_some() {
+                    mgr.snap.camera_shots = mgr.snap.camera_shots.saturating_add(1);
+                }
+                if let Some(t) = tel {
+                    apply_ncam_sdk_telemetry_to_ui(&mut mgr.snap.camera, &t);
+                }
+                (if was_recording { clip_res } else { None }, mgr.sync_status_snapshot())
+            };
+            ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
+            if let Some(clip) = saved_clip {
+                kprintln!(
+                    "\n[ncam-sdk#{}] VIDEO SAVED seq={} ({}x{}, {}ms, {} frames, {}B, STRIP_EXIF={})",
+                    sid,
+                    clip.seq,
+                    clip.width,
+                    clip.height,
+                    clip.duration_ms,
+                    clip.encoded_frames,
+                    clip.payload_bytes,
+                    clip.exif_stripped != 0
+                );
+            } else {
+                kprintln!(
+                    "\n[ncam-sdk#{}] VIDEO RECORDING STARTED (VENC 4K60 N-LOG, VU=L:{}/R:{}, Cinematic={}, MicFocus={})",
+                    sid,
+                    snap.camera.vu_left,
+                    snap.camera.vu_right,
+                    snap.camera.cinematic_dof_on,
+                    snap.camera.mic_focus_on
+                );
+            }
+            return true;
         }
+
+        // Photo / Pro DNG / N-Lens Capture through AI-Guarded `NCAM_BROKER` (N-Cam Kit SDK)!
+        let _ = sync_camera_driver_with_ui(|_| {});
+        let nlens = cam_before.mode == CameraMode::NLens;
+        let (cap_res, tel) = if sid > 0 {
+            let mut broker = NCAM_BROKER.lock();
+            let r = broker.capture_photo(APP_CAMERA_PID, sid, false, nlens).ok();
+            let t = broker.get_telemetry(APP_CAMERA_PID, sid).ok();
+            (r, t)
+        } else {
+            (None, None)
+        };
         let snap = {
             let mut mgr = LIVE_APP_MGR.lock();
             mgr.snap.camera_shots = mgr.snap.camera_shots.saturating_add(1);
+            mgr.snap.camera.shutter_flash_ticks = 2;
+            mgr.snap.camera.timer_countdown_ms = 0;
+            if let Some(ref r) = cap_res {
+                mgr.snap.camera.last_capture_seq = r.seq;
+                mgr.snap.camera.last_capture_ai_sharpened = r.ai_sharpen_called != 0;
+            }
+            if let Some(t) = tel {
+                apply_ncam_sdk_telemetry_to_ui(&mut mgr.snap.camera, &t);
+            }
             mgr.sync_status_snapshot()
         };
         ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
-        kprintln!(
-            "[ncam] SNAP! Total={} | Zoom={} ({}) | Format={} | EV={} | STRIP_EXIF={}",
-            snap.camera_shots,
-            snap.camera.zoom_label(),
-            snap.camera.focal_mm_label(),
-            snap.camera.format.top_label(),
-            snap.camera.ev_label(),
-            snap.camera.privacy_exif_strip
-        );
+        if let Some(r) = cap_res {
+            kprintln!(
+                "[ncam-sdk#{}] SNAP seq={} ({}x{}, {}B) | HDR={}f | AI-SHARP={} ({}%) | STRIP_EXIF={}",
+                sid,
+                r.seq,
+                r.width,
+                r.height,
+                r.payload_bytes,
+                r.hdr_frames,
+                r.ai_sharpen_called != 0,
+                r.ai_sharpen_strength_pct,
+                r.exif_stripped != 0
+            );
+        }
         return true;
     }
 
     if matches!(action, CameraAction::VideoSnapshot) {
         let _ = HAPTICS_MGR.lock().play_preset(HapticPreset::MediumTap);
+        let (cap_res, tel) = if sid > 0 {
+            let mut broker = NCAM_BROKER.lock();
+            let r = broker.capture_photo(APP_CAMERA_PID, sid, true, false).ok();
+            let t = broker.get_telemetry(APP_CAMERA_PID, sid).ok();
+            (r, t)
+        } else {
+            (None, None)
+        };
         let snap = {
             let mut mgr = LIVE_APP_MGR.lock();
             mgr.snap.camera_shots = mgr.snap.camera_shots.saturating_add(1);
+            mgr.snap.camera.shutter_flash_ticks = 1;
+            if let Some(ref r) = cap_res {
+                mgr.snap.camera.last_capture_seq = r.seq;
+                mgr.snap.camera.last_capture_ai_sharpened = r.ai_sharpen_called != 0;
+            }
+            if let Some(t) = tel {
+                apply_ncam_sdk_telemetry_to_ui(&mut mgr.snap.camera, &t);
+            }
             mgr.sync_status_snapshot()
         };
         ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
-        kprintln!("\n[ncam] In-Recording Full-Res Snapshot Saved! (Total={})", snap.camera_shots);
+        if let Some(r) = cap_res {
+            kprintln!(
+                "\n[ncam-sdk#{}] In-Recording Snapshot seq={} Saved! (AI-SHARP={}, STRIP_EXIF={}, Total={})",
+                sid,
+                r.seq,
+                r.ai_sharpen_called != 0,
+                r.exif_stripped != 0,
+                snap.camera_shots
+            );
+        }
         return true;
     }
 
     let _ = HAPTICS_MGR.lock().play_preset(HapticPreset::LightClick);
-    let snap = {
-        let mut mgr = LIVE_APP_MGR.lock();
-        let cam = &mut mgr.snap.camera;
+    let mut toggle_pause_state: Option<bool> = None;
+    let snap = sync_camera_driver_with_ui(|cam| {
         match action {
             CameraAction::ShutterCapture | CameraAction::VideoSnapshot | CameraAction::OpenAllSettings => {}
             CameraAction::ToggleDrawer => {
@@ -5787,6 +6383,7 @@ fn handle_camera_action(action: crate::ui::camera::CameraAction) -> bool {
             CameraAction::ToggleRecPause => {
                 if cam.recording {
                     cam.rec_paused = !cam.rec_paused;
+                    toggle_pause_state = Some(cam.rec_paused);
                 }
             }
             CameraAction::ToggleCinematicDof => {
@@ -5829,10 +6426,44 @@ fn handle_camera_action(action: crate::ui::camera::CameraAction) -> bool {
                 cam.format = cam.format.next();
             }
         }
-        mgr.sync_status_snapshot()
-    };
-    ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
+    });
+    if let Some(paused) = toggle_pause_state {
+        if sid > 0 {
+            let op = if paused { N7CamVideoOp::Pause } else { N7CamVideoOp::Resume };
+            let tel = {
+                let mut broker = NCAM_BROKER.lock();
+                let _ = broker.video_control(
+                    APP_CAMERA_PID,
+                    sid,
+                    op as u8,
+                    snap.camera.cinematic_dof_on,
+                    snap.camera.mic_focus_on,
+                );
+                broker.get_telemetry(APP_CAMERA_PID, sid).ok()
+            };
+            if let Some(t) = tel {
+                let mut mgr = LIVE_APP_MGR.lock();
+                apply_ncam_sdk_telemetry_to_ui(&mut mgr.snap.camera, &t);
+            }
+        }
+    }
+    let final_snap = LIVE_APP_MGR.lock().sync_status_snapshot();
+    ramfb::render_app_screen(
+        ActiveApp::Camera,
+        final_snap.quick.battery_pct,
+        security::is_active(),
+        final_snap,
+    );
     true
+}
+
+fn handle_camera_action(action: crate::ui::camera::CameraAction) -> bool {
+    ncam_ui_dispatch_action(action)
+}
+
+/// Read-only snapshot of live `CameraAppState` owned by the UI runtime (used for diagnostics & tests).
+pub fn ncam_ui_snapshot() -> crate::ui::camera::CameraAppState {
+    LIVE_APP_MGR.lock().snap.camera
 }
 
 /// Stage-46/48: Handles all interactive controls inside Photos Gallery, AI Photo Editor, & iOS Video Player!

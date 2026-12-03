@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/0056ce1b27fb14fc\out\stage86_libn7c_rust_std_and_posix_compat-0056ce1b27fb14fc.d: tests\tests\stage86_libn7c_rust_std_and_posix_compat.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/0056ce1b27fb14fc\out\stage86_libn7c_rust_std_and_posix_compat-0056ce1b27fb14fc.exe: tests\tests\stage86_libn7c_rust_std_and_posix_compat.rs
+
+tests\tests\stage86_libn7c_rust_std_and_posix_compat.rs:

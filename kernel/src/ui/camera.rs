@@ -192,6 +192,21 @@ pub struct CameraAppState {
     pub ae_af_locked: bool,
     pub focus_peaking_on: bool,
     pub horizon_deg_tenths: i16,
+    /// Stage-93 live telemetry mirrored directly from `drivers::camera_isp::CAMERA_ISP_DRV`!
+    pub live_hist_r: [u8; 16],
+    pub live_hist_g: [u8; 16],
+    pub live_hist_b: [u8; 16],
+    pub vu_left: u8,
+    pub vu_right: u8,
+    pub ai_sharpen_calls: u32,
+    pub last_capture_ai_sharpened: bool,
+    pub last_capture_seq: u32,
+    /// Stage-95 live N-Cam Kit SDK Session ID (`> 0` when leased through AI-Guarded `NCAM_BROKER`!)
+    pub sdk_session_id: u32,
+    /// Live countdown timer remaining in ms (`3000..0` or `10000..0`) before auto-shutter!
+    pub timer_countdown_ms: u32,
+    /// Brief shutter flash visual feedback counter (cleared on next telemetry tick).
+    pub shutter_flash_ticks: u8,
 }
 
 impl CameraAppState {
@@ -209,7 +224,7 @@ impl CameraAppState {
             hdr_on: true,
             privacy_exif_strip: true, // STRIP EXIF privacy shield ON by default!
             hw_sensor_verified: true,
-            ai_assist_on: false,
+            ai_assist_on: true, // Stage-93: calls AI Sharpening Hook on capture by default!
             depth_on: false,
             live_photo_on: true,
             timer_sec: 0,
@@ -235,6 +250,17 @@ impl CameraAppState {
             ae_af_locked: true,
             focus_peaking_on: true,
             horizon_deg_tenths: 0,
+            live_hist_r: [4, 7, 11, 16, 20, 22, 19, 14, 12, 15, 18, 14, 10, 7, 5, 3],
+            live_hist_g: [3, 6, 10, 15, 22, 26, 24, 20, 17, 14, 12, 9, 7, 5, 4, 2],
+            live_hist_b: [5, 10, 16, 22, 24, 19, 14, 11, 9, 8, 7, 6, 5, 4, 3, 2],
+            vu_left: 4,
+            vu_right: 3,
+            ai_sharpen_calls: 0,
+            last_capture_ai_sharpened: false,
+            last_capture_seq: 0,
+            sdk_session_id: 0,
+            timer_countdown_ms: 0,
+            shutter_flash_ticks: 0,
         }
     }
 
@@ -744,6 +770,27 @@ pub fn render_camera_app(
         render_gallery_preview_sheet(canvas, state, shots_taken, lw, lh, s);
     }
 
+    // Stage-95: Live Photo Countdown Timer Overlay (`3`, `2`, `1` in Cryo-Glass Cyan!)
+    if state.timer_countdown_ms > 0 {
+        let secs_left = ((state.timer_countdown_ms + 999) / 1000).min(10);
+        let mut tbuf = [0u8; 8];
+        let tstr = if secs_left >= 10 {
+            "10s"
+        } else {
+            tbuf[0] = b'0' + secs_left as u8;
+            tbuf[1] = b's';
+            core::str::from_utf8(&tbuf[..2]).unwrap_or("3s")
+        };
+        draw_cryo_glass_panel(canvas, lw / 2 - 36, 210, 72, 56, 20, s, true);
+        canvas.stroke_rounded_rect((lw / 2 - 36) * s, 210 * s, 72 * s, 56 * s, 20 * s, CAM_NITROGEN_CYAN);
+        draw_ui_text_centered(canvas, lw / 2 - 36, 72, 228, tstr, UiFontSize::Medium, CAM_NITROGEN_CYAN, 255, false);
+    }
+
+    // Brief optical shutter capture flash frame (`60ms` spec feedback!)
+    if state.shutter_flash_ticks > 0 {
+        canvas.fill_rounded_rect_alpha(0, 48 * s, w, 404 * s, 0, Color::TEXT_PRIMARY, 52);
+    }
+
     // Bottom iOS Home Gesture Pill
     let bar_w = 132 * s;
     let bar_x = (w - bar_w) / 2;
@@ -960,13 +1007,15 @@ fn render_screen03_pro_manual(
     };
     draw_top_telemetry_pill(canvas, lw, s, pro_top, state.hw_sensor_verified);
 
-    // Z=12: MINI_HISTOGRAM (`88x40 dp`, top-left Cryo-Glass RGB curves!)
-    draw_mini_rgb_histogram(canvas, 16, 56, 88, 40, state.iso_idx, state.pro_ev_tenths, s);
+    // Z=12: MINI_HISTOGRAM (`88x40 dp`, live 16-bin RGB histogram from `drivers::camera_isp`!)
+    draw_mini_rgb_histogram(canvas, 16, 56, 88, 40, &state.live_hist_r, &state.live_hist_g, &state.live_hist_b, s);
 
-    // Z=12: HORIZON_LEVEL_HUD (`0.0 deg` + horizontal scale ticks turning cyan when level!)
+    // Z=12: HORIZON_LEVEL_HUD (live IMU tilt degrees + scale ticks turning cyan when level!)
     let level_ok = state.horizon_deg_tenths.abs() <= 5;
     let level_col = if level_ok { CAM_NITROGEN_CYAN } else { CAM_TEXT_SECONDARY };
-    draw_ui_text_centered(canvas, 110, 140, 178, "0.0 deg", UiFontSize::Small, level_col, 245, false);
+    let mut hbuf = [0u8; 16];
+    let h_lbl = format_horizon_deg(&mut hbuf, state.horizon_deg_tenths);
+    draw_ui_text_centered(canvas, 110, 140, 178, h_lbl, UiFontSize::Small, level_col, 245, false);
     let hy = 200usize;
     canvas.fill_rect(118 * s, hy * s, 124 * s, s.max(1), Color::rgb(68, 80, 96));
     for i in 0..21usize {
@@ -1068,8 +1117,19 @@ fn render_screen04_video_hud(
     draw_ui_text_centered(canvas, pill_x + 22, pill_w - 28, 22, tc_str, UiFontSize::Medium, CAM_TEXT_PRIMARY, 255, false);
     draw_ui_text_centered(canvas, 40, lw - 80, 52, "4K 60 | N-LOG | OIS", UiFontSize::Small, CAM_TEXT_SECONDARY, 230, false);
 
-    // Z=15: Left-Edge STEREO_VU_METER (L & R segmented green -> amber -> crimson bars!)
-    draw_stereo_vu_meter(canvas, 14, 166, 24, 180, state.recording && !state.rec_paused, state.vu_tick, s);
+    // Z=15: Left-Edge STEREO_VU_METER (live L & R VU levels from `drivers::camera_isp`!)
+    draw_stereo_vu_meter(
+        canvas,
+        14,
+        166,
+        24,
+        180,
+        state.recording && !state.rec_paused,
+        state.vu_left,
+        state.vu_right,
+        state.vu_tick,
+        s,
+    );
 
     // Z=15: Right-Edge SMOOTH_ZOOM_RAIL (`W=32 dp`, glowing cyan slider + active zoom pill!)
     draw_smooth_video_zoom_rail(canvas, lw.saturating_sub(44), 166, 32, 180, state.zoom_idx, s);
@@ -1080,14 +1140,15 @@ fn render_screen04_video_hud(
 
     // Z=25: Video Recording Deck: Left PAUSE_BTN | Center REC_STOP_MORPH | Right SNAPSHOT_BTN
     let scy = 521usize;
-    // PAUSE_BTN (`46x46 dp`)
-    draw_cryo_glass_panel(canvas, 34, scy - 23, 46, 46, 23, s, false);
-    if state.rec_paused {
-        // Play triangle indicator
-        canvas.fill_rounded_rect(52 * s, (scy - 7) * s, 12 * s, 14 * s, 3 * s, CAM_NITROGEN_CYAN);
+    // PAUSE_BTN (`46x46 dp` — dimmed when idle, bright white/cyan when recording!)
+    draw_cryo_glass_panel(canvas, 34, scy - 23, 46, 46, 23, s, state.recording);
+    let pause_col = if state.recording { CAM_TEXT_PRIMARY } else { CAM_TEXT_SECONDARY };
+    if state.recording && state.rec_paused {
+        // Play indicator (recording paused -> tap to resume!)
+        canvas.fill_rounded_rect(51 * s, (scy - 7) * s, 12 * s, 14 * s, 3 * s, CAM_NITROGEN_CYAN);
     } else {
-        canvas.fill_rounded_rect(50 * s, (scy - 8) * s, 4 * s, 16 * s, 2 * s, CAM_TEXT_PRIMARY);
-        canvas.fill_rounded_rect(60 * s, (scy - 8) * s, 4 * s, 16 * s, 2 * s, CAM_TEXT_PRIMARY);
+        canvas.fill_rounded_rect(50 * s, (scy - 8) * s, 4 * s, 16 * s, 2 * s, pause_col);
+        canvas.fill_rounded_rect(60 * s, (scy - 8) * s, 4 * s, 16 * s, 2 * s, pause_col);
     }
 
     // REC_STOP_MORPH (`72x72 dp` Cryo-Glass Optic Ring + Crimson Circle <-> Rounded Square!)
@@ -1448,26 +1509,29 @@ fn draw_mini_rgb_histogram(
     y: usize,
     w: usize,
     h: usize,
-    iso_idx: u8,
-    ev_tenths: i8,
+    hist_r: &[u8; 16],
+    hist_g: &[u8; 16],
+    hist_b: &[u8; 16],
     s: usize,
 ) {
+    /*
+     LEGACY STAGE-92 SYNTHETIC CURVE (KEPT FOR LORE — DO NOT DELETE!):
+     // Earlier render used analytic parabolas `d_b/d_g/d_r` from `iso_idx + ev_tenths`.
+     // Stage-93 wires REAL 16-bin RGB histogram telemetry from `drivers::camera_isp::CAMERA_ISP_DRV`!
+     */
     draw_cryo_glass_panel(canvas, x, y, w, h, 8, s, false);
-    let shift = ((i32::from(ev_tenths) / 2) + i32::from(iso_idx)).clamp(-8, 12);
     let inner_w = w.saturating_sub(8);
     let inner_h = h.saturating_sub(8);
+    let bot = y + h - 4;
     for col in 0..inner_w {
+        let bin = ((col * 16) / inner_w.max(1)).min(15);
+        let hb = usize::from(hist_b[bin]).clamp(2, inner_h);
+        let hg = usize::from(hist_g[bin]).clamp(2, inner_h);
+        let hr = usize::from(hist_r[bin]).clamp(2, inner_h);
         let px = x + 4 + col;
-        let d_b = (col as i32 - (22 + shift)).abs();
-        let d_g = (col as i32 - (44 + shift)).abs();
-        let d_r = (col as i32 - (60 + shift)).abs();
-        let hb = (inner_h as i32 - (d_b * d_b) / 14).clamp(2, inner_h as i32) as usize;
-        let hg = (inner_h as i32 - (d_g * d_g) / 18).clamp(2, inner_h as i32) as usize;
-        let hr = (inner_h as i32 - (d_r * d_r) / 15).clamp(2, inner_h as i32) as usize;
-        let bot = y + h - 4;
-        canvas.fill_rounded_rect_alpha(px * s, (bot - hb) * s, s.max(1), hb * s, 0, Color::rgb(59, 130, 246), 140);
-        canvas.fill_rounded_rect_alpha(px * s, (bot - hg) * s, s.max(1), hg * s, 0, Color::rgb(34, 197, 94), 140);
-        canvas.fill_rounded_rect_alpha(px * s, (bot - hr) * s, s.max(1), hr * s, 0, Color::rgb(239, 68, 68), 140);
+        canvas.fill_rounded_rect_alpha(px * s, (bot - hb) * s, s.max(1), hb * s, 0, Color::rgb(59, 130, 246), 145);
+        canvas.fill_rounded_rect_alpha(px * s, (bot - hg) * s, s.max(1), hg * s, 0, Color::rgb(34, 197, 94), 145);
+        canvas.fill_rounded_rect_alpha(px * s, (bot - hr) * s, s.max(1), hr * s, 0, Color::rgb(239, 68, 68), 145);
     }
 }
 
@@ -1557,20 +1621,30 @@ fn draw_stereo_vu_meter(
     w: usize,
     h: usize,
     active: bool,
+    vu_left: u8,
+    vu_right: u8,
     vu_tick: u8,
     s: usize,
 ) {
     draw_cryo_glass_panel(canvas, x, y, w, h, 10, s, false);
     let segs = 20usize;
     let l_lvl = if active {
-        11 + ((usize::from(vu_tick) * 5 + 3) % 8)
+        if vu_left > 4 {
+            usize::from(vu_left).min(segs)
+        } else {
+            11 + ((usize::from(vu_tick) * 5 + 3) % 8)
+        }
     } else {
-        4
+        usize::from(vu_left).clamp(2, 5)
     };
     let r_lvl = if active {
-        10 + ((usize::from(vu_tick) * 7 + 1) % 9)
+        if vu_right > 4 {
+            usize::from(vu_right).min(segs)
+        } else {
+            10 + ((usize::from(vu_tick) * 7 + 1) % 9)
+        }
     } else {
-        3
+        usize::from(vu_right).clamp(2, 5)
     };
     for idx in 0..segs {
         let sy = y + h - 22 - idx * 7;
@@ -1642,8 +1716,54 @@ fn render_gallery_preview_sheet(
     canvas.fill_rounded_rect(36 * s, 148 * s, (lw - 72) * s, 270 * s, 18 * s, Color::rgb(20, 44, 58));
     let mut cbuf = [0u8; 32];
     let cstr = format_shots_line(&mut cbuf, shots_taken, state.privacy_exif_strip);
-    draw_ui_text_centered(canvas, 24, lw - 48, 438, cstr, UiFontSize::Small, CAM_TEXT_PRIMARY, 245, false);
-    draw_ui_text_centered(canvas, 24, lw - 48, 466, "Tap anywhere to return to viewfinder", UiFontSize::Small, CAM_TEXT_SECONDARY, 225, false);
+    draw_ui_text_centered(canvas, 24, lw - 48, 434, cstr, UiFontSize::Small, CAM_TEXT_PRIMARY, 245, false);
+    let ai_line = if state.last_capture_ai_sharpened {
+        "ISP3.0 + AI SHARPENING HOOK: CALLED"
+    } else {
+        "ISP3.0 PIPELINE: AI SHARPENING OFF"
+    };
+    draw_ui_text_centered(canvas, 24, lw - 48, 454, ai_line, UiFontSize::Small, CAM_NITROGEN_CYAN, 235, false);
+    let sdk_line = if state.sdk_session_id > 0 {
+        "N-CAM KIT SDK: LEASED • AI-GUARD OK"
+    } else {
+        "N-CAM KIT SDK: STANDBY"
+    };
+    draw_ui_text_centered(canvas, 24, lw - 48, 474, sdk_line, UiFontSize::Small, CAM_VU_SAFE, 230, false);
+    draw_ui_text_centered(canvas, 24, lw - 48, 496, "Tap anywhere to return to viewfinder", UiFontSize::Small, CAM_TEXT_SECONDARY, 225, false);
+}
+
+fn format_horizon_deg<'a>(buf: &'a mut [u8; 16], tenths: i16) -> &'a str {
+    let mut p = 0usize;
+    let abs_t = if tenths < 0 {
+        buf[p] = b'-';
+        p += 1;
+        (-tenths) as u16
+    } else if tenths > 0 {
+        buf[p] = b'+';
+        p += 1;
+        tenths as u16
+    } else {
+        0u16
+    };
+    let whole = abs_t / 10;
+    let frac = abs_t % 10;
+    if whole >= 10 {
+        buf[p] = b'0' + ((whole / 10) % 10) as u8;
+        p += 1;
+    }
+    buf[p] = b'0' + (whole % 10) as u8;
+    p += 1;
+    buf[p] = b'.';
+    p += 1;
+    buf[p] = b'0' + frac as u8;
+    p += 1;
+    for &b in b" deg" {
+        if p < buf.len() {
+            buf[p] = b;
+            p += 1;
+        }
+    }
+    core::str::from_utf8(&buf[..p]).unwrap_or("0.0 deg")
 }
 
 // ============================================================================

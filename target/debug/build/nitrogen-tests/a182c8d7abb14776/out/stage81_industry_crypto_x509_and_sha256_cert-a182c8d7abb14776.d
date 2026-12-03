@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/a182c8d7abb14776\out\stage81_industry_crypto_x509_and_sha256_cert-a182c8d7abb14776.d: tests\tests\stage81_industry_crypto_x509_and_sha256_cert.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/a182c8d7abb14776\out\libstage81_industry_crypto_x509_and_sha256_cert-a182c8d7abb14776.rmeta: tests\tests\stage81_industry_crypto_x509_and_sha256_cert.rs
+
+tests\tests\stage81_industry_crypto_x509_and_sha256_cert.rs:

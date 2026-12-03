@@ -11,6 +11,7 @@
                                                     - 20/11/2026: RozukenZ
  */
 
+pub mod camera_isp;
 pub mod font;
 pub mod font_atlas;
 pub mod font_atlas_generated;

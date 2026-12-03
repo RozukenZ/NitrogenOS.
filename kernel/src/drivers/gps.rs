@@ -253,6 +253,12 @@ impl GpsService {
     pub const fn bad_checksum_drops(&self) -> u64 {
         self.bad_checksum_drops
     }
+
+    /// EL1 kernel-internal raw GNSS fix reader used by `drivers::camera_isp` for EXIF tagging
+    /// (ONLY embedded when user explicitly disables `STRIP EXIF` privacy scrubbing!).
+    pub const fn latest_fix_el1(&self) -> N7GpsFix {
+        self.latest_fix
+    }
 }
 
 pub static GPS_SERVICE: SpinLock<GpsService> = SpinLock::new(GpsService::new());

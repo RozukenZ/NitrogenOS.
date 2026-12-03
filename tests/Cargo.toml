@@ -11,5 +11,6 @@ nitrogen-kernel = { path = "../kernel" }
 n7-abi = { path = "../sdk/n7-abi" }
 n-core = { path = "../sdk/n-core" }
 aura-ui = { path = "../sdk/aura-ui" }
+ncam-kit = { path = "../sdk/ncam-kit" }
 calculator-app = { path = "../apps/calculator-app" }
 nitrogen-suite = { path = "../apps/nitrogen-suite" }

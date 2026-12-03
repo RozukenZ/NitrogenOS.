@@ -1,0 +1,10 @@
+[package]
+name = "ncam-kit"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Dedicated modular Camera SDK (N-Cam Kit) for NitrogenOS N7 Kit — granular single-feature or all-in-one access protected by EL1 AI Security Guard"
+
+[dependencies]
+n7-abi = { path = "../n7-abi" }

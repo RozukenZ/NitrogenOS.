@@ -37,6 +37,10 @@ pub const N7_ERR_AUTH_FAILED: i64 = -9;
 pub const N7_ERR_TAMPERED: i64 = -10;
 /// Stage-56: Per-process FD table, IPC port table, or memory region table is full.
 pub const N7_ERR_FULL: i64 = -11;
+/// Stage-94: Exclusive hardware resource (e.g. MIPI-CSI2 Camera) is currently leased by another foreground PID.
+pub const N7_ERR_BUSY: i64 = -12;
+/// Stage-94: Caller was halted/quarantined by Kernel EL1 AI Security Guard (e.g. covert background camera spy!).
+pub const N7_ERR_AI_GUARD_HALTED: i64 = -13;
 
 /// Stage-56: Size of the EL1 Keystore 128-bit AEAD authentication tag appended to sealed secrets.
 pub const N7_AEAD_TAG_BYTES: usize = 16;
@@ -216,6 +220,24 @@ pub enum N7Syscall {
     BinderSendIntent = 0x0186,
     /// Stage-78: Plays a flagship LRA Haptic Waveform preset (`LightClick`..`CustomButtonDetent`)!
     HapticPlay = 0x0187,
+
+    // --- Pillar 7: Dedicated N-Cam Kit Modular Camera SDK (AI-Guarded & Least-Privilege!) ---
+    /// Stage-94: Opens a scoped, least-privilege N-Cam hardware session (`a0 = N7_CAM_CAP_*` mask).
+    CamOpenSession = 0x0188,
+    /// Stage-94: Releases an owned N-Cam session handle (`a0 = session_id`) and frees hardware lease.
+    CamCloseSession = 0x0189,
+    /// Stage-94: Switches optical lens (`13/24/48/120mm/Front`), zoom tenths, & aspect/format (`CAP_OPTICS`).
+    CamSetOptics = 0x018A,
+    /// Stage-94: Applies Pro Manual 3A (`ISO/SS/WB/MF`, EV, AE/AF lock, Focus Peaking — `CAP_PRO_3A`).
+    CamSetProManual = 0x018B,
+    /// Stage-94: Configures `STRIP EXIF` privacy, callable AI Sharpening Hook, HDR, & Flash!
+    CamSetPrivacyAi = 0x018C,
+    /// Stage-94: Executes photo / Pro DNG / in-recording snapshot capture through `CAMERA_ISP_DRV`!
+    CamCapturePhoto = 0x018D,
+    /// Stage-94: Controls 4K60 N-LOG + OIS video session (`Start`/`Pause`/`Resume`/`Stop`/`Tick` — `CAP_VIDEO`).
+    CamVideoControl = 0x018E,
+    /// Stage-94: Queries live ISP 3A, 16-bin RGB histogram, IMU horizon, Stereo VU, & AI Sharpening telemetry!
+    CamGetTelemetry = 0x018F,
 }
 
 impl N7Syscall {
@@ -315,6 +337,14 @@ impl N7Syscall {
             0x0185 => Some(Self::ClipboardRead),
             0x0186 => Some(Self::BinderSendIntent),
             0x0187 => Some(Self::HapticPlay),
+            0x0188 => Some(Self::CamOpenSession),
+            0x0189 => Some(Self::CamCloseSession),
+            0x018A => Some(Self::CamSetOptics),
+            0x018B => Some(Self::CamSetProManual),
+            0x018C => Some(Self::CamSetPrivacyAi),
+            0x018D => Some(Self::CamCapturePhoto),
+            0x018E => Some(Self::CamVideoControl),
+            0x018F => Some(Self::CamGetTelemetry),
             _ => None,
         }
     }
@@ -1364,4 +1394,168 @@ pub struct N7ButtonEvent {
     pub custom_app_slot: u8,
     pub reserved: [u8; 3],
     pub timestamp_ms: u32,
+}
+
+// === Stage-94: Dedicated N-Cam Kit (`sdk/ncam-kit`) Modular Capability & Hardware ABI ===
+
+/// Least-privilege capability flags for `CamOpenSession` (`0x0188`)!
+/// Developers request ONLY the exact camera feature(s) their app needs (or `N7_CAM_CAP_ALL`).
+pub const N7_CAM_CAP_PHOTO: u32 = 1 << 0;
+pub const N7_CAM_CAP_VIDEO: u32 = 1 << 1;
+pub const N7_CAM_CAP_OPTICS: u32 = 1 << 2;
+pub const N7_CAM_CAP_PRO_3A: u32 = 1 << 3;
+pub const N7_CAM_CAP_AI_SHARPEN: u32 = 1 << 4;
+/// Required ONLY if an app explicitly needs raw GPS EXIF (otherwise EL1 forces `STRIP EXIF = ON`!).
+pub const N7_CAM_CAP_PRIVACY_EXIF: u32 = 1 << 5;
+pub const N7_CAM_CAP_ALL: u32 = N7_CAM_CAP_PHOTO
+    | N7_CAM_CAP_VIDEO
+    | N7_CAM_CAP_OPTICS
+    | N7_CAM_CAP_PRO_3A
+    | N7_CAM_CAP_AI_SHARPEN
+    | N7_CAM_CAP_PRIVACY_EXIF;
+
+/// Physical optical lens module selectable via `CamSetOptics` (`0x018A`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7CamLens {
+    RearUltraWide13mm = 0,
+    RearMain50Mp24mm = 1,
+    RearTeleCrop48mm = 2,
+    RearPeriscope120mm = 3,
+    FrontSelfie22mm = 4,
+}
+
+impl N7CamLens {
+    pub const fn from_raw(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::RearUltraWide13mm),
+            1 => Some(Self::RearMain50Mp24mm),
+            2 => Some(Self::RearTeleCrop48mm),
+            3 => Some(Self::RearPeriscope120mm),
+            4 => Some(Self::FrontSelfie22mm),
+            _ => None,
+        }
+    }
+}
+
+/// Video session control opcodes passed to `CamVideoControl` (`0x018E`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum N7CamVideoOp {
+    Start = 0,
+    Pause = 1,
+    Resume = 2,
+    Stop = 3,
+    Tick100Ms = 4,
+}
+
+impl N7CamVideoOp {
+    pub const fn from_raw(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::Start),
+            1 => Some(Self::Pause),
+            2 => Some(Self::Resume),
+            3 => Some(Self::Stop),
+            4 => Some(Self::Tick100Ms),
+            _ => None,
+        }
+    }
+}
+
+/// Compact `#[repr(C)]` capture metadata returned to userspace `.app`s via `N-Cam Kit`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7CamCaptureResult {
+    pub seq: u32,
+    pub width: u16,
+    pub height: u16,
+    pub lens: u8,
+    pub hdr_frames: u8,
+    pub ai_sharpen_called: u8,
+    pub ai_sharpen_strength_pct: u8,
+    pub exif_stripped: u8,
+    pub flash_fired: u8,
+    pub is_video: u8,
+    pub reserved: u8,
+    pub payload_bytes: u32,
+    pub checksum_fnv1a: u32,
+    pub encoded_frames: u32,
+    pub duration_ms: u32,
+}
+
+impl N7CamCaptureResult {
+    pub const fn zeroed() -> Self {
+        Self {
+            seq: 0,
+            width: 0,
+            height: 0,
+            lens: 0,
+            hdr_frames: 0,
+            ai_sharpen_called: 0,
+            ai_sharpen_strength_pct: 0,
+            exif_stripped: 1,
+            flash_fired: 0,
+            is_video: 0,
+            reserved: 0,
+            payload_bytes: 0,
+            checksum_fnv1a: 0,
+            encoded_frames: 0,
+            duration_ms: 0,
+        }
+    }
+}
+
+/// Live `#[repr(C)]` hardware camera & ISP 3.0 telemetry exported to authorized EL0 apps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct N7CamTelemetry {
+    pub hw_verified: u8,
+    pub active_lens: u8,
+    pub recording_active: u8,
+    pub recording_paused: u8,
+    pub iso: u16,
+    pub wb_kelvin: u16,
+    pub vcm_dac: u16,
+    pub focus_peaking_score: u16,
+    pub shutter_us: u32,
+    pub horizon_deg_tenths: i16,
+    pub ev_tenths: i8,
+    pub vu_left: u8,
+    pub vu_right: u8,
+    pub ai_sharpen_stub: u8,
+    pub ai_sharpen_strength_pct: u8,
+    pub reserved: u8,
+    pub ai_sharpen_calls: u32,
+    pub total_frames_streamed: u32,
+    pub hist_r: [u8; 16],
+    pub hist_g: [u8; 16],
+    pub hist_b: [u8; 16],
+}
+
+impl N7CamTelemetry {
+    pub const fn zeroed() -> Self {
+        Self {
+            hw_verified: 0,
+            active_lens: 1,
+            recording_active: 0,
+            recording_paused: 0,
+            iso: 400,
+            wb_kelvin: 5200,
+            vcm_dac: 512,
+            focus_peaking_score: 0,
+            shutter_us: 4000,
+            horizon_deg_tenths: 0,
+            ev_tenths: 0,
+            vu_left: 0,
+            vu_right: 0,
+            ai_sharpen_stub: 1,
+            ai_sharpen_strength_pct: 0,
+            reserved: 0,
+            ai_sharpen_calls: 0,
+            total_frames_streamed: 0,
+            hist_r: [0u8; 16],
+            hist_g: [0u8; 16],
+            hist_b: [0u8; 16],
+        }
+    }
 }

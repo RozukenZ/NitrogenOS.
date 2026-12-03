@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/3a1c8fce80516fbf\out\stage91_minimize_fix_global_island_audio_focus_and_chat-3a1c8fce80516fbf.d: tests\tests\stage91_minimize_fix_global_island_audio_focus_and_chat.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/3a1c8fce80516fbf\out\stage91_minimize_fix_global_island_audio_focus_and_chat-3a1c8fce80516fbf.exe: tests\tests\stage91_minimize_fix_global_island_audio_focus_and_chat.rs
+
+tests\tests\stage91_minimize_fix_global_island_audio_focus_and_chat.rs:

@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/51ac479c7f3a261d\out\stage73_gfx_security_contracts_and_certs-51ac479c7f3a261d.d: tests\tests\stage73_gfx_security_contracts_and_certs.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/51ac479c7f3a261d\out\libstage73_gfx_security_contracts_and_certs-51ac479c7f3a261d.rmeta: tests\tests\stage73_gfx_security_contracts_and_certs.rs
+
+tests\tests\stage73_gfx_security_contracts_and_certs.rs:

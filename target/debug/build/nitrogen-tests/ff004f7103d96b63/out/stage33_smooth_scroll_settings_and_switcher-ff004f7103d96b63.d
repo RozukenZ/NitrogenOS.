@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/ff004f7103d96b63\out\stage33_smooth_scroll_settings_and_switcher-ff004f7103d96b63.d: tests\tests\stage33_smooth_scroll_settings_and_switcher.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/ff004f7103d96b63\out\stage33_smooth_scroll_settings_and_switcher-ff004f7103d96b63.exe: tests\tests\stage33_smooth_scroll_settings_and_switcher.rs
+
+tests\tests\stage33_smooth_scroll_settings_and_switcher.rs:

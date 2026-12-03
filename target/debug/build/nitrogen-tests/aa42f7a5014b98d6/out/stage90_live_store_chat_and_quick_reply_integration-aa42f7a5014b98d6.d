@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/aa42f7a5014b98d6\out\stage90_live_store_chat_and_quick_reply_integration-aa42f7a5014b98d6.d: tests\tests\stage90_live_store_chat_and_quick_reply_integration.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/aa42f7a5014b98d6\out\libstage90_live_store_chat_and_quick_reply_integration-aa42f7a5014b98d6.rmeta: tests\tests\stage90_live_store_chat_and_quick_reply_integration.rs
+
+tests\tests\stage90_live_store_chat_and_quick_reply_integration.rs:

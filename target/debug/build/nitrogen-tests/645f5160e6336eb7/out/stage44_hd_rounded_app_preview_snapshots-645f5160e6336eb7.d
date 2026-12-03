@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/645f5160e6336eb7\out\stage44_hd_rounded_app_preview_snapshots-645f5160e6336eb7.d: tests\tests\stage44_hd_rounded_app_preview_snapshots.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/645f5160e6336eb7\out\libstage44_hd_rounded_app_preview_snapshots-645f5160e6336eb7.rmeta: tests\tests\stage44_hd_rounded_app_preview_snapshots.rs
+
+tests\tests\stage44_hd_rounded_app_preview_snapshots.rs:

@@ -5,6 +5,7 @@ members = [
     "sdk/n7-abi",
     "sdk/n-core",
     "sdk/aura-ui",
+    "sdk/ncam-kit",
     "apps/calculator-app",
     "apps/nitrogen-suite",
     "tests",

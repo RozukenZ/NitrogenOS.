@@ -1,0 +1,5 @@
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/d8c2e91d34d8ed79\out\stage90_live_store_chat_and_quick_reply_integration-d8c2e91d34d8ed79.d: tests\tests\stage90_live_store_chat_and_quick_reply_integration.rs
+
+D:\MyProject\NitrogenOS\target\debug\build\nitrogen-tests/d8c2e91d34d8ed79\out\stage90_live_store_chat_and_quick_reply_integration-d8c2e91d34d8ed79.exe: tests\tests\stage90_live_store_chat_and_quick_reply_integration.rs
+
+tests\tests\stage90_live_store_chat_and_quick_reply_integration.rs:
