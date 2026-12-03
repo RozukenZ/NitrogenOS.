@@ -121,30 +121,30 @@ enum N7Syscall {
     N7_SYS_GFX_CREATE_CONTEXT    = 0x016E,
     N7_SYS_GFX_SUBMIT_CMD        = 0x016F,
     N7_SYS_GFX_WAIT_FENCE        = 0x0170,
-    /* Open Graphics Security Contracts & Certificates (Stage-73) */
+    /* Open Graphics Security Contracts & Certificates */
     N7_SYS_GFX_CERT_ENROLL       = 0x0171,
     N7_SYS_GFX_CERT_VERIFY       = 0x0172,
     N7_SYS_GFX_CERT_STATUS       = 0x0173,
-    /* Physical Hardware Buttons API (2x Volume, 1x Power, 1x Fully Custom!) */
+    /* Physical Hardware Buttons API (2x Volume, 1x Power, 1x Fully Custom) */
     N7_SYS_BTN_SUBSCRIBE         = 0x0174,
     N7_SYS_BTN_POLL_EVENT        = 0x0175,
     N7_SYS_BTN_SET_CUSTOM_ACTION = 0x0176,
-    /* Live WebSocket (RFC 6455) & Ed25519 Nitrogen App Store (Stage-75) */
+    /* Live WebSocket (RFC 6455) & Ed25519 Nitrogen App Store*/
     N7_SYS_WS_CONNECT            = 0x0177,
     N7_SYS_WS_SEND               = 0x0178,
     N7_SYS_WS_RECV               = 0x0179,
     N7_SYS_STORE_INSTALL         = 0x017A,
-    /* Core Kernel Blocking Futex, Threads & 8 GiB Memory Pressure (Stage-76) */
+    /* Core Kernel Blocking Futex, Threads & 8 GiB Memory Pressure*/
     N7_SYS_FUTEX_WAIT            = 0x017B,
     N7_SYS_FUTEX_WAKE            = 0x017C,
     N7_SYS_MEM_PRESSURE_QUERY    = 0x017D,
-    /* Mobile Power Wakelocks, Real RTC UTC, Sensor Hub & Multi-Touch MT-B (Stage-77) */
+    /* Mobile Power Wakelocks, Real RTC UTC, Sensor Hub & Multi-Touch MT-B*/
     N7_SYS_WAKELOCK_ACQUIRE      = 0x017E,
     N7_SYS_WAKELOCK_RELEASE      = 0x017F,
     N7_SYS_RTC_GET_UNIX_UTC      = 0x0180,
     N7_SYS_SENSOR_READ           = 0x0181,
     N7_SYS_MULTITOUCH_POLL       = 0x0182,
-    /* Secure Enclave Biometrics, Anti-Snoop Clipboard, Binder/XPC & Haptics (Stage-78) */
+    /* Secure Enclave Biometrics, Anti-Snoop Clipboard, Binder/XPC & Haptics*/
     N7_SYS_BIO_AUTHENTICATE      = 0x0183,
     N7_SYS_CLIPBOARD_WRITE       = 0x0184,
     N7_SYS_CLIPBOARD_READ        = 0x0185,

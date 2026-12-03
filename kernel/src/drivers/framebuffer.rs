@@ -269,6 +269,66 @@ impl<'a> FramebufferCanvas<'a> {
         }
     }
 
+    /// Stage-92: Crisp colored 1-dp perimeter stroke around a rounded rectangle (including all 4 corner arcs!).
+    /// Powers N-Cam Cryo-Glass cyan/amber rings, active parameter pills, & vector icon outlines!
+    pub fn stroke_rounded_rect(
+        &mut self,
+        x: usize,
+        y: usize,
+        w: usize,
+        h: usize,
+        radius: usize,
+        color: Color,
+    ) {
+        if w < 3 || h < 3 {
+            return;
+        }
+        let s = self.dpi_scale().max(1);
+        let t = s;
+        let r = radius.min(w / 2).min(h / 2);
+        let top_x0 = x + r;
+        let top_x1 = (x + w).saturating_sub(r);
+        if top_x1 > top_x0 {
+            self.fill_rect(top_x0, y, top_x1 - top_x0, t, color);
+            if y + h >= t {
+                self.fill_rect(top_x0, y + h - t, top_x1 - top_x0, t, color);
+            }
+        }
+        let side_y0 = y + r;
+        let side_y1 = (y + h).saturating_sub(r);
+        if side_y1 > side_y0 {
+            self.fill_rect(x, side_y0, t, side_y1 - side_y0, color);
+            if x + w >= t {
+                self.fill_rect(x + w - t, side_y0, t, side_y1 - side_y0, color);
+            }
+        }
+        if r > 0 {
+            let r_out = r as isize;
+            let r_in = (r.saturating_sub(t)) as isize;
+            let ro2 = r_out * r_out;
+            let ri2 = r_in * r_in;
+            for dy in 0..r {
+                for dx in 0..r {
+                    let ox = r_out - dx as isize;
+                    let oy = r_out - dy as isize;
+                    let d2 = ox * ox + oy * oy;
+                    if d2 <= ro2 && d2 >= ri2 {
+                        self.put_pixel(x + dx, y + dy, color);
+                        if x + w > dx + 1 {
+                            self.put_pixel(x + w - 1 - dx, y + dy, color);
+                        }
+                        if y + h > dy + 1 {
+                            self.put_pixel(x + dx, y + h - 1 - dy, color);
+                        }
+                        if x + w > dx + 1 && y + h > dy + 1 {
+                            self.put_pixel(x + w - 1 - dx, y + h - 1 - dy, color);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Stage-28/70: Draws a crisp curved **Crystal Liquid Glass** perimeter rim (including all 4 smooth
     /// rounded corner arcs!) + diagonal top-left specular crescent catchlight!
     pub fn stroke_rounded_rect_glass(

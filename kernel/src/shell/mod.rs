@@ -993,6 +993,9 @@ pub fn dispatch_command(cmd: &str, boot_info: &BootInfo, boot_counter: u64) -> S
             kprintln!("  chat-ui          - Buka Nitrogen Chat (Channels + Quick Chips + QWERTY + WSS)");
             kprintln!("  chat-notif [msg] - Tes NOTIFIKASI CHAT Dynamic Island LIVE (di Home / di dalam app!)");
             kprintln!("  chat-notif-demo  - Demo interaktif notifikasi chat Dynamic Island + panduan tap!");
+            kprintln!("  ncam / ncam-pro  - Launch N-Cam Cryo-Glass Camera (Photo / Pro Dial / Video HUD / Drawer)");
+            kprintln!("  ncam-video       - Launch N-Cam Screen 04 Video & Cinematic Recording HUD");
+            kprintln!("  ncam-drawer      - Launch N-Cam Screen 02 Quick Settings & STRIP EXIF Drawer");
             kprintln!("  hyp-demo         - Uji Nitrogen-Hyp EL2 SPTM + pKVM + 32 MiB Kernel Window");
             kprintln!("  screen-home      - Kembalikan tampilan layar HP potret ke Launcher utama");
             kprintln!("  halt             - Hentikan core CPU ke mode sleep aman");
@@ -1551,6 +1554,47 @@ pub fn dispatch_command(cmd: &str, boot_info: &BootInfo, boot_counter: u64) -> S
                 custom
             };
             trigger_live_chat_dynamic_island_notif(0, "RozukenZ (#general)", msg);
+            ShellAction::Continue
+        }
+        "ncam" | "ncam-photo" => {
+            {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.snap.camera.mode = crate::ui::camera::CameraMode::Photo;
+                mgr.snap.camera.set_drawer_open(false);
+            }
+            open_fullscreen_app(ActiveApp::Camera);
+            kprintln!("[ncam] N-Cam Screen 01 (Main Photo Viewfinder • Cryo-Glass & Tactile Rail)!");
+            ShellAction::Continue
+        }
+        "ncam-drawer" => {
+            {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.snap.camera.mode = crate::ui::camera::CameraMode::Photo;
+                mgr.snap.camera.recording = false;
+                mgr.snap.camera.set_drawer_open(true);
+            }
+            open_fullscreen_app(ActiveApp::Camera);
+            kprintln!("[ncam] N-Cam Screen 02 (Quick Settings Drawer • 4x2 Tiles + STRIP EXIF + EV Slider)!");
+            ShellAction::Continue
+        }
+        "ncam-pro" => {
+            {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.snap.camera.mode = crate::ui::camera::CameraMode::Pro;
+                mgr.snap.camera.set_drawer_open(false);
+            }
+            open_fullscreen_app(ActiveApp::Camera);
+            kprintln!("[ncam] N-Cam Screen 03 (Pro Manual Mode • RGB Histogram + Horizon + Curved Haptic Dial)!");
+            ShellAction::Continue
+        }
+        "ncam-video" => {
+            {
+                let mut mgr = LIVE_APP_MGR.lock();
+                mgr.snap.camera.mode = crate::ui::camera::CameraMode::Video;
+                mgr.snap.camera.set_drawer_open(false);
+            }
+            open_fullscreen_app(ActiveApp::Camera);
+            kprintln!("[ncam] N-Cam Screen 04 (Video & Cinematic HUD • 4K 60 N-LOG + Stereo VU + Smooth Zoom)!");
             ShellAction::Continue
         }
         "hyp-demo" => {
@@ -3284,6 +3328,30 @@ fn read_line(buf: &mut [u8; MAX_CMD_LEN]) -> usize {
             } else {
                 last_video_tick_counter = read_hardware_counter();
                 LAST_LIVE_VIDEO_CTR.store(last_video_tick_counter, core::sync::atomic::Ordering::Relaxed);
+            }
+        }
+
+        // Stage-92: Live N-Cam Video HUD Timecode (`00:14.28`) & Stereo VU Meter ticker (100 ms = 10 FPS!)
+        if ramfb::active_app() == Some(ActiveApp::Camera) {
+            let is_cam_rec = {
+                let mgr = LIVE_APP_MGR.lock();
+                mgr.snap.camera.mode == crate::ui::camera::CameraMode::Video
+                    && mgr.snap.camera.recording
+                    && !mgr.snap.camera.rec_paused
+            };
+            if is_cam_rec && hardware_uptime_ms(last_video_tick_counter) >= 100 {
+                last_video_tick_counter = read_hardware_counter();
+                let snap = {
+                    let mut mgr = LIVE_APP_MGR.lock();
+                    mgr.snap.camera.tick_recording_ms(100);
+                    mgr.sync_status_snapshot()
+                };
+                ramfb::render_app_screen(
+                    ActiveApp::Camera,
+                    snap.quick.battery_pct,
+                    security::is_active(),
+                    snap,
+                );
             }
         }
 
@@ -5593,32 +5661,42 @@ fn handle_music_action(action: crate::ui::music::MusicAction) -> bool {
     true
 }
 
-/// Stage-45: Handles all interactive controls inside the Modern iOS 27 Beta Camera App
-/// (Shutter -> EL0 Hardware Sandbox, 12-control Liquid Glass Drawer, `.5/1x/2/3` Zoom, Modes, Focus & Flip)!
+/// Stage-92: Handles all interactive controls across all 4 **N-Cam Cryo-Glass & Tactile Rail** screens
+/// (Optic Ring Shutter + LRA Haptics, Quick Drawer + STRIP EXIF + EV Slider, Pro Curved Dial + AE/AF Lock,
+/// and Video Recording HUD + Pause + Live In-Recording Snapshot)!
 fn handle_camera_action(action: crate::ui::camera::CameraAction) -> bool {
+    use crate::drivers::haptics::{HapticPreset, HAPTICS_MGR};
     use crate::ui::camera::{CameraAction, CameraMode};
 
+    if matches!(action, CameraAction::OpenAllSettings) {
+        let _ = HAPTICS_MGR.lock().play_preset(HapticPreset::LightClick);
+        LIVE_APP_MGR.lock().snap.camera.set_drawer_open(false);
+        open_fullscreen_app(ActiveApp::Settings);
+        return true;
+    }
+
     if matches!(action, CameraAction::ShutterCapture) {
+        let _ = HAPTICS_MGR.lock().play_preset(HapticPreset::MediumTap);
         let mode = LIVE_APP_MGR.lock().snap.camera.mode;
         if mode == CameraMode::Video {
             let snap = {
                 let mut mgr = LIVE_APP_MGR.lock();
-                mgr.snap.camera.recording = !mgr.snap.camera.recording;
-                if !mgr.snap.camera.recording {
+                let saved = mgr.snap.camera.start_or_stop_recording();
+                if saved {
                     mgr.snap.camera_shots = mgr.snap.camera_shots.saturating_add(1);
                 }
                 mgr.sync_status_snapshot()
             };
             ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
             kprintln!(
-                "\n[cam] VIDEO {} (clips={})",
+                "\n[ncam] VIDEO {} (clips={}, 4K60 N-LOG, OIS=ON)",
                 if snap.camera.recording { "RECORDING..." } else { "SAVED!" },
                 snap.camera_shots
             );
             return true;
         }
         if let Some((svcs, code)) = arch::run_el0_userspace_demo() {
-            kprintln!("\n[cam] EL0 Slot A Shutter sukses ({} svc #0, exit={})", svcs, code);
+            kprintln!("\n[ncam] EL0 Slot A Optic Shutter OK ({} svc #0, exit={})", svcs, code);
         }
         let snap = {
             let mut mgr = LIVE_APP_MGR.lock();
@@ -5627,24 +5705,37 @@ fn handle_camera_action(action: crate::ui::camera::CameraAction) -> bool {
         };
         ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
         kprintln!(
-            "[cam] SNAP! Total={} | Zoom={} | Format={} {} | EV={}",
+            "[ncam] SNAP! Total={} | Zoom={} ({}) | Format={} | EV={} | STRIP_EXIF={}",
             snap.camera_shots,
             snap.camera.zoom_label(),
+            snap.camera.focal_mm_label(),
             snap.camera.format.top_label(),
-            snap.camera.format.mp_label(),
-            snap.camera.ev_label()
+            snap.camera.ev_label(),
+            snap.camera.privacy_exif_strip
         );
         return true;
     }
 
+    if matches!(action, CameraAction::VideoSnapshot) {
+        let _ = HAPTICS_MGR.lock().play_preset(HapticPreset::MediumTap);
+        let snap = {
+            let mut mgr = LIVE_APP_MGR.lock();
+            mgr.snap.camera_shots = mgr.snap.camera_shots.saturating_add(1);
+            mgr.sync_status_snapshot()
+        };
+        ramfb::render_app_screen(ActiveApp::Camera, snap.quick.battery_pct, security::is_active(), snap);
+        kprintln!("\n[ncam] In-Recording Full-Res Snapshot Saved! (Total={})", snap.camera_shots);
+        return true;
+    }
+
+    let _ = HAPTICS_MGR.lock().play_preset(HapticPreset::LightClick);
     let snap = {
         let mut mgr = LIVE_APP_MGR.lock();
         let cam = &mut mgr.snap.camera;
         match action {
-            CameraAction::ShutterCapture => {}
+            CameraAction::ShutterCapture | CameraAction::VideoSnapshot | CameraAction::OpenAllSettings => {}
             CameraAction::ToggleDrawer => {
-                cam.gallery_preview_open = false;
-                cam.controls_drawer_open = !cam.controls_drawer_open;
+                cam.set_drawer_open(!cam.controls_drawer_open);
             }
             CameraAction::ToggleGalleryPreview => {
                 cam.controls_drawer_open = false;
@@ -5655,19 +5746,54 @@ fn handle_camera_action(action: crate::ui::camera::CameraAction) -> bool {
                 cam.focus_point = None;
             }
             CameraAction::SelectMode(m) => {
-                cam.mode = m;
-                if m != CameraMode::Video {
-                    cam.recording = false;
+                if !cam.recording {
+                    cam.mode = m;
+                    cam.controls_drawer_open = false;
                 }
             }
             CameraAction::SelectZoom(z) => {
-                cam.zoom_idx = z.min(3);
+                cam.set_zoom_stop(z);
             }
             CameraAction::FocusAt(fx, fy) => {
                 cam.focus_point = Some((fx, fy));
             }
             CameraAction::CycleFlash => {
                 cam.flash_mode = (cam.flash_mode + 1) % 3;
+            }
+            CameraAction::ToggleHdr => {
+                cam.hdr_on = !cam.hdr_on;
+            }
+            CameraAction::TogglePrivacyExif => {
+                cam.privacy_exif_strip = !cam.privacy_exif_strip;
+            }
+            CameraAction::ToggleAiAssist => {
+                cam.ai_assist_on = !cam.ai_assist_on;
+            }
+            CameraAction::SetEvTenths(ev) => {
+                cam.set_ev_tenths(ev);
+            }
+            CameraAction::SelectProParam(p) => {
+                cam.active_pro_param = p;
+            }
+            CameraAction::StepProDial(delta) => {
+                cam.step_active_pro_param(delta);
+            }
+            CameraAction::ResetProAll => {
+                cam.reset_pro_params();
+            }
+            CameraAction::ToggleAeAfLock => {
+                cam.ae_af_locked = !cam.ae_af_locked;
+            }
+            CameraAction::ToggleRecPause => {
+                if cam.recording {
+                    cam.rec_paused = !cam.rec_paused;
+                }
+            }
+            CameraAction::ToggleCinematicDof => {
+                cam.cinematic_dof_on = !cam.cinematic_dof_on;
+            }
+            CameraAction::ToggleMicFocus => {
+                cam.mic_focus_on = !cam.mic_focus_on;
             }
             CameraAction::ToggleDepth => {
                 cam.depth_on = !cam.depth_on;
